@@ -6,6 +6,8 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+backup.workspace = true
+cards.workspace = true
 kernel.workspace = true
 notes.workspace = true
 reading.workspace = true

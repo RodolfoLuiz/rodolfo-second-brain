@@ -63,12 +63,12 @@ driving-desktop   driving-mcp           (entrada)
 | `spaces` | `Space`, `SpaceLink` | `SpaceRepository` |
 | `notes` | `Note`, `NoteTemplate`, `Attachment` | `NoteRepository`, `SpaceReach`, `ExportTarget` |
 | `reading` | `Book`, `StudyBook` (posição, marcações) | `BookRepository`, `EpubInspector` |
-| `cards` | `Card`, `CardDraft`, `ReviewLog`, `MemoryModel` | `CardRepository`, `ReviewLogRepository`, `Scheduler`, `ModelTrainer` |
+| `cards` | `Card`, `CardDraft`, `ReviewLog`, `MemoryModel` | `CardRepository` (cards e histórico, na mesma transação), `Studies`, `Scheduler`, `ModelTrainer` |
 | `brain` | `Chunk`, `GraphNode`, `GraphEdge`, `EvalSet` | `ChunkIndex`, `GraphRepository`, `Embedder`, `Reranker` |
 | `projects` | `ProjectBoard`, `RepoLink` | `ProjectRepository`, `RepoLocator` |
 | `classes` | `ClassEvent`, `ClassRule` | `CalendarSource`, `ClassRepository` |
 | `sync` | `SyncRun`, `SyncItem` | `CardGenerator`, `ConceptExtractor`, `SyncRepository` |
-| `backup` | `BackupSnapshot` | `SnapshotSource`, `BackupStore` |
+| `backup` | `Manifest` | `SnapshotSource`, `BackupStore`, `BackupLog`, `RestoreArea`, `DatabaseCheck` |
 
 `kernel` contém identificadores (UUIDv7), `SpaceId`, `SourceRef` e as portas `Clock`, `IdGenerator`, `SecretStore` e `BlobStore`. `BlobStore` fica aqui porque `notes` e `reading` a usam e um contexto não depende do outro. `SpaceReach` informa a `notes` os espaços ao alcance, e `app` a implementa sobre `spaces`.
 
@@ -102,7 +102,7 @@ Migrações são numeradas e só avançam (`rusqlite_migration`). Antes de migra
 |---|---|---|
 | 001 | 1 | `space`, `space_link`, `note`, `note_link`, `note_tag`, `note_template`, `attachment`, `setting` |
 | 002 | 2 | `book`, `study_book`, `annotation` |
-| 003 | 3 | `card`, `card_state`, `review_log`, `memory_model` |
+| 003 | 3 | `card`, `card_state`, `review_log`, `memory_model`, `study_option` |
 | 004 | 4 | `backup_run` |
 | 005 | 5 | `sync_run`, `sync_item`, `card_draft`, `job` |
 | 006 | 6 | `chunk`, `chunk_fts_<n>`, `embedding_model`, `chunk_vec_<m>`, `graph_node`, `graph_edge`, `eval_question`, `eval_run` |
@@ -110,7 +110,7 @@ Migrações são numeradas e só avançam (`rusqlite_migration`). Antes de migra
 | 008 | 8 | `calendar_source`, `class_rule`, `class_event` |
 | 009 | 9 | `model_evaluation` |
 
-Toda tabela de conteúdo tem `space_id NOT NULL`. `review_log` tem gatilhos que recusam UPDATE e DELETE. Desfazer é um novo registro que aponta para o anterior.
+Toda tabela de conteúdo tem `space_id NOT NULL`. `memory_model` não tem, porque guarda versões imutáveis de parâmetros, sem conteúdo, e o modelo geral vale para vários estudos. `book` também não: é o arquivo compartilhado, e o vínculo com cada estudo fica em `study_book`. `review_log` tem gatilhos que recusam UPDATE e DELETE. Desfazer é um novo registro que aponta para o anterior.
 
 `unsafe_code = "forbid"` vale para todo o workspace, exceto `adapter-sqlite`, que usa `deny` com uma única permissão local para registrar o sqlite-vec.
 
@@ -197,13 +197,19 @@ Os mínimos (400 e 100 revisões) são um ponto de partida conservador, não um 
 
 ### 13. Google
 
-OAuth para app instalado, com PKCE e retorno em endereço local. Escopos separados: `drive.file` no backup e `calendar.readonly` na agenda, pedidos só quando cada função é ativada. Tokens ficam no cofre do Windows.
+OAuth para app instalado, com PKCE e retorno em endereço local. Escopos separados: `drive.file` no backup e `calendar.readonly` na agenda, pedidos só quando cada função é ativada. Tokens ficam no cofre do Windows. O Google pode revogar a concessão inteira do projeto; por isso, ao desconectar uma função, o app confere a outra e avisa se ela também caiu.
 
 O repositório não traz credenciais: cada usuário cria seu cliente OAuth, com guia em `docs/google.md`. O guia orienta publicar o app como "In production", porque em "Testing" o [token expira em 7 dias](https://developers.google.com/identity/protocols/oauth2).
 
 ### 14. Backup
 
 Um arquivo com o retrato do banco (API de backup do SQLite) e um manifesto com hashes. Livros e imagens são enviados uma vez, por hash, e referenciados pelo manifesto; só são removidos quando nenhum backup mantido os cita. A verificação compara o tamanho e o hash informados pelo Drive. A restauração valida em pasta temporária e troca os diretórios no fim.
+
+Os dados ficam em `<raiz>/data` (banco e blobs), a pasta trocada na restauração; logs e modelos ficam fora dela. Um diário no disco permite que a próxima abertura termine ou desfaça uma troca interrompida. Essa recuperação também apaga pastas temporárias, então só roda depois de garantida a instância única, e nunca no `rodolfo-second-brain-mcp`. Os dados substituídos ficam em `<raiz>/previous` até o usuário removê-los.
+
+Um livro ou imagem ausente ou corrompido na origem faz o backup falhar, com a lista do que falta, em vez de concluir incompleto. Uma tentativa incompleta com mais de 7 dias é removida do destino depois que um novo backup conclui.
+
+No Drive, os arquivos são identificados por `appProperties`, não pelo nome, e só esses são removidos, em definitivo, porque a lixeira continuaria ocupando a cota. O Drive não tem trava: um arquivo de concessão de 1 hora evita backups simultâneos na prática, sem garantia entre duas máquinas.
 
 ### 15. Qualidade e repositório
 

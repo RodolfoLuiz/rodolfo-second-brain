@@ -58,7 +58,7 @@ fn main() -> ExitCode {
         startup: compose(&layout, log),
         about: About {
             version: env!("CARGO_PKG_VERSION"),
-            data_folder: layout.data.clone(),
+            data_folder: layout.data.data(),
             log_folder: layout.logs.clone(),
         },
         debugging_port: cfg!(debug_assertions) && std::env::var_os("BRAIN_TEST_DEBUG_PORT").is_some(),

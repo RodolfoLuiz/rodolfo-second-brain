@@ -15,46 +15,20 @@
     "epub-reader/Voltar ao trecho",
     "epub-reader/Trecho não localizado"
   ],
-  "3.1": [
-    "flashcards/Criar card à mão",
-    "flashcards/Card reversível",
-    "flashcards/Limite de cards novos",
-    "flashcards/Card suspenso"
+  "2.8": [
+    "epub-reader/Remover livro sem marcações",
+    "epub-reader/Remover livro com marcações",
+    "epub-reader/Livro usado em outro estudo",
+    "epub-reader/Cards de livro removido"
   ],
-  "3.2": [
-    "flashcards/Errar um card",
-    "flashcards/Retenção padrão",
-    "flashcards/Retenção maior",
-    "flashcards/Passo longo"
-  ],
-  "3.3": [
-    "flashcards/Editar o texto",
-    "flashcards/Registrar uma resposta"
-  ],
-  "3.4": [
-    "flashcards/Desfazer a última resposta"
+  "2.9": [
+    "notes/Exportar marcações dos livros"
   ],
   "3.6": [
     "flashcards/Responder um card",
     "flashcards/Retenção acima do limite",
     "flashcards/Comparar retenção",
     "desktop-shell/Sessão de revisão pelo teclado"
-  ],
-  "4.1": [
-    "backup-restore/Décimo primeiro backup"
-  ],
-  "4.2": [
-    "backup-restore/Backup durante edição"
-  ],
-  "4.3": [
-    "backup-restore/Restaurar",
-    "backup-restore/Backup corrompido"
-  ],
-  "4.4": [
-    "desktop-shell/Inspecionar os arquivos do app"
-  ],
-  "4.5": [
-    "backup-restore/Arquivo incompleto"
   ],
   "4.6": [
     "backup-restore/Backup diário",
@@ -133,7 +107,7 @@
     "brain-search/Resultado vindo de livro",
     "brain-search/Modelo ausente",
     "brain-search/Download corrompido",
-    {"cenario": "knowledge-spaces/Arquivar um estudo", "motivo": "só a saída do escopo é verificada; faltam fila de cards e busca"},
+    {"cenario": "knowledge-spaces/Arquivar um estudo", "motivo": "saída do escopo e da fila de cards verificadas; falta a busca"},
     "knowledge-spaces/Termo existente em dois estudos",
     {"cenario": "knowledge-spaces/Ligar um projeto a um estudo", "motivo": "só o escopo é verificado; faltam a busca e a origem de cada resultado"},
     {"cenario": "mcp-access/Nota criada por ferramenta", "motivo": "só a criação no domínio; faltam a tela e a busca após o Sync"}

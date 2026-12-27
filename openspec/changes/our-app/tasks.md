@@ -48,23 +48,25 @@ Já se sabe que dependem do usuário: 4.6 e 8.3 (credenciais do Google), 6.10 (p
 - [ ] 2.5 Integrar o foliate-js ao app com protocolo local, CSP, sandbox, saneamento de atributos, regra de host e mensagens tipadas (`docs/decisoes/0001-leitor.md`). Verificar: testes de serialização das mensagens e teste de script e rede no repositório, com contagem de conexões TCP e controle positivo.
 - [ ] 2.6 Implementar a biblioteca e a tela de leitura: sumário, tamanho da letra, busca no livro e retomada. Verificar: reabrir na mesma posição e buscar um termo conhecido.
 - [ ] 2.7 Implementar realce, sublinhado, marcadores, notas no trecho e retorno à origem. Verificar: marcar, mudar o tamanho da letra, reiniciar e conferir o mesmo trecho; remover marcação com nota pede confirmação.
+- [ ] 2.8 Implementar a remoção de livro de um estudo, no domínio, no SQLite e na tela, com confirmação e contagem quando houver marcações (`epub-reader`, "Remover livro de um estudo"). Verificar: testes dos cenários, contagem conferida na mesma transação da remoção e cards do livro preservados.
+- [ ] 2.9 Incluir na exportação para Markdown as marcações e notas dos livros do estudo (`notes`, "Exportar para Markdown"). Verificar: teste do cenário, ordem do livro, texto com caracteres especiais do Markdown preservado, sobrescrita só com confirmação e marcações de outro estudo ausentes.
 
 ## 3. Cards e revisão
 
-- [ ] 3.1 Implementar o contexto `cards`: tipos básico, reversível e lacuna, suspensão, dia de estudo com virada às 4h, fila e limite de novos (`flashcards`). Verificar: testes dos cenários com relógio falso, incluindo virada do dia e mudança de fuso.
-- [ ] 3.2 Implementar `adapter-fsrs` atrás de `Scheduler`, com retenção de 90%, limite abaixo de 97% e passos menores que um dia. Verificar: retenção maior nunca aumenta o intervalo (teste de propriedade) e os quatro intervalos seguem a ordem das avaliações.
-- [ ] 3.3 Criar a migração 003 com `review_log` protegido contra alteração e exclusão. Verificar: UPDATE e DELETE diretos falham; todos os campos exigidos são gravados na mesma transação do reagendamento.
-- [ ] 3.4 Implementar desfazer como registro compensatório. Verificar: o estado do card volta ao anterior e o histórico guarda os dois registros.
-- [ ] 3.5 Implementar o recálculo do estado do card a partir do histórico. Verificar: recalcular uma sequência gerada dá o mesmo estado que a aplicação passo a passo.
+- [x] 3.1 Implementar o contexto `cards`: tipos básico, reversível e lacuna, suspensão, dia de estudo com virada às 4h, fila e limite de novos (`flashcards`). Verificar: testes dos cenários com relógio falso, incluindo virada do dia e mudança de fuso.
+- [x] 3.2 Implementar `adapter-fsrs` atrás de `Scheduler`, com retenção de 90%, limite abaixo de 97% e passos menores que um dia. Verificar: retenção maior nunca aumenta o intervalo (teste de propriedade) e os quatro intervalos seguem a ordem das avaliações.
+- [x] 3.3 Criar a migração 003 com `review_log` protegido contra alteração e exclusão. Verificar: UPDATE e DELETE diretos falham; todos os campos exigidos são gravados na mesma transação do reagendamento.
+- [x] 3.4 Implementar desfazer como registro compensatório. Verificar: o estado do card volta ao anterior e o histórico guarda os dois registros.
+- [x] 3.5 Implementar o recálculo do estado do card a partir do histórico. Verificar: recalcular uma sequência gerada dá o mesmo estado que a aplicação passo a passo.
 - [ ] 3.6 Implementar as telas de cards, sessão de revisão e estatísticas por estudo. Verificar: sessão completa só pelo teclado, tempo de resposta registrado e retenção observada conferida com dados sintéticos.
 
 ## 4. Backup e restauração
 
-- [ ] 4.1 Implementar o contexto `backup`: manifesto com hashes, retenção de 10 e regra de limpeza de livros e imagens (`backup-restore`). Verificar: testes de propriedade de que nenhum arquivo citado por backup mantido é removido.
-- [ ] 4.2 Implementar o retrato do banco pela API de backup do SQLite e o destino em pasta local. Verificar: backup durante escritas concorrentes passa em `PRAGMA integrity_check` e não contém credenciais nem modelos.
-- [ ] 4.3 Implementar a restauração com validação, troca de diretórios e cópia dos dados atuais. Verificar: ida e volta com todos os tipos de conteúdo existentes, backup corrompido recusado e interrupção no meio da troca recuperável.
-- [ ] 4.4 Implementar em `adapter-google` o OAuth com PKCE e retorno local, tokens no cofre do Windows e desconexão. Verificar: testes contra servidor falso para sucesso, negação, expiração e revogação; nenhum token em banco ou log.
-- [ ] 4.5 Implementar o envio ao Drive com `drive.file`, retomada, verificação e tratamento de cota. Verificar: servidor falso com queda, arquivo incompleto e Drive cheio.
+- [x] 4.1 Implementar o contexto `backup`: manifesto com hashes, retenção de 10 e regra de limpeza de livros e imagens (`backup-restore`). Verificar: testes de propriedade de que nenhum arquivo citado por backup mantido é removido.
+- [x] 4.2 Implementar o retrato do banco pela API de backup do SQLite e o destino em pasta local. Verificar: backup durante escritas concorrentes passa em `PRAGMA integrity_check` e não contém credenciais nem modelos.
+- [x] 4.3 Implementar a restauração com validação, troca de diretórios e cópia dos dados atuais. Verificar: ida e volta com todos os tipos de conteúdo existentes, backup corrompido recusado e interrupção no meio da troca recuperável.
+- [x] 4.4 Implementar em `adapter-google` o OAuth com PKCE e retorno local, tokens no cofre do Windows e desconexão. Verificar: testes contra servidor falso para sucesso, negação, expiração e revogação; nenhum token em banco ou log.
+- [x] 4.5 Implementar o envio ao Drive com `drive.file`, retomada, verificação e tratamento de cota. Verificar: servidor falso com queda, arquivo incompleto e Drive cheio.
 - [ ] 4.6 Implementar a tela de backup, a execução diária e `docs/google.md` com o passo a passo do cliente OAuth. Verificar: com a conta do usuário e a autorização dele, enviar um backup, restaurá-lo em um perfil limpo e comparar o conteúdo.
 
 ## 5. LLM, MCP de cards e Sync

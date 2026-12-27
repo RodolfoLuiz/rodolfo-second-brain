@@ -3,20 +3,18 @@ use reading::{
     Anchor, Annotation, Book, BookRepository, BookRepositoryError, Color, Cover, CoverType, Mark, Removal, ShelfBook,
     StudyBook, Text,
 };
-use rusqlite::types::Type;
 use rusqlite::{
     Connection, Error, OptionalExtension, Params, Row, Transaction, TransactionBehavior, ffi, params, params_from_iter,
 };
-use time::OffsetDateTime;
 
 use crate::Database;
+use crate::values::{instant, invalid, millis, parsed};
 
 const SHELF: &str = "SELECT book.sha256, book.size, book.title, book.authors, book.language, book.cover_sha256, \
                      book.cover_type, study.space_id, study.fallback_title, study.position, study.added_at \
                      FROM study_book AS study JOIN book ON book.sha256 = study.book_sha256 WHERE study.space_id = ?1";
 const ANNOTATION: &str = "id, space_id, book_sha256, kind, color, cfi, quote, quote_before, quote_after, chapter, \
                           note, created_at, updated_at, revision";
-const NANOS_PER_MILLI: i128 = 1_000_000;
 
 type Outcome<T> = Result<T, BookRepositoryError>;
 
@@ -237,23 +235,6 @@ fn translate(error: Error) -> BookRepositoryError {
         Some(ffi::SQLITE_CONSTRAINT_FOREIGNKEY) => BookRepositoryError::NotFound,
         _ => BookRepositoryError::Storage(error.to_string()),
     }
-}
-
-fn invalid(column: usize) -> Error {
-    Error::FromSqlConversionFailure(column, Type::Text, "valor inválido".into())
-}
-
-fn parsed<T: std::str::FromStr>(row: &Row<'_>, column: usize) -> rusqlite::Result<T> {
-    row.get::<_, String>(column)?.parse().map_err(|_| invalid(column))
-}
-
-fn instant(row: &Row<'_>, column: usize) -> rusqlite::Result<OffsetDateTime> {
-    let millis: i64 = row.get(column)?;
-    OffsetDateTime::from_unix_timestamp_nanos(i128::from(millis) * NANOS_PER_MILLI).map_err(|_| invalid(column))
-}
-
-fn millis(at: OffsetDateTime) -> i64 {
-    i64::try_from(at.unix_timestamp_nanos() / NANOS_PER_MILLI).unwrap_or(i64::MAX)
 }
 
 fn revision(value: u64) -> i64 {

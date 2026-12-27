@@ -14,7 +14,7 @@ ignore = [
 allow = [
     "Apache-2.0",
     "BSD-2-Clause", # no binário: rav1e, v_frame e av1-grain, por dioxus-desktop > image
-    "BSD-3-Clause", # no binário: ravif, avif-serialize, exr e lebe (image) e subtle (dioxus-desktop)
+    "BSD-3-Clause", # no binário: ravif, avif-serialize, exr e lebe (image), subtle (dioxus-desktop) e fsrs
     "ISC", # no binário: libloading, por dioxus > subsecond
     "MIT",
     "Unicode-3.0",

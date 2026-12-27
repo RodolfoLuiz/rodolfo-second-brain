@@ -28,8 +28,8 @@ fn folder_comes_from_the_argument_then_the_variable_then_local_app_data() {
     let default = PathBuf::from(r"C:\Users\x\AppData\Local\rodolfo-second-brain");
     assert_eq!(home_folder(arguments(&[]), plain), Some(default.clone()));
     let layout = Layout::new(default.clone());
-    assert_eq!(layout.database, default.join("data").join("brain.db"));
-    assert_eq!(layout.blobs, default.join("blobs"));
+    assert_eq!(layout.data.database(), default.join("data").join("brain.db"));
+    assert_eq!(layout.data.blobs(), default.join("data").join("blobs"));
 }
 
 #[test]

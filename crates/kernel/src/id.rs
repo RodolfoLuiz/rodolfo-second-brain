@@ -76,4 +76,14 @@ macro_rules! typed_id {
     )+};
 }
 
-typed_id!(SpaceId, NoteId, ClassId, RepoId, AttachmentId, TemplateId, AnnotationId);
+typed_id!(
+    SpaceId,
+    NoteId,
+    ClassId,
+    RepoId,
+    AttachmentId,
+    TemplateId,
+    AnnotationId,
+    CardId,
+    ReviewId
+);

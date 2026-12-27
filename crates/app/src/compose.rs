@@ -2,8 +2,8 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use adapter_sqlite::{Database, OpenError, SqliteSettings, SqliteSpaces};
-use adapter_system::{FileLog, FolderTarget, FsBlobStore, SystemClock, UuidV7Generator};
+use adapter_sqlite::{OpenError, SqliteSettings, SqliteSpaces};
+use adapter_system::{DataRoot, FileLog, FolderTarget, FsBlobStore, SystemClock, UuidV7Generator};
 use driving_desktop::journal::{Journal, Subject};
 use driving_desktop::services::Services;
 use driving_desktop::window::{APP_NAME, StartupFailure};
@@ -11,28 +11,23 @@ use kernel::{Clock, IdGenerator, SpaceId};
 use notes::{ExportTarget, Reach, ReachError, SpaceReach};
 use spaces::Spaces;
 
-use crate::SpacesReach;
+use crate::{DataError, SpacesReach, open_data};
 
 const HOME_ARGUMENT: &str = "--home";
 const HOME_VARIABLE: &str = "RODOLFO_SECOND_BRAIN_HOME";
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct Layout {
     pub root: PathBuf,
-    pub data: PathBuf,
-    pub database: PathBuf,
-    pub blobs: PathBuf,
+    pub data: DataRoot,
     pub logs: PathBuf,
     pub webview: PathBuf,
 }
 
 impl Layout {
     pub fn new(root: PathBuf) -> Self {
-        let data = root.join("data");
         Self {
-            database: data.join("brain.db"),
-            data,
-            blobs: root.join("blobs"),
+            data: DataRoot::new(root.clone()),
             logs: root.join("logs"),
             webview: root.join("webview"),
             root,
@@ -104,7 +99,11 @@ fn export_target(folder: PathBuf) -> Box<dyn ExportTarget> {
     Box::new(FolderTarget::new(folder))
 }
 
-fn open_code(error: &OpenError) -> &'static str {
+fn open_code(error: &DataError) -> &'static str {
+    let error = match error {
+        DataError::Restore(_) => return "restore_failed",
+        DataError::Open(error) => error,
+    };
     match error {
         OpenError::Missing(_) => "missing",
         OpenError::NewerVersion { .. } => "newer_version",
@@ -119,7 +118,7 @@ fn open_code(error: &OpenError) -> &'static str {
 
 pub fn compose(layout: &Layout, log: FileLog) -> Result<Services, StartupFailure> {
     let journal = Arc::new(LogJournal(log));
-    let database = Database::open(&layout.database).map_err(|error| {
+    let database = open_data(&layout.data).map_err(|error| {
         journal.record("database.open", Subject::App, open_code(&error));
         StartupFailure {
             message: explain(&error),
@@ -134,7 +133,7 @@ pub fn compose(layout: &Layout, log: FileLog) -> Result<Services, StartupFailure
             spaces: database.spaces(),
             ids: Arc::clone(&ids),
         }),
-        blobs: Arc::new(FsBlobStore::new(layout.blobs.clone())),
+        blobs: Arc::new(FsBlobStore::new(layout.data.blobs())),
         settings: Arc::new(SqliteSettings::new(database)),
         clock,
         ids,
@@ -144,9 +143,9 @@ pub fn compose(layout: &Layout, log: FileLog) -> Result<Services, StartupFailure
 }
 
 // The migration cause quotes whole SQL scripts, which would bury where the copy is.
-fn explain(error: &OpenError) -> String {
+fn explain(error: &DataError) -> String {
     let message = match error {
-        OpenError::Migration { backup, .. } => {
+        DataError::Open(OpenError::Migration { backup, .. }) => {
             let copy = backup
                 .as_ref()
                 .map(|path| format!("; há uma cópia em {}", path.display()));

@@ -1,3 +1,4 @@
+use cards::{Studies, StudiesError, StudyState};
 use kernel::SpaceId;
 use notes::{Reach, ReachError, SpaceReach};
 use reading::{SpaceState, StudySpaces, StudySpacesError};
@@ -76,5 +77,27 @@ impl StudySpaces for FakeSpaces {
             Ok(None) => Err(StudySpacesError::NotFound),
             Err(error) => Err(StudySpacesError::Unavailable(error.to_string())),
         }
+    }
+}
+
+impl Studies for FakeSpaces {
+    fn state(&self, space: SpaceId) -> Result<StudyState, StudiesError> {
+        match StudySpaces::state(self, space) {
+            Ok(SpaceState::ActiveStudy) => Ok(StudyState::ActiveStudy),
+            Ok(SpaceState::ArchivedStudy) => Ok(StudyState::ArchivedStudy),
+            Ok(SpaceState::NotStudy) => Ok(StudyState::NotStudy),
+            Err(StudySpacesError::NotFound) => Err(StudiesError::NotFound),
+            Err(StudySpacesError::Unavailable(cause)) => Err(StudiesError::Unavailable(cause)),
+        }
+    }
+
+    fn active_studies(&self) -> Result<Vec<SpaceId>, StudiesError> {
+        let spaces = self.repository.list();
+        let spaces = spaces.map_err(|error| StudiesError::Unavailable(error.to_string()))?;
+        Ok(spaces
+            .into_iter()
+            .filter(|space| space.kind == SpaceKind::Study && !space.archived)
+            .map(|space| space.id)
+            .collect())
     }
 }

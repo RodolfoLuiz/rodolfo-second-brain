@@ -565,3 +565,94 @@ textarea {
   overflow-wrap: anywhere;
   font-family: Consolas, monospace;
 }
+
+.review-head {
+  flex: none;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.review-head h1 {
+  margin: 0;
+}
+
+.review-foot {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line);
+}
+
+button.rating {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 112px;
+}
+
+.interval {
+  font-size: 12px;
+}
+
+button:disabled {
+  color: var(--muted);
+  background: var(--surface);
+  cursor: default;
+}
+
+button.primary:hover:not(:disabled) {
+  background: var(--accent);
+}
+
+button.primary:disabled {
+  color: var(--muted);
+  border-color: var(--line);
+}
+
+.card-form textarea {
+  display: block;
+  margin: 8px 0;
+}
+
+.card-text {
+  overflow-wrap: anywhere;
+}
+
+ul.list li > .confirm {
+  flex-basis: 100%;
+}
+
+.load {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+}
+
+.load li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.load .day {
+  width: 72px;
+}
+
+.load .bar {
+  height: 10px;
+  background: var(--accent);
+}
+
+form.options {
+  display: grid;
+  grid-template-columns: max-content 120px;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+form.options button {
+  grid-column: 2;
+}

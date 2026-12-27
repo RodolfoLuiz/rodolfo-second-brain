@@ -19,3 +19,8 @@ body,
   outline: 2px solid #0550ae;
   outline-offset: -2px;
 }
+
+#card {
+  height: 100%;
+  font-size: 15px;
+}

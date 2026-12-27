@@ -3,8 +3,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use adapter_epub::ZipEpubInspector;
+use adapter_fsrs::FsrsScheduler;
 use adapter_sqlite::{OpenError, SqliteSettings, SqliteSpaces};
 use adapter_system::{DataRoot, FileLog, FolderTarget, FsBlobStore, SystemClock, UuidV7Generator};
+use cards::{Studies, StudiesError, StudyState};
 use driving_desktop::journal::{Journal, Subject};
 use driving_desktop::library::Library;
 use driving_desktop::services::Services;
@@ -13,7 +15,7 @@ use kernel::{Clock, IdGenerator, SpaceId};
 use notes::{ExportTarget, Reach, ReachError, SpaceReach};
 use spaces::Spaces;
 
-use crate::{DataError, ReadingStudies, SpacesReach, open_data};
+use crate::{CardStudies, DataError, ReadingStudies, SpacesReach, open_data};
 
 const HOME_ARGUMENT: &str = "--home";
 const HOME_VARIABLE: &str = "RODOLFO_SECOND_BRAIN_HOME";
@@ -73,6 +75,21 @@ impl SpaceReach for OwnedReach {
     }
 }
 
+struct OwnedStudies {
+    spaces: SqliteSpaces,
+    ids: Arc<dyn IdGenerator>,
+}
+
+impl Studies for OwnedStudies {
+    fn state(&self, space: SpaceId) -> Result<StudyState, StudiesError> {
+        CardStudies(Spaces::new(&self.spaces, self.ids.as_ref())).state(space)
+    }
+
+    fn active_studies(&self) -> Result<Vec<SpaceId>, StudiesError> {
+        CardStudies(Spaces::new(&self.spaces, self.ids.as_ref())).active_studies()
+    }
+}
+
 pub struct LogJournal(pub FileLog);
 
 impl Journal for LogJournal {
@@ -81,6 +98,7 @@ impl Journal for LogJournal {
             Subject::App => String::new(),
             Subject::Note(id) => format!(" note={id}"),
             Subject::Space(id) => format!(" space={id}"),
+            Subject::Card(id) => format!(" card={id}"),
         };
         self.0.line(&format!("{operation}{subject} {outcome}"));
     }
@@ -139,6 +157,12 @@ pub fn compose(layout: &Layout, log: FileLog) -> Result<Services, StartupFailure
     };
     Ok(Services {
         library,
+        cards: Arc::new(database.cards()),
+        studies: Arc::new(OwnedStudies {
+            spaces: database.spaces(),
+            ids: Arc::clone(&ids),
+        }),
+        scheduler: Arc::new(FsrsScheduler),
         spaces: Arc::new(database.spaces()),
         notes: Arc::new(database.notes()),
         reach: Arc::new(OwnedReach {

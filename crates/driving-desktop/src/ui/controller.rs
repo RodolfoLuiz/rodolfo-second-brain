@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
+use cards::Scope;
 use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
 use dioxus_desktop::{WindowCloseBehaviour, window};
@@ -11,9 +12,12 @@ use kernel::{NoteId, Sha256, SpaceId};
 use notes::{NoteError, Title};
 use spaces::{SpaceError, SpaceKind};
 
+use super::cards::CardForm;
 use super::reading::{Reader, SharedAccess};
+use super::review::Session;
 use super::shelf::Importing;
 use crate::draft::Draft;
+use crate::frame::Shown;
 use crate::journal::{Subject, note_code, space_code};
 use crate::messages::{self, FrameMessage, HostMessage, ViewMode};
 use crate::services::Services;
@@ -44,6 +48,9 @@ pub enum Screen {
     Note(NoteId),
     Library(SpaceId),
     Book(SpaceId, Sha256),
+    Cards(SpaceId),
+    Stats(SpaceId),
+    Session(Scope),
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -84,7 +91,10 @@ impl Editor {
 #[derive(Clone, Copy)]
 pub struct Ctl {
     services: CopyValue<Rc<Services>>,
-    open_note: CopyValue<Rc<Cell<Option<NoteId>>>>,
+    pub(super) shown: CopyValue<Rc<Cell<Option<Shown>>>>,
+    pub(super) session: Signal<Option<Session>>,
+    pub(super) card_form: Signal<CardForm>,
+    pub(super) present: Signal<bool>,
     screen: Signal<Screen>,
     module: Signal<Screen>,
     editor: Signal<Option<Editor>>,
@@ -112,7 +122,7 @@ pub fn focus(event: MountedEvent) {
 }
 
 impl Ctl {
-    pub fn new(services: Rc<Services>, open_note: Rc<Cell<Option<NoteId>>>, access: SharedAccess) -> Self {
+    pub fn new(services: Rc<Services>, shown: Rc<Cell<Option<Shown>>>, access: SharedAccess) -> Self {
         let text_size = services.settings.get(super::TEXT_SIZE).ok().flatten();
         let text_size = text_size.and_then(|text| text.parse().ok()).unwrap_or(15);
         if let Err(error) = services.notes().purge_expired() {
@@ -120,7 +130,10 @@ impl Ctl {
         }
         Self {
             services: CopyValue::new(services),
-            open_note: CopyValue::new(open_note),
+            shown: CopyValue::new(shown),
+            session: Signal::new(None),
+            card_form: Signal::new(CardForm::default()),
+            present: Signal::new(true),
             screen: Signal::new(Screen::Studies),
             module: Signal::new(Screen::Studies),
             editor: Signal::new(None),
@@ -232,7 +245,8 @@ impl Ctl {
         match *self.screen.peek() {
             Screen::Space(id) => Some(id),
             Screen::Note(_) => self.editor.peek().as_ref().map(|editor| editor.draft.space),
-            Screen::Library(id) | Screen::Book(id, _) => Some(id),
+            Screen::Library(id) | Screen::Book(id, _) | Screen::Cards(id) | Screen::Stats(id) => Some(id),
+            Screen::Session(Scope::Study(id)) => Some(id),
             _ => None,
         }
     }
@@ -286,7 +300,7 @@ impl Ctl {
         });
     }
 
-    fn send(&self, message: HostMessage) {
+    pub(super) fn send(&self, message: HostMessage) {
         let bridge = *self.bridge.peek();
         if let Some(bridge) = bridge.filter(|_| *self.ready.peek())
             && bridge.send(message).is_err()
@@ -311,7 +325,10 @@ impl Ctl {
                     pixels: *self.text_size.peek(),
                 });
                 self.show_document();
+                self.show_card();
             }
+            FrameMessage::CardKey { key } => self.card_key(&key),
+            FrameMessage::Presence { active } => self.presence(active),
             FrameMessage::Change { document_id, text } if is_open(&document_id) => {
                 if let Some(editor) = self.editor.write().as_mut() {
                     editor.draft.current.body = text;
@@ -385,6 +402,14 @@ impl Ctl {
                     self.request(Action::Go(Screen::Space(space)));
                 } else if self.quick.peek().is_some() {
                     self.close_quick();
+                } else if let Screen::Session(_) = self.screen() {
+                    self.leave_session();
+                } else if let Screen::Cards(space) = self.screen() {
+                    if !self.cancel_card_step() {
+                        self.request(Action::Go(Screen::Space(space)));
+                    }
+                } else if let Screen::Stats(space) = self.screen() {
+                    self.request(Action::Go(Screen::Space(space)));
                 } else if let (Screen::Note(_), Some(space)) = (self.screen(), self.current_space()) {
                     self.request(Action::Go(Screen::Space(space)));
                 } else if let Screen::Space(_) = self.screen() {
@@ -463,6 +488,7 @@ impl Ctl {
 
     pub fn tick(self) {
         self.tick_reader();
+        self.tick_session();
         let due = self.editor.peek().as_ref().is_some_and(|editor| {
             editor.draft.is_dirty()
                 && !editor.draft.conflict
@@ -644,8 +670,9 @@ impl Ctl {
     }
 
     fn unload(&mut self) {
+        self.end_session();
         self.editor.set(None);
-        self.open_note.read().set(None);
+        self.shown.read().set(None);
         self.unload_reader();
     }
 
@@ -668,6 +695,7 @@ impl Ctl {
             self.load(id);
             return;
         }
+        let previous = *self.screen.peek();
         self.unload();
         self.grant(screen);
         match screen {
@@ -689,7 +717,23 @@ impl Ctl {
                     });
                 }
             }
+            Screen::Cards(_) | Screen::Stats(_) => self.module.set(Screen::Studies),
+            Screen::Session(scope) => {
+                let back = match previous {
+                    Screen::Space(_) | Screen::Cards(_) => previous,
+                    _ => Screen::Review,
+                };
+                if back == Screen::Review {
+                    self.module.set(Screen::Review);
+                }
+                self.screen.set(screen);
+                self.start_session(scope, back);
+                return;
+            }
             module => self.module.set(module),
+        }
+        if let Screen::Cards(space) = screen {
+            self.open_cards(space);
         }
         self.new_note.set(None);
         self.screen.set(screen);
@@ -701,8 +745,9 @@ impl Ctl {
             return;
         };
         self.unload_reader();
+        self.end_session();
         self.grant(Screen::Note(id));
-        self.open_note.read().set(Some(id));
+        self.shown.read().set(Some(Shown::Note(id)));
         self.editor.set(Some(Editor {
             draft: Draft::open(&note),
             mode: ViewMode::Edit,

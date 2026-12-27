@@ -137,6 +137,7 @@ name = "app"
 version = "0.1.0"
 dependencies = [
  "adapter-epub",
+ "adapter-fsrs",
  "adapter-google",
  "adapter-llm",
  "adapter-sqlite",
@@ -1415,6 +1416,7 @@ name = "driving-desktop"
 version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
+ "cards",
  "dioxus",
  "dioxus-desktop",
  "kernel",

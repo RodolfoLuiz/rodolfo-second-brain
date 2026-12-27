@@ -1,4 +1,5 @@
-use kernel::{NoteId, SpaceId};
+use cards::{CardError, CardRepositoryError};
+use kernel::{CardId, NoteId, SpaceId};
 use notes::{NoteError, NoteRepositoryError};
 use reading::{BookRepositoryError, ReadingError};
 use spaces::SpaceError;
@@ -8,6 +9,7 @@ pub enum Subject {
     App,
     Note(NoteId),
     Space(SpaceId),
+    Card(CardId),
 }
 
 // Only fixed words and identifiers reach the log: error messages may quote what the user wrote.
@@ -55,6 +57,33 @@ pub fn reading_code(error: &ReadingError) -> &'static str {
         ReadingError::Repository(_) => "repository",
         ReadingError::Studies(_) => "studies",
         ReadingError::Blob(_) => "blob",
+    }
+}
+
+pub fn card_code(error: &CardError) -> &'static str {
+    match error {
+        CardError::SpaceNotFound => "space_not_found",
+        CardError::SpaceArchived => "space_archived",
+        CardError::NotAStudy => "not_a_study",
+        CardError::CardNotFound => "card_not_found",
+        CardError::Suspended => "suspended",
+        CardError::NotDue => "not_due",
+        CardError::PresentationExpired => "expired",
+        CardError::Conflict => "conflict",
+        CardError::NothingToUndo => "nothing_to_undo",
+        CardError::UndoTooOld => "undo_too_old",
+        CardError::EmptyFront | CardError::EmptyBack | CardError::NoCloze | CardError::InvalidCloze => "content",
+        CardError::RetentionTooHigh | CardError::RetentionTooLow => "retention",
+        CardError::StepTooLong | CardError::StepTooShort => "step",
+        CardError::DraftNotFound => "draft_not_found",
+        CardError::DraftDecided => "draft_decided",
+        CardError::Rejected(_) => "rejected",
+        CardError::Drafts(_) => "drafts",
+        CardError::Origins(_) => "origins",
+        CardError::Scheduler(_) => "scheduler",
+        CardError::Repository(CardRepositoryError::Storage(_)) => "storage",
+        CardError::Repository(_) => "repository",
+        CardError::Studies(_) => "studies",
     }
 }
 

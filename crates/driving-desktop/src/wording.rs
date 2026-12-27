@@ -1,3 +1,4 @@
+use cards::{CardError, CardRepositoryError, DraftRepositoryError, StudiesError};
 use kernel::BlobError;
 use notes::{ExportError, NoteError, NoteRepositoryError, ReachError, TargetError};
 use reading::{BookRepositoryError, ReadingError, StudySpacesError};
@@ -44,6 +45,19 @@ pub fn reading_message(error: &ReadingError) -> String {
         }
         ReadingError::Studies(StudySpacesError::Unavailable(_)) => "Não foi possível consultar o estudo.".to_owned(),
         ReadingError::Blob(BlobError::Storage(_)) => "Não foi possível acessar o arquivo do livro.".to_owned(),
+        other => sentence(&other.to_string()),
+    }
+}
+
+pub fn card_message(error: &CardError) -> String {
+    match error {
+        CardError::Repository(CardRepositoryError::Storage(_)) => {
+            "Não foi possível acessar os cards no banco de dados.".to_owned()
+        }
+        CardError::Drafts(DraftRepositoryError::Storage(_)) => {
+            "Não foi possível acessar os rascunhos no banco de dados.".to_owned()
+        }
+        CardError::Studies(StudiesError::Unavailable(_)) => "Não foi possível consultar o estudo.".to_owned(),
         other => sentence(&other.to_string()),
     }
 }

@@ -19,6 +19,8 @@ const host: Shapes<FrameCommand> = {
   flush: { requestId: "string" },
   focus: {},
   setTextSize: { pixels: "number" },
+  showCard: { question: "string", answer: "string|null" },
+  hideCard: {},
 };
 
 const frame: Shapes<FrameMessage> = {
@@ -35,6 +37,8 @@ const frame: Shapes<FrameMessage> = {
   openLink: { documentId: "string", title: "string" },
   openExternal: { documentId: "string", url: "string" },
   key: { key: "string", shift: "boolean" },
+  cardKey: { key: "string" },
+  presence: { active: "boolean" },
 };
 
 function matches(value: unknown, kind: Kind): boolean {

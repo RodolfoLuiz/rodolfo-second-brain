@@ -18,7 +18,7 @@ fn host_examples_round_trip_and_cover_every_type() {
         assert_eq!(serde_json::to_value(&message).expect("serialize"), example);
         seen.insert(example["type"].to_string());
     }
-    assert_eq!(seen.len(), 9);
+    assert_eq!(seen.len(), 11);
 }
 
 #[test]
@@ -29,7 +29,7 @@ fn frame_examples_are_accepted_and_round_trip() {
         assert_eq!(serde_json::to_value(&message).expect("serialize"), example);
         seen.insert(example["type"].to_string());
     }
-    assert_eq!(seen.len(), 7);
+    assert_eq!(seen.len(), 9);
 }
 
 #[test]
@@ -47,6 +47,8 @@ fn malformed_and_hostile_input_from_the_island_is_refused() {
         json!({ "type": "storeImage", "documentId": id, "requestId": "image-1", "fileName": "a.svg",
                 "mimeType": "image/svg+xml", "dataBase64": "" }),
         json!({ "type": "flushed", "requestId": "a\"b", "documentId": null }),
+        json!({ "type": "cardKey", "key": "Delete" }),
+        json!({ "type": "presence", "active": "sim" }),
     ] {
         assert!(parse(value.clone()).is_err(), "{:.80}", value.to_string());
     }

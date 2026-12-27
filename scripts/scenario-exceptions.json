@@ -8,12 +8,6 @@
   "2.9": [
     "notes/Exportar marcações dos livros"
   ],
-  "3.6": [
-    "flashcards/Responder um card",
-    "flashcards/Retenção acima do limite",
-    "flashcards/Comparar retenção",
-    "desktop-shell/Sessão de revisão pelo teclado"
-  ],
   "4.6": [
     "backup-restore/Backup diário",
     "backup-restore/Falha no envio",

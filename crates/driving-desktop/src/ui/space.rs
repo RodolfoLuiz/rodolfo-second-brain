@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use cards::Scope;
 use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
 use dioxus_desktop::window;
@@ -7,6 +8,7 @@ use kernel::{NoteId, SpaceId, TemplateId};
 use notes::{Author, BuiltinTemplate, ExportError, NoteDraft, NoteError, Overwrite, TemplateRef};
 use spaces::{Space, SpaceKind};
 
+use super::cards::due_today;
 use super::controller::focus;
 use super::{Action, Ctl, Screen};
 use crate::journal::{Subject, note_code};
@@ -87,6 +89,13 @@ pub fn SpaceView(id: ReadSignal<SpaceId>) -> Element {
             .map_or(0, |shelf| shelf.len()),
         SpaceKind::Project => 0,
     };
+    let (card_count, due) = match space.kind {
+        SpaceKind::Study => (
+            ctl.services().cards().list(id).map_or(0, |cards| cards.len()),
+            due_today(ctl, id),
+        ),
+        SpaceKind::Project => (0, 0),
+    };
     let kind = match space.kind {
         SpaceKind::Study => "Estudo",
         SpaceKind::Project => "Projeto",
@@ -102,6 +111,20 @@ pub fn SpaceView(id: ReadSignal<SpaceId>) -> Element {
                         title: "Ctrl+L",
                         onclick: move |_| ctl.request(Action::Go(Screen::Library(id))),
                         "Livros ({books})"
+                    }
+                    if !space.archived {
+                        button {
+                            id: "cards",
+                            onclick: move |_| ctl.request(Action::Go(Screen::Cards(id))),
+                            "Cards ({card_count})"
+                        }
+                        button {
+                            id: "review",
+                            disabled: due == 0,
+                            onclick: move |_| ctl.request(Action::Go(Screen::Session(Scope::Study(id)))),
+                            "Revisar ({due})"
+                        }
+                        button { onclick: move |_| ctl.request(Action::Go(Screen::Stats(id))), "Estatísticas" }
                     }
                 }
             }

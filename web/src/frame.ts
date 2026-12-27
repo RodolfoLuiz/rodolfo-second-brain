@@ -1,7 +1,9 @@
 import { type MountOptions, mountEditor } from "./island.ts";
 import type { FrameCommand, FrameMessage } from "./messages.ts";
+import { createPreviewRenderer } from "./preview.ts";
 
 const SHORTCUT_KEYS = "12345enps";
+const CARD_KEYS = new Set([" ", "Enter", "1", "2", "3", "4", "u"]);
 
 export function startFrame(view: Window, mount: typeof mountEditor = mountEditor): void {
   const page = view.document;
@@ -10,19 +12,54 @@ export function startFrame(view: Window, mount: typeof mountEditor = mountEditor
   const options: MountOptions = { send, attachmentBaseUrl: "/anexo/", nonce };
   const parent = page.getElementById("editor") ?? page.body;
   const editor = mount(parent, options);
+  const renderCard = createPreviewRenderer(view as Window & typeof globalThis);
+  const card = page.createElement("div");
+  card.id = "card";
+  card.className = "sb-preview";
+  card.tabIndex = 0;
+  card.hidden = true;
+  card.setAttribute("role", "document");
+  card.setAttribute("aria-label", "Card em revisão");
+  parent.after(card);
+
+  const showCard = (question: string, answer: string | null) => {
+    const render = (text: string) =>
+      renderCard(text, { attachmentBaseUrl: options.attachmentBaseUrl, missingLinks: new Set() });
+    card.replaceChildren(render(question));
+    if (answer !== null) card.append(page.createElement("hr"), render(answer));
+    parent.hidden = true;
+    card.hidden = false;
+    card.scrollTop = 0;
+  };
+  const hideCard = () => {
+    card.replaceChildren();
+    card.hidden = true;
+    parent.hidden = false;
+  };
 
   if (page.body.dataset.contextMenu === "off") {
     view.addEventListener("contextmenu", (event) => event.preventDefault());
   }
   view.addEventListener("message", (event: MessageEvent<FrameCommand>) => {
     if (event.source !== view.parent || event.origin !== hostOrigin) return;
-    if (event.data.type === "setTextSize") parent.style.fontSize = `${event.data.pixels}px`;
-    else editor.receive(event.data);
+    const command = event.data;
+    if (command.type === "setTextSize") {
+      parent.style.fontSize = `${command.pixels}px`;
+      card.style.fontSize = `${command.pixels}px`;
+    } else if (command.type === "showCard") showCard(command.question, command.answer);
+    else if (command.type === "hideCard") hideCard();
+    else editor.receive(command);
   });
   view.addEventListener("keydown", (event: KeyboardEvent) => {
     const key = event.key.toLowerCase();
     const shortcut = event.ctrlKey && !event.altKey && !event.shiftKey && SHORTCUT_KEYS.includes(key);
     const leaving = event.key === "Escape" && !event.defaultPrevented;
+    const plain = !event.ctrlKey && !event.altKey && !event.metaKey && !event.repeat;
+    if (!card.hidden && plain && CARD_KEYS.has(event.key)) {
+      event.preventDefault();
+      send({ type: "cardKey", key: event.key });
+      return;
+    }
     if (!shortcut && !leaving && event.key !== "F1") return;
     event.preventDefault();
     send({ type: "key", key, shift: event.shiftKey });

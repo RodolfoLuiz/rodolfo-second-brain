@@ -50,6 +50,11 @@ pub enum HostMessage {
     SetTextSize {
         pixels: u8,
     },
+    ShowCard {
+        question: String,
+        answer: Option<String>,
+    },
+    HideCard,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -96,7 +101,15 @@ pub enum FrameMessage {
         key: String,
         shift: bool,
     },
+    CardKey {
+        key: String,
+    },
+    Presence {
+        active: bool,
+    },
 }
+
+pub const CARD_KEYS: [&str; 7] = [" ", "Enter", "1", "2", "3", "4", "u"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Invalid;
@@ -121,7 +134,8 @@ fn valid(message: &FrameMessage) -> bool {
     let token =
         |id: &str| !id.is_empty() && id.len() <= MAX_ID && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
     match message {
-        FrameMessage::Ready => true,
+        FrameMessage::Ready | FrameMessage::Presence { .. } => true,
+        FrameMessage::CardKey { key } => CARD_KEYS.contains(&key.as_str()),
         FrameMessage::Change { document_id, text } => note(document_id) && text.len() <= MAX_TEXT,
         FrameMessage::Flushed {
             request_id,

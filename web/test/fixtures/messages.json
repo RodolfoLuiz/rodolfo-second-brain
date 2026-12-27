@@ -19,7 +19,10 @@
     { "type": "imageFailed", "documentId": "01920000-0000-7000-8000-000000000001", "requestId": "image-1" },
     { "type": "flush", "requestId": "flush-1" },
     { "type": "focus" },
-    { "type": "setTextSize", "pixels": 16 }
+    { "type": "setTextSize", "pixels": 16 },
+    { "type": "showCard", "question": "Quanto é $1+1$?", "answer": null },
+    { "type": "showCard", "question": "Quanto é $1+1$?", "answer": "2" },
+    { "type": "hideCard" }
   ],
   "frame": [
     { "type": "ready" },
@@ -36,6 +39,8 @@
     },
     { "type": "openLink", "documentId": "01920000-0000-7000-8000-000000000001", "title": "B" },
     { "type": "openExternal", "documentId": "01920000-0000-7000-8000-000000000001", "url": "https://exemplo.test/a" },
-    { "type": "key", "key": "p", "shift": false }
+    { "type": "key", "key": "p", "shift": false },
+    { "type": "cardKey", "key": "3" },
+    { "type": "presence", "active": false }
   ]
 }

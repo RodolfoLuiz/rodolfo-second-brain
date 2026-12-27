@@ -4,6 +4,7 @@ pub mod journal;
 pub mod library;
 pub mod messages;
 pub mod reader;
+pub mod review;
 pub mod services;
 pub mod theme;
 pub mod ui;

@@ -58,7 +58,7 @@ Já se sabe que dependem do usuário: 4.6 e 8.3 (credenciais do Google), 6.10 (p
 - [x] 3.3 Criar a migração 003 com `review_log` protegido contra alteração e exclusão. Verificar: UPDATE e DELETE diretos falham; todos os campos exigidos são gravados na mesma transação do reagendamento.
 - [x] 3.4 Implementar desfazer como registro compensatório. Verificar: o estado do card volta ao anterior e o histórico guarda os dois registros.
 - [x] 3.5 Implementar o recálculo do estado do card a partir do histórico. Verificar: recalcular uma sequência gerada dá o mesmo estado que a aplicação passo a passo.
-- [ ] 3.6 Implementar as telas de cards, sessão de revisão e estatísticas por estudo. Verificar: sessão completa só pelo teclado, tempo de resposta registrado e retenção observada conferida com dados sintéticos.
+- [x] 3.6 Implementar as telas de cards, sessão de revisão e estatísticas por estudo. Verificar: sessão completa só pelo teclado, tempo de resposta registrado e retenção observada conferida com dados sintéticos.
 
 ## 4. Backup e restauração
 

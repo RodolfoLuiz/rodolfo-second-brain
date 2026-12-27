@@ -26,6 +26,13 @@ export type IslandMessage =
   | { type: "openLink"; documentId: string; title: string }
   | { type: "openExternal"; documentId: string; url: string };
 
-export type FrameCommand = HostMessage | { type: "setTextSize"; pixels: number };
+export type CardCommand = { type: "showCard"; question: string; answer: string | null } | { type: "hideCard" };
 
-export type FrameMessage = IslandMessage | { type: "ready" } | { type: "key"; key: string; shift: boolean };
+export type FrameCommand = HostMessage | CardCommand | { type: "setTextSize"; pixels: number };
+
+export type FrameMessage =
+  | IslandMessage
+  | { type: "ready" }
+  | { type: "key"; key: string; shift: boolean }
+  | { type: "cardKey"; key: string }
+  | { type: "presence"; active: boolean };

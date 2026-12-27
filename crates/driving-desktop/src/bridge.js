@@ -1,6 +1,7 @@
 const origin = "http://editor.localhost";
 const frame = () => document.getElementById("editor-frame");
 const shortcuts = "12345enpsfl";
+const cardKeys = [" ", "Enter", "1", "2", "3", "4", "u"];
 
 window.addEventListener("message", (event) => {
   if (event.source !== frame()?.contentWindow || event.origin !== origin) return;
@@ -9,10 +10,28 @@ window.addEventListener("message", (event) => {
 window.addEventListener("keydown", (event) => {
   const key = event.key.toLowerCase();
   const shortcut = event.ctrlKey && !event.altKey && !event.shiftKey && shortcuts.includes(key);
-  if (!shortcut && key !== "escape" && key !== "f1") return;
+  if (!shortcut && key !== "escape" && key !== "f1") {
+    sendCardKey(event);
+    return;
+  }
   event.preventDefault();
   dioxus.send({ type: "key", key, shift: event.shiftKey });
 });
+function sendCardKey(event) {
+  if (event.ctrlKey || event.altKey || event.metaKey || event.repeat) return;
+  if (!cardKeys.includes(event.key) || event.target.closest?.("input, textarea, select")) return;
+  if ((event.key === " " || event.key === "Enter") && event.target.closest?.("button, summary, a")) return;
+  dioxus.send({ type: "cardKey", key: event.key });
+}
+
+let present = true;
+setInterval(() => {
+  const active = !document.hidden && document.hasFocus();
+  if (active === present) return;
+  present = active;
+  dioxus.send({ type: "presence", active });
+}, 200);
+
 for (const type of ["dragover", "drop"]) window.addEventListener(type, (event) => event.preventDefault());
 
 function focusEditor(attempts) {

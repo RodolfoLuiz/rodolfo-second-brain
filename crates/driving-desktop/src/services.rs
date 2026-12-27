@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use cards::{CardRepository, Cards, Scheduler, Studies};
 use kernel::{BlobStore, Clock, IdGenerator, SettingStore};
 use notes::{ExportTarget, NoteRepository, Notes, Ports, SpaceReach};
 use spaces::{SpaceRepository, Spaces};
@@ -19,11 +20,24 @@ pub struct Services {
     pub export_target: fn(PathBuf) -> Box<dyn ExportTarget>,
     pub journal: Arc<dyn Journal>,
     pub library: Library,
+    pub cards: Arc<dyn CardRepository>,
+    pub studies: Arc<dyn Studies>,
+    pub scheduler: Arc<dyn Scheduler>,
 }
 
 impl Services {
     pub fn spaces(&self) -> Spaces<'_> {
         Spaces::new(self.spaces.as_ref(), self.ids.as_ref())
+    }
+
+    pub fn cards(&self) -> Cards<'_> {
+        Cards::new(cards::Ports {
+            repository: self.cards.as_ref(),
+            studies: self.studies.as_ref(),
+            scheduler: self.scheduler.as_ref(),
+            clock: self.clock.as_ref(),
+            ids: self.ids.as_ref(),
+        })
     }
 
     pub fn notes(&self) -> Notes<'_> {

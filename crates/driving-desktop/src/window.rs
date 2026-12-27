@@ -6,8 +6,8 @@ use std::sync::PoisonError;
 use dioxus::prelude::VirtualDom;
 use dioxus_desktop::wry::http::Response;
 use dioxus_desktop::{Config, LogicalSize, WindowBuilder};
-use kernel::NoteId;
 
+use crate::frame::Shown;
 use crate::library::Library;
 use crate::reader::serve::{self, Guards};
 use crate::services::Services;
@@ -51,7 +51,7 @@ pub fn browser_args(debugging_port: bool, debug_build: bool, guards: Guards) -> 
 
 pub fn run(launch: Launch) -> ! {
     let services = launch.startup.map(Rc::new).map_err(|failure| failure.message);
-    let open_note: Rc<Cell<Option<NoteId>>> = Rc::default();
+    let shown: Rc<Cell<Option<Shown>>> = Rc::default();
     let size = services
         .as_ref()
         .ok()
@@ -77,12 +77,12 @@ pub fn run(launch: Launch) -> ! {
         ));
     let access = ui::SharedAccess::default();
     if let Ok(services) = &services {
-        config = with_editor(config, Rc::clone(services), Rc::clone(&open_note));
+        config = with_editor(config, Rc::clone(services), Rc::clone(&shown));
         config = with_reader(config, services.library.clone(), access.clone(), launch.guards);
     }
     let context = ui::Boot {
         services,
-        open_note,
+        shown,
         about: launch.about,
         focus_requested: launch.focus_requested,
         access,
@@ -92,11 +92,14 @@ pub fn run(launch: Launch) -> ! {
     dioxus_desktop::launch::launch_virtual_dom(dom, config)
 }
 
-fn with_editor(config: Config, services: Rc<Services>, open_note: Rc<Cell<Option<NoteId>>>) -> Config {
+fn with_editor(config: Config, services: Rc<Services>, shown: Rc<Cell<Option<Shown>>>) -> Config {
     let nonce = services.ids.next_id().to_string().replace('-', "");
     config.with_custom_protocol(frame::SCHEME, move |_, request| {
         let served = frame::serve(request.uri().path(), &nonce, WINDOW_ORIGIN, |hash| {
-            services.notes().image(open_note.get()?, hash).ok()
+            match shown.get()? {
+                Shown::Note(note) => services.notes().image(note, hash).ok(),
+                Shown::Card(space) => services.notes().image_in_space(space, hash).ok(),
+            }
         });
         let mut response = Response::new(served.body.into());
         *response.status_mut() = served.status.try_into().unwrap_or_default();

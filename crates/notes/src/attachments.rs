@@ -1,4 +1,4 @@
-use kernel::{AttachmentId, NoteId, Sha256};
+use kernel::{AttachmentId, NoteId, Sha256, SpaceId};
 
 use crate::markdown::scan;
 use crate::{Attachment, ImageType, MAX_IMAGE_BYTES, Note, NoteError, Notes, Text};
@@ -28,6 +28,12 @@ impl Notes<'_> {
         self.live(id)?;
         let attachments = self.ports.repository.attachments(id)?;
         let found = attachments.iter().find(|attachment| attachment.sha256 == hash);
+        let media_type = found.ok_or(NoteError::ImageNotFound)?.media_type;
+        Ok((media_type, self.ports.blobs.get(hash)?))
+    }
+
+    pub fn image_in_space(&self, space: SpaceId, hash: Sha256) -> Result<(ImageType, Vec<u8>), NoteError> {
+        let found = self.ports.repository.attachment_in_space(space, hash)?;
         let media_type = found.ok_or(NoteError::ImageNotFound)?.media_type;
         Ok((media_type, self.ports.blobs.get(hash)?))
     }

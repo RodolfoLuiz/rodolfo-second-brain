@@ -1,6 +1,6 @@
 use std::str::FromStr;
 
-use kernel::Sha256;
+use kernel::{NoteId, Sha256, SpaceId};
 use notes::ImageType;
 
 pub const SCHEME: &str = "editor";
@@ -11,6 +11,13 @@ const EDITOR_JS: &[u8] = include_bytes!("../../../web/dist/editor.js");
 const EDITOR_CSS: &[u8] = include_bytes!("../../../web/dist/editor.css");
 const FRAME_CSS: &[u8] = include_bytes!("../assets/frame.css");
 const BOOT_JS: &[u8] = b"BrainEditor.startFrame(window);\n";
+
+// What the frame is showing decides whose images it may read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shown {
+    Note(NoteId),
+    Card(SpaceId),
+}
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Served {

@@ -15,6 +15,7 @@ path = "src/mcp_main.rs"
 
 [dependencies]
 adapter-epub.workspace = true
+adapter-fsrs.workspace = true
 adapter-sqlite.workspace = true
 adapter-system.workspace = true
 driving-desktop.workspace = true

@@ -42,7 +42,7 @@ fn modulos_e_estados_vazios_pelo_teclado() {
     app.control('2');
     app.wait_text("h1", "Projetos");
     app.control('3');
-    app.wait_text(".page", "ainda não existe");
+    app.wait_text(".page", "Nenhum estudo ainda");
     app.screenshot("20-revisao");
     app.control('4');
     app.wait_text("h1", "Busca");

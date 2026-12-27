@@ -324,3 +324,17 @@ fn debug_e_erros_nao_levam_texto_da_nota() {
 
     assert!(!shown.contains("zzz"), "{shown}");
 }
+
+#[test]
+fn an_image_is_read_by_the_study_that_holds_it_and_by_no_other() {
+    let world = World::default();
+    let ml = world.study("ML");
+    let french = world.study("Francês");
+    let note = world.note(ml, "Célula", "");
+    let attachment = world.notes().attach_image(note.id, "x", PNG).expect("attach");
+
+    let (_, bytes) = world.notes().image_in_space(ml, attachment.sha256).expect("image");
+    assert_eq!(bytes, PNG);
+    let outcome = world.notes().image_in_space(french, attachment.sha256);
+    assert_eq!(outcome.err(), Some(NoteError::ImageNotFound));
+}

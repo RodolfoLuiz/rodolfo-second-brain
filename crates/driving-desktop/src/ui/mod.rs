@@ -1,8 +1,10 @@
 mod book;
+mod cards;
 mod controller;
 mod lists;
 mod note;
 mod reading;
+mod review;
 mod settings;
 mod shelf;
 mod space;
@@ -15,9 +17,9 @@ use std::time::Duration;
 
 use dioxus::prelude::*;
 use dioxus_desktop::{WindowCloseBehaviour, WindowEvent, tao::event::Event as TaoEvent, use_wry_event_handler, window};
-use kernel::NoteId;
 use spaces::SpaceKind;
 
+use crate::frame::Shown;
 use crate::services::Services;
 use crate::theme;
 use crate::window::About;
@@ -38,7 +40,7 @@ pub fn parse_size(text: &str) -> Option<(f64, f64)> {
 #[derive(Clone)]
 pub(crate) struct Boot {
     pub services: Result<Rc<Services>, String>,
-    pub open_note: Rc<Cell<Option<NoteId>>>,
+    pub shown: Rc<Cell<Option<Shown>>>,
     pub about: About,
     pub focus_requested: Rc<dyn Fn() -> bool>,
     pub access: SharedAccess,
@@ -91,7 +93,7 @@ fn Failure(message: String) -> Element {
 #[component]
 fn Shell(services: controller::Handle) -> Element {
     let boot = use_context::<Boot>();
-    let ctl = use_context_provider(|| Ctl::new(services.0, boot.open_note.clone(), boot.access.clone()));
+    let ctl = use_context_provider(|| Ctl::new(services.0, boot.shown.clone(), boot.access.clone()));
     use_hook(|| window().set_close_behavior(WindowCloseBehaviour::WindowHides));
     use_wry_event_handler(move |event, _| {
         let TaoEvent::WindowEvent { event, window_id, .. } = event else {
@@ -116,10 +118,7 @@ fn Shell(services: controller::Handle) -> Element {
                 match screen {
                     Screen::Studies => rsx! { lists::SpaceList { key: "{SpaceKind::Study:?}", kind: SpaceKind::Study } },
                     Screen::Projects => rsx! { lists::SpaceList { key: "{SpaceKind::Project:?}", kind: SpaceKind::Project } },
-                    Screen::Review => rsx! {
-                        lists::Unavailable { title: "Revisão",
-                            text: "A revisão com cards ainda não existe nesta versão. Nenhum card é criado ou agendado." }
-                    },
+                    Screen::Review => rsx! { review::ReviewHome {} },
                     Screen::Search => rsx! {
                         lists::Unavailable { title: "Busca",
                             text: "A busca no conteúdo ainda não existe nesta versão. Para abrir uma nota pelo título, entre em um estudo ou projeto e use Ctrl+P." }
@@ -129,16 +128,23 @@ fn Shell(services: controller::Handle) -> Element {
                     Screen::Note(_) => rsx! { note::NoteHead {} },
                     Screen::Library(space) => rsx! { shelf::Shelf { key: "{space}", space } },
                     Screen::Book(..) => rsx! { book::BookView {} },
+                    Screen::Cards(id) => rsx! { cards::CardList { key: "{id}", id } },
+                    Screen::Stats(id) => rsx! { cards::Statistics { key: "{id}", id } },
+                    Screen::Session(_) => rsx! { review::SessionHead {} },
                 }
                 iframe {
                     id: "editor-frame",
                     title: "Editor da nota",
                     "sandbox": "allow-scripts allow-same-origin",
-                    hidden: !matches!(screen, Screen::Note(_)),
+                    hidden: !matches!(screen, Screen::Note(_))
+                        && !(matches!(screen, Screen::Session(_)) && ctl.card_is_shown()),
                     onmounted: move |_| ctl.connect(),
                 }
                 if matches!(screen, Screen::Note(_)) {
                     note::NoteFoot {}
+                }
+                if matches!(screen, Screen::Session(_)) {
+                    review::SessionFoot {}
                 }
             }
             space::QuickOpen {}

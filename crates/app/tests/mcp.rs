@@ -9,8 +9,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use adapter_sqlite::Database;
+use brain::{Chunk, ChunkIndex};
 use cards::{DraftRepository, DraftState};
-use kernel::{NoteId, SpaceId};
+use kernel::{ChunkId, NoteId, Sha256, SourceRef, SpaceId};
 use notes::{Author, NoteEdit};
 use serde_json::{Value, json};
 use support::{SERVER, World, basic};
@@ -638,4 +639,27 @@ fn an_unknown_argument_or_profile_stops_the_server_before_any_access() {
         assert!(output.stdout.is_empty());
         assert!(!output.stderr.is_empty());
     }
+}
+
+#[test]
+fn the_server_works_over_a_database_that_holds_a_brain_index() {
+    let world = World::new();
+    let ml = world.study("ML");
+    let note = world.note(ml, "Média", "soma dividida");
+    let source = SourceRef::note(note);
+    let chunk = Chunk {
+        id: ChunkId::from(world.ids.next_id()),
+        space: ml,
+        source: source.clone(),
+        hash: Sha256::from_bytes([1; 32]),
+        title: "Média".to_owned(),
+        headings: Vec::new(),
+        body: "soma dividida".to_owned(),
+    };
+    world.database.brain().replace(ml, &source, &[chunk]).expect("index");
+
+    let client = world.connect(&["--space", "ML"]);
+
+    assert_eq!(client.ok("list_notes", json!({}))["total"], 1);
+    client.ok("read_note", json!({"id": note.to_string()}));
 }

@@ -84,10 +84,10 @@ Já se sabe que dependem do usuário: 4.6 e 8.3 (credenciais do Google), 6.10 (p
 
 ## 6. Brain e busca híbrida
 
-- [ ] 6.1 Rever esta fase com o estado atual de `sqlite-vec` e `fastembed`. Verificar: versões fixadas e diferenças registradas no `design.md`.
-- [ ] 6.2 Implementar o contexto `brain`: trechos, nós, relações com autoria, fusão RRF e portas que só aceitam `SearchScope`. Verificar: testes de fusão, e um teste de compilação que falha ao criar `SearchScope` fora de `spaces`.
-- [ ] 6.3 Criar a migração 006, com sqlite-vec registrado no único ponto com `unsafe`, uma tabela FTS5 por espaço e `space_id` como partition key. Verificar: alterar um espaço não muda ordem nem pontuação da busca em outro (teste de propriedade).
-- [ ] 6.4 Implementar a busca por texto com acentos e escape da pergunta. Verificar: termos em português, inglês e francês, siglas e perguntas com aspas e operadores do FTS.
+- [x] 6.1 Rever esta fase com o estado atual de `sqlite-vec` e `fastembed`. Verificar: versões fixadas e diferenças registradas no `design.md`.
+- [x] 6.2 Implementar o contexto `brain`: trechos, nós, relações com autoria, fusão RRF e portas que só aceitam `SearchScope`. Verificar: testes de fusão, e um teste de compilação que falha ao criar `SearchScope` fora de `spaces`.
+- [x] 6.3 Criar a migração 006, com sqlite-vec registrado no único ponto com `unsafe`, uma tabela FTS5 por espaço e `space_id` como partition key. Verificar: alterar um espaço não muda ordem nem pontuação da busca em outro (teste de propriedade).
+- [x] 6.4 Implementar a busca por texto com acentos e escape da pergunta. Verificar: termos em português, inglês e francês, siglas e perguntas com aspas e operadores do FTS.
 - [ ] 6.5 Implementar `adapter-embeddings`: download confirmado, verificação de integridade, CPU e DirectML, carga sob demanda. Verificar: funcionamento sem GPU, arquivo corrompido descartado e tempos e memória medidos na máquina alvo em `docs/decisoes/0003-embeddings.md`.
 - [ ] 6.6 Implementar a indexação no Sync, a remoção de conteúdo excluído, a carga inicial do que já foi sincronizado e a reindexação na troca de modelo. Verificar: interrupção mantém o modelo anterior em uso e a retomada conclui.
 - [ ] 6.7 Implementar a busca híbrida e sua tela, com origem, espaços ligados e modo só texto. Verificar: cenários de `brain-search` e de `knowledge-spaces`, incluindo o espaço pequeno ao lado de um grande.

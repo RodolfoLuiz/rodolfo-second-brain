@@ -7,7 +7,8 @@ use rusqlite::{Connection, MAIN_DB, OpenFlags};
 use rusqlite_migration::{M, Migrations};
 
 use crate::{
-    SqliteBackupLog, SqliteBooks, SqliteCards, SqliteDrafts, SqliteNotes, SqliteOrigins, SqliteSpaces, SqliteSync,
+    SqliteBackupLog, SqliteBooks, SqliteBrain, SqliteCards, SqliteDrafts, SqliteNotes, SqliteOrigins, SqliteSpaces,
+    SqliteSync, extension,
 };
 
 #[cfg(test)]
@@ -20,6 +21,7 @@ pub(crate) const MIGRATIONS: &[M<'static>] = &[
     M::up(include_str!("../migrations/003_cards.sql")).foreign_key_check(),
     M::up(include_str!("../migrations/004_backup.sql")).foreign_key_check(),
     M::up(include_str!("../migrations/005_sync.sql")).foreign_key_check(),
+    M::up(include_str!("../migrations/006_brain.sql")).foreign_key_check(),
 ];
 pub const SCHEMA_VERSION: u32 = MIGRATIONS.len() as u32;
 
@@ -155,6 +157,7 @@ impl Database {
     }
 
     fn migrating(path: &Path, migrations: &[M<'_>]) -> Result<Self, OpenError> {
+        extension::register();
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
@@ -195,6 +198,7 @@ impl Database {
     }
 
     fn unmigrated(path: &Path, supported: i64) -> Result<Self, OpenError> {
+        extension::register();
         let found = probe(path)?;
         if (0..supported).contains(&found) {
             return Err(OpenError::OlderVersion { found, supported });
@@ -214,6 +218,10 @@ impl Database {
 
     pub fn backup_log(&self) -> SqliteBackupLog {
         SqliteBackupLog::new(self.clone())
+    }
+
+    pub fn brain(&self) -> SqliteBrain {
+        SqliteBrain::new(self.clone())
     }
 
     pub fn books(&self) -> SqliteBooks {

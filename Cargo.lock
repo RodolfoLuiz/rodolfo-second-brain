@@ -60,13 +60,16 @@ name = "adapter-sqlite"
 version = "0.1.0"
 dependencies = [
  "backup",
+ "brain",
  "cards",
  "kernel",
  "notes",
+ "proptest",
  "reading",
  "rusqlite",
  "rusqlite_migration",
  "spaces",
+ "sqlite-vec",
  "sync",
  "tempfile",
  "testkit",
@@ -139,6 +142,7 @@ dependencies = [
  "adapter-system",
  "backup",
  "base64 0.23.1",
+ "brain",
  "cards",
  "driving-desktop",
  "driving-mcp",
@@ -373,6 +377,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cdeb9d870516001442e364c5220d3574d2da8dc765554b4a617230d33fa58ef5"
 dependencies = [
  "objc2",
+]
+
+[[package]]
+name = "brain"
+version = "0.1.0"
+dependencies = [
+ "kernel",
+ "spaces",
+ "testkit",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -4746,6 +4760,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "sqlite-vec"
+version = "0.1.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d0ba424237a9a5db2f6071f193319e2b6a32f7f3961debb2fbbfe67067abce3f"
+dependencies = [
+ "cc",
+]
+
+[[package]]
 name = "stable_deref_trait"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4974,6 +4997,7 @@ name = "testkit"
 version = "0.1.0"
 dependencies = [
  "backup",
+ "brain",
  "cards",
  "kernel",
  "notes",

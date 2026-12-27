@@ -10,15 +10,19 @@ use kernel::Sha256;
 use rusqlite::backup::{Backup, StepResult};
 use rusqlite::{Connection, ErrorCode, OpenFlags};
 
-use crate::SCHEMA_VERSION;
 use crate::database::user_version;
 use crate::sync_repository::hold_unfinished;
+use crate::{SCHEMA_VERSION, extension};
 
 pub const BLOB_COLUMNS: [(&str, &str); 3] = [("attachment", "sha256"), ("book", "sha256"), ("book", "cover_sha256")];
 // Hash columns that point at a book, already listed above.
 pub const BLOB_REFERENCES: [(&str, &str); 2] = [("annotation", "book_sha256"), ("study_book", "book_sha256")];
 
-pub const CONTENT_HASHES: [(&str, &str); 2] = [("card_draft", "content_sha256"), ("sync_item", "content_sha256")];
+pub const CONTENT_HASHES: [(&str, &str); 3] = [
+    ("card_draft", "content_sha256"),
+    ("chunk", "content_sha256"),
+    ("sync_item", "content_sha256"),
+];
 
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -95,6 +99,7 @@ impl SnapshotSource for SqliteSnapshots {
 }
 
 fn copy(from: &Path, to: &Path) -> Result<Vec<Sha256>, SnapshotError> {
+    extension::register();
     let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
     let source = Connection::open_with_flags(from, flags).map_err(failed)?;
     source.busy_timeout(BUSY_TIMEOUT).map_err(failed)?;

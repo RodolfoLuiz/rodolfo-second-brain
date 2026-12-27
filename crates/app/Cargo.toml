@@ -27,6 +27,7 @@ sync.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+brain.workspace = true
 time.workspace = true
 reading.workspace = true
 base64.workspace = true

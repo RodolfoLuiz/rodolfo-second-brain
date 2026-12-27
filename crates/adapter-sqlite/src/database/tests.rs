@@ -478,7 +478,7 @@ fn a_migracao_005_preserva_os_dados_e_cria_a_copia() {
 
     let upgraded = Database::open(&path).expect("upgrade");
 
-    assert_eq!(version(&upgraded.connection()), 5);
+    assert_eq!(version(&upgraded.connection()), i64::from(crate::SCHEMA_VERSION));
     for table in tables {
         assert_eq!(count(&upgraded.connection(), table), 1, "{table}");
     }
@@ -523,4 +523,44 @@ fn a_held_database_is_never_created_nor_migrated() {
     let refused = Database::held(&path, &[FIRST, SECOND]).expect_err("older");
     assert!(matches!(refused, OpenError::OlderVersion { found: 1, supported: 2 }));
     assert!(backups(&path).is_empty());
+}
+
+#[test]
+fn every_connection_of_the_adapter_has_the_vector_extension() {
+    let (_dir, path) = scratch();
+    let created = Database::open(&path).expect("open");
+    let current = Database::open_current(&path).expect("current");
+    let held = Database::open_held(&path).expect("held");
+
+    for database in [created, current, held] {
+        let version: String = database
+            .connection()
+            .query_row("SELECT vec_version()", [], |row| row.get(0))
+            .expect("vec_version");
+        assert_eq!(version, "v0.1.9");
+    }
+}
+
+#[test]
+fn the_brain_migration_copies_the_data_first_and_an_older_reader_waits_for_it() {
+    let (_dir, path) = scratch();
+    let old = open(&path, &MIGRATIONS[..5]);
+    old.connection()
+        .execute_batch("INSERT INTO setting VALUES ('tema', 'claro');")
+        .expect("seed");
+    drop(old);
+    assert!(matches!(
+        Database::open_held(&path),
+        Err(OpenError::OlderVersion { found: 5, supported: 6 })
+    ));
+
+    let upgraded = Database::open(&path).expect("upgrade");
+
+    assert_eq!(version(&upgraded.connection()), 6);
+    assert_eq!(count(&upgraded.connection(), "chunk"), 0);
+    let copies = backups(&path);
+    assert_eq!(copies.len(), 1);
+    assert!(copies[0].to_string_lossy().contains(".v5."));
+    let copy = Connection::open(&copies[0]).expect("backup");
+    assert_eq!((version(&copy), count(&copy, "setting")), (5, 1));
 }

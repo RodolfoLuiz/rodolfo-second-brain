@@ -96,3 +96,24 @@ fn the_mcp_server_names_nothing_that_approves_drafts_or_creates_cards() -> io::R
     assert!(read > 1);
     Ok(())
 }
+
+#[test]
+fn unsafe_code_is_allowed_in_a_single_place() -> io::Result<()> {
+    let mut pending = vec![Path::new(env!("CARGO_MANIFEST_DIR")).join("..")];
+    let mut allowed = Vec::new();
+    while let Some(folder) = pending.pop() {
+        for entry in fs::read_dir(folder)? {
+            let path = entry?.path();
+            if path.is_dir() {
+                pending.push(path);
+            } else if path.extension().is_some_and(|extension| extension == "rs") {
+                let marker = ["allow", "(unsafe_code)"].concat();
+                for _ in fs::read_to_string(&path)?.matches(&marker) {
+                    allowed.push(path.file_name().unwrap_or_default().to_owned());
+                }
+            }
+        }
+    }
+    assert_eq!(allowed, ["extension.rs"]);
+    Ok(())
+}

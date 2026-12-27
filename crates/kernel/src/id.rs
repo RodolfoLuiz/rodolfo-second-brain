@@ -89,5 +89,7 @@ typed_id!(
     DraftId,
     SyncRunId,
     SyncItemId,
-    JobId
+    JobId,
+    ChunkId,
+    NodeId
 );

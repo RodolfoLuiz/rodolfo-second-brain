@@ -1,6 +1,7 @@
 mod backup;
 mod blobs;
 mod books_repository;
+mod brain;
 mod cards_repository;
 mod clock;
 pub mod contract;
@@ -20,6 +21,7 @@ mod world;
 pub use backup::{FakeSnapshotSource, InMemoryBackupLog, InMemoryBackupStore};
 pub use blobs::InMemoryBlobs;
 pub use books_repository::InMemoryBooks;
+pub use brain::InMemoryBrain;
 pub use cards_repository::InMemoryCards;
 pub use clock::FakeClock;
 pub use drafts_repository::{InMemoryDrafts, InMemoryOrigins};

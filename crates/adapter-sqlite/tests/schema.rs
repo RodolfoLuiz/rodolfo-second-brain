@@ -88,6 +88,13 @@ fn migracoes_criam_as_tabelas_estritas_do_design() {
             "card",
             "card_draft",
             "card_state",
+            "chunk",
+            "chunk_space",
+            "embedding_model",
+            "eval_question",
+            "eval_run",
+            "graph_edge",
+            "graph_node",
             "job",
             "memory_model",
             "note",
@@ -106,7 +113,7 @@ fn migracoes_criam_as_tabelas_estritas_do_design() {
     );
     assert_eq!(
         fixture.strings("SELECT CAST(user_version AS TEXT) FROM pragma_user_version"),
-        ["5"]
+        ["6"]
     );
 }
 
@@ -120,6 +127,11 @@ fn toda_tabela_de_conteudo_exige_space_id() {
         "card",
         "card_draft",
         "card_state",
+        "chunk",
+        "chunk_space",
+        "eval_question",
+        "graph_edge",
+        "graph_node",
         "job",
         "note",
         "note_link",

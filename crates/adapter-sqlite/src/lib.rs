@@ -1,9 +1,12 @@
 mod backup_log;
 mod books_repository;
+mod brain_repository;
 mod cards_repository;
 mod database;
 mod database_check;
 mod drafts_repository;
+mod extension;
+mod index_tables;
 mod notes_repository;
 mod origins;
 mod settings_repository;
@@ -14,6 +17,7 @@ mod values;
 
 pub use backup_log::SqliteBackupLog;
 pub use books_repository::SqliteBooks;
+pub use brain_repository::SqliteBrain;
 pub use cards_repository::SqliteCards;
 pub use database::{Database, OpenError, SCHEMA_VERSION};
 pub use database_check::SqliteDatabaseCheck;

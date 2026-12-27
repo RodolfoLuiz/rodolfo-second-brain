@@ -32,7 +32,7 @@ macro_rules! say {
     };
 }
 
-const MODEL: &str = "claude-haiku-5-5";
+const MODEL: &str = "claude-sonnet-5-6";
 const TEXT: &str = "A evaporação do suor resfria a pele porque as moléculas mais rápidas escapam primeiro e levam \
                     energia consigo, baixando a energia média das que ficam.";
 const TOOLS: [&str; 3] = [

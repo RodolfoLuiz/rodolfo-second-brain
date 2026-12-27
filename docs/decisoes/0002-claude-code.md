@@ -2,6 +2,10 @@
 
 Validado em 27/12/2026 com o Claude Code 2.1.358 no Windows 11, login por assinatura (`claude.ai`, plano Pro) e nota sintética. Complementa a decisão 9 do design.
 
+## Modelo
+
+O app usa o `claude-sonnet-5-6`, com esforço médio, no lugar do Haiku (decisão do usuário, 27/12/2026). É o padrão em `crates/sync/src/config.rs`, e o modelo e o esforço podem ser trocados nas configurações.
+
 ## Comando
 
 ```
@@ -26,7 +30,7 @@ RSB_NEUTRAL_DIR=<pasta> cargo test -p app --test claude_real -- --ignored --noca
 
 ## Resultado
 
-Modelo `claude-haiku-5-5`, esforço baixo.
+Esta validação foi feita com o `claude-haiku-5-5`, esforço baixo, para gastar menos da assinatura. O teste agora usa o `claude-sonnet-5-6`, mas ainda não foi repetido com ele.
 
 | Verificação | Resultado |
 |---|---|

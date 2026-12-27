@@ -70,3 +70,29 @@ fn reads_renamed_build_dev_and_target_dependencies() -> io::Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn the_mcp_server_names_nothing_that_approves_drafts_or_creates_cards() -> io::Result<()> {
+    const FORBIDDEN: [&str; 7] = [
+        "Database",
+        "DraftRepository",
+        "CardRepository",
+        "DraftInbox",
+        "Drafting",
+        "DraftingPorts",
+        "CardPorts",
+    ];
+    let sources = Path::new(env!("CARGO_MANIFEST_DIR")).join("../driving-mcp/src");
+    let mut read = 0;
+    for entry in fs::read_dir(sources)? {
+        let path = entry?.path();
+        let text = fs::read_to_string(&path)?;
+        let mut names = text.split(|c: char| !c.is_alphanumeric() && c != '_');
+        let found = names.find(|name| FORBIDDEN.contains(name));
+        assert_eq!(found, None, "{}", path.display());
+        assert!(!text.contains("cards::Cards"), "{}", path.display());
+        read += 1;
+    }
+    assert!(read > 1);
+    Ok(())
+}

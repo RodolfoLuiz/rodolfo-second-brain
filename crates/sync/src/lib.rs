@@ -1,5 +1,6 @@
 mod config;
 mod decode;
+mod handoff;
 mod provider;
 mod queue;
 mod task;
@@ -11,6 +12,7 @@ pub use config::{
 pub use decode::{
     Concept, MAX_CONCEPT_CHARS, MAX_CONCEPTS, MAX_GENERATED_CARDS, MAX_RESPONSE_BYTES, decode_cards, decode_concepts,
 };
+pub use handoff::{RECEIPT_VARIABLE, TASK_VARIABLE, TaskEnvelope};
 pub use provider::{CardGenerator, CardOutput, ConceptExtractor, ProviderError, Providers, UnknownProvider};
 pub use queue::{
     Claim, ExcerptRef, Failure, JobState, MAX_ATTEMPTS, NewItem, QueueError, Release, Run, SyncRepository, Task,

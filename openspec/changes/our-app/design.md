@@ -173,6 +173,10 @@ As regras de card vivem no contexto `cards` e são chamadas tanto pelo MCP quant
 
 *Alternativa:* o MCP conversar com o app aberto. Descartada porque exigiria o app aberto.
 
+O banco é aberto a cada chamada e fechado em seguida: assim o app pode migrar ou restaurar um backup com uma conexão aberta, e a versão é conferida sempre. Durante a chamada, uma trava compartilhada adia migrações. O servidor não migra nem recupera nada. Espaços ligados ampliam só a busca, nunca o que a conexão pode listar, ler ou escrever.
+
+Na geração do Sync, a tarefa vai ao servidor pelo ambiente do processo, que o modelo não altera, e `propose_cards` só aceita aquela origem. O servidor deixa um recibo quando recebe a proposta; sem ele, o trecho continua pendente, mesmo que a CLI termine com sucesso.
+
 ### 11. Sync
 
 Cada item tem um hash do conteúdo normalizado. O Sync monta a diferença, grava trechos no brain em transações curtas e enfileira a geração de cards por trecho. Rascunhos carregam o id da execução; se um trecho falha, seus rascunhos são descartados e ele volta a pendente. Antes da fase 6, o Sync gera só cards. Ao entrar a fase 6, o conteúdo já sincronizado é indexado uma vez.

@@ -75,6 +75,28 @@ impl<'a> Proposals<'a> {
         readable(self.ports.studies, space)?;
         Ok(Index::of(&self.ports.inbox.shelf(space)?).similar(content, None))
     }
+
+    pub fn similar_contents(
+        &self,
+        space: SpaceId,
+        content: &CardContent,
+    ) -> Result<Vec<(Similar, CardContent)>, CardError> {
+        readable(self.ports.studies, space)?;
+        let shelf = self.ports.inbox.shelf(space)?;
+        let found = Index::of(&shelf).similar(content, None);
+        let text = |target| match target {
+            Target::Card(id) => shelf.cards.iter().find(|card| card.id == id).map(|card| &card.content),
+            Target::Draft(id) => shelf
+                .drafts
+                .iter()
+                .find(|draft| draft.id() == id)
+                .map(CardDraft::content),
+        };
+        Ok(found
+            .into_iter()
+            .filter_map(|similar| Some((similar, text(similar.target)?.clone())))
+            .collect())
+    }
 }
 
 #[derive(Clone, Copy)]

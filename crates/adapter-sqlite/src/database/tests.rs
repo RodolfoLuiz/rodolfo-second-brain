@@ -492,3 +492,35 @@ fn a_migracao_005_preserva_os_dados_e_cria_a_copia() {
     assert_eq!((version(&copy), count(&copy, "review_log")), (4, 1));
     assert!(copy.prepare("SELECT 1 FROM job").is_err());
 }
+
+#[test]
+fn a_held_database_keeps_a_migration_waiting_until_it_is_dropped() {
+    let (_dir, path) = scratch();
+    seed(&path);
+    let held = Database::held(&path, &[FIRST]).expect("held");
+    let another = Database::held(&path, &[FIRST]).expect("a second holder");
+    let migrating = {
+        let path = path.clone();
+        thread::spawn(move || drop(open(&path, &[FIRST, SECOND])))
+    };
+
+    thread::sleep(std::time::Duration::from_millis(300));
+    assert!(!migrating.is_finished());
+    assert_eq!(version(&held.connection()), 1);
+    drop((held, another));
+    migrating.join().expect("migrated");
+
+    let refused = Database::held(&path, &[FIRST]).expect_err("newer");
+    assert!(matches!(refused, OpenError::NewerVersion { found: 2, supported: 1 }));
+}
+
+#[test]
+fn a_held_database_is_never_created_nor_migrated() {
+    let (_dir, path) = scratch();
+    assert!(matches!(Database::held(&path, &[FIRST]), Err(OpenError::Missing(_))));
+    assert!(!path.exists());
+    seed(&path);
+    let refused = Database::held(&path, &[FIRST, SECOND]).expect_err("older");
+    assert!(matches!(refused, OpenError::OlderVersion { found: 1, supported: 2 }));
+    assert!(backups(&path).is_empty());
+}

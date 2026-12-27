@@ -1,0 +1,21 @@
+[package]
+name = "adapter-llm"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+process-wrap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sync.workspace = true
+
+[dev-dependencies]
+cards.workspace = true
+kernel.workspace = true
+tempfile.workspace = true
+testkit.workspace = true
+
+[lints]
+workspace = true

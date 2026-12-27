@@ -305,13 +305,23 @@ kbd {
   padding: 0;
 }
 
+.shelf li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.remove-book {
+  font-size: 12px;
+}
+
 .book {
+  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;
   width: 100%;
-  height: 100%;
   padding: 6px;
   text-align: left;
   border-color: transparent;

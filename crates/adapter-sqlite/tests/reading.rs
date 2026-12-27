@@ -2,7 +2,7 @@
 
 use adapter_sqlite::{Database, SqliteSpaces};
 use kernel::SpaceId;
-use reading::{EpubInfo, Ports, Reading, SpaceState, StudySpaces, StudySpacesError};
+use reading::{Anchor, EpubInfo, Mark, NewMark, Ports, Reading, SpaceState, StudySpaces, StudySpacesError};
 use rusqlite::Connection;
 use spaces::{SpaceKind, SpaceRepository, Spaces};
 use testkit::{FakeClock, FakeInspector, InMemoryBlobs, SequentialIds};
@@ -62,4 +62,45 @@ fn mesmo_livro_em_dois_estudos_com_um_unico_arquivo_guardado() {
         reading.content(stats, second.book.sha256).expect("content"),
         b"livro sintetico"
     );
+}
+
+#[test]
+fn a_remocao_do_livro_e_desfeita_inteira_quando_falha_no_meio() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("brain.db");
+    let database = Database::open(&path).expect("open");
+    let (spaces, books) = (database.spaces(), database.books());
+    let ids = SequentialIds::default();
+    let created = Spaces::new(&spaces, &ids).create(SpaceKind::Study, "ML");
+    let ml = created.expect("study").id;
+    let studies = Studies(database.spaces());
+    let inspector = FakeInspector::default();
+    inspector.knows(b"livro sintetico", Ok(EpubInfo::default()));
+    let blobs = InMemoryBlobs::default();
+    let clock = FakeClock::new(datetime!(2026-03-10 01:30 UTC), UtcOffset::UTC);
+    let reading = Reading::new(Ports {
+        repository: &books,
+        studies: &studies,
+        inspector: &inspector,
+        blobs: &blobs,
+        clock: &clock,
+        ids: &ids,
+    });
+    let book = reading.add(ml, "a.epub", b"livro sintetico").expect("add").book.sha256;
+    let anchor = Anchor::new("epubcfi(/6/4)".parse().expect("cfi"), "trecho", "", "", "Um");
+    let new = NewMark {
+        mark: Mark::Underline,
+        anchor: &anchor,
+        note: Some("nota"),
+    };
+    reading.mark(ml, book, new).expect("mark");
+    let informed = reading.marks(ml, book).expect("marks");
+    let raw = Connection::open(&path).expect("raw");
+    let sabotage = "CREATE TRIGGER sabotage BEFORE DELETE ON study_book BEGIN SELECT RAISE(ABORT, 'x'); END";
+    raw.execute(sabotage, []).expect("trigger");
+
+    assert!(reading.remove_book(ml, book, informed).is_err());
+
+    assert_eq!(reading.marks(ml, book), Ok(informed));
+    assert_eq!(reading.shelf(ml).map(|shelf| shelf.len()), Ok(1));
 }

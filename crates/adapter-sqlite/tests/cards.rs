@@ -9,10 +9,11 @@ use cards::{
     StudyState, UnitId,
 };
 use kernel::{Clock, SourceRef, SpaceId};
+use reading::{Anchor, EpubInfo, Mark, NewMark, Reading, SpaceState, StudySpaces, StudySpacesError};
 use rusqlite::{Connection, ErrorCode};
 use spaces::{SpaceKind, SpaceRepository, Spaces};
 use tempfile::TempDir;
-use testkit::{FakeClock, FakeScheduler, SequentialIds};
+use testkit::{FakeClock, FakeInspector, FakeScheduler, InMemoryBlobs, SequentialIds};
 use time::macros::{date, datetime, offset};
 
 struct SqliteStudies(SqliteSpaces);
@@ -36,6 +37,21 @@ impl Studies for SqliteStudies {
             .filter(|space| space.kind == SpaceKind::Study && !space.archived)
             .map(|space| space.id)
             .collect())
+    }
+}
+
+const STATE: &str = "SELECT group_concat(quote(card_id) || quote(face) || quote(stability) || quote(difficulty) \
+                     || quote(due_at) || quote(due_day) || quote(last_review_at), ';') FROM card_state";
+
+struct ReadingStudies(SqliteSpaces);
+
+impl StudySpaces for ReadingStudies {
+    fn state(&self, space: SpaceId) -> Result<SpaceState, StudySpacesError> {
+        let found = self.0.find(space).map_err(|_| StudySpacesError::NotFound)?;
+        match found.ok_or(StudySpacesError::NotFound)?.kind {
+            SpaceKind::Study => Ok(SpaceState::ActiveStudy),
+            SpaceKind::Project => Ok(SpaceState::NotStudy),
+        }
     }
 }
 
@@ -415,4 +431,59 @@ fn o_recalculo_pelo_historico_gravado_e_igual_ao_estado_gravado() {
         replayed.expect("replay"),
         world.cards(&app).state(french, unit).expect("state")
     );
+}
+
+#[test]
+fn cards_de_livro_removido() {
+    let world = World::new();
+    let app = world.open();
+    let ml = world.study(&app, "ML");
+    let database = Database::open(&world.path).expect("open");
+    let books = database.books();
+    let studies = ReadingStudies(database.spaces());
+    let inspector = FakeInspector::default();
+    inspector.knows(b"livro sintetico", Ok(EpubInfo::default()));
+    let blobs = InMemoryBlobs::default();
+    let reading = Reading::new(reading::Ports {
+        repository: &books,
+        studies: &studies,
+        inspector: &inspector,
+        blobs: &blobs,
+        clock: &world.clock,
+        ids: &world.ids,
+    });
+    let book = reading.add(ml, "a.epub", b"livro sintetico").expect("add").book.sha256;
+    let anchor = Anchor::new("epubcfi(/6/4)".parse().expect("cfi"), "trecho", "", "", "Um");
+    let new = NewMark {
+        mark: Mark::Underline,
+        anchor: &anchor,
+        note: None,
+    };
+    reading.mark(ml, book, new).expect("mark");
+    let source = SourceRef::EpubExcerpt {
+        book,
+        cfi: anchor.cfi().clone(),
+    };
+    let (card, unit) = world.card(&app, ml, Some(source.clone()));
+    world.answer(&app, ml, unit, Rating::Good);
+    let history = world.cards(&app).history_of(ml, unit).expect("history");
+    let schedule = world
+        .raw()
+        .query_row(STATE, [], |row| row.get::<_, String>(0))
+        .expect("state");
+    let log = dump(&world.raw());
+    assert!(reading.resolve(ml, &source).expect("resolve").is_some());
+
+    let informed = reading.marks(ml, book).expect("marks");
+    reading.remove_book(ml, book, informed).expect("remove");
+
+    assert_eq!(reading.resolve(ml, &source), Ok(None));
+    assert_eq!(world.cards(&app).card(ml, card.id), Ok(card));
+    assert_eq!(world.cards(&app).history_of(ml, unit).expect("history"), history);
+    assert_eq!(dump(&world.raw()), log);
+    let kept = world
+        .raw()
+        .query_row(STATE, [], |row| row.get::<_, String>(0))
+        .expect("state");
+    assert_eq!(kept, schedule);
 }

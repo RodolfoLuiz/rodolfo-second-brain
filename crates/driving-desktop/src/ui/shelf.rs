@@ -5,8 +5,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
 use dioxus_desktop::window;
-use kernel::SpaceId;
-use reading::{ShelfBook, SpaceState};
+use kernel::{Sha256, SpaceId};
+use reading::{Marks, ReadingError, ShelfBook, SpaceState};
 
 use super::controller::focus;
 use super::{Action, Boot, Ctl, Screen};
@@ -23,6 +23,15 @@ pub struct Importing {
     pub results: Vec<Imported>,
     pub running: bool,
     cancel: Arc<AtomicBool>,
+}
+
+#[derive(Clone)]
+pub struct Removing {
+    space: SpaceId,
+    book: Sha256,
+    title: String,
+    marks: Marks,
+    changed: bool,
 }
 
 enum Progress {
@@ -91,6 +100,105 @@ impl Ctl {
     pub fn dismiss_import(mut self) {
         self.importing.set(None);
     }
+
+    fn ask_to_remove_book(mut self, space: SpaceId, book: Sha256, title: String) {
+        self.dismiss();
+        match self.services().library.reading().marks(space, book) {
+            Ok(marks) => self.removing.set(Some(Removing {
+                space,
+                book,
+                title,
+                marks,
+                changed: false,
+            })),
+            Err(error) => self.book_removal_failed(space, &error),
+        }
+    }
+
+    pub(crate) fn keep_book(mut self) -> bool {
+        let Some(removing) = self.removing.take() else {
+            return false;
+        };
+        focus_by_id(&format!("remove-{}", removing.book));
+        true
+    }
+
+    fn remove_book(mut self) {
+        let Some(removing) = self.removing.peek().clone() else {
+            return;
+        };
+        let (space, book) = (removing.space, removing.book);
+        let library = self.services().library.clone();
+        let shelf = library.reading().shelf(space).unwrap_or_default();
+        let at = shelf.iter().position(|held| held.book.sha256 == book);
+        let neighbor = at.and_then(|at| shelf.get(at + 1).or_else(|| shelf.get(at.checked_sub(1)?)));
+        match library.reading().remove_book(space, book, removing.marks) {
+            Ok(()) => {
+                self.removing.set(None);
+                focus_by_id(&neighbor.map_or("add-books".to_owned(), |held| format!("book-{}", held.book.sha256)));
+                self.inform("Livro removido do estudo.");
+                self.changed();
+            }
+            Err(ReadingError::MarksChanged(marks)) => {
+                self.removing.set(Some(Removing {
+                    marks,
+                    changed: true,
+                    ..removing
+                }));
+                focus_by_id("keep-book");
+            }
+            Err(error) => {
+                self.keep_book();
+                self.book_removal_failed(space, &error);
+            }
+        }
+    }
+
+    fn book_removal_failed(self, space: SpaceId, error: &ReadingError) {
+        self.services()
+            .journal
+            .record("book.remove", Subject::Space(space), reading_code(error));
+        self.warn(reading_message(error));
+    }
+}
+
+fn focus_by_id(id: &str) {
+    document::eval(&format!("document.getElementById('{id}')?.focus()"));
+}
+
+fn removal_summary(marks: Marks) -> String {
+    let count = |total: usize, one: &str, many: &str| format!("{total} {}", if total == 1 { one } else { many });
+    if marks.total == 0 {
+        return "Este livro não tem marcações neste estudo.".to_owned();
+    }
+    let verb = if marks.total == 1 && marks.notes == 0 {
+        "Será apagada"
+    } else {
+        "Serão apagadas"
+    };
+    let notes = match marks.notes {
+        0 => "nenhuma nota".to_owned(),
+        notes => count(notes, "nota", "notas"),
+    };
+    format!("{verb} {} e {notes}.", count(marks.total, "marcação", "marcações"))
+}
+
+fn confirm_removal(ctl: Ctl, removing: Removing) -> Element {
+    let summary = removal_summary(removing.marks);
+    rsx! {
+        div { class: "overlay", key: "{removing.book}", role: "alertdialog", aria_label: "Remover livro do estudo", id: "confirm-book",
+            p { "Remover “{removing.title}” deste estudo?" }
+            if removing.changed {
+                p { role: "status", "As marcações mudaram desde que você pediu a remoção. Confira os números." }
+            }
+            p { "{summary}" }
+            p { class: "muted", "Os cards criados a partir dele continuam, e os outros estudos não mudam." }
+            div { class: "row",
+                button { id: "keep-book", onmounted: focus, onclick: move |_| { ctl.keep_book(); }, "Manter" }
+                button { class: "danger", onclick: move |_| ctl.remove_book(), "Remover livro" }
+            }
+        }
+    }
 }
 
 fn choose(ctl: Ctl, space: SpaceId, picked: Option<PathBuf>) {
@@ -132,6 +240,7 @@ pub fn Shelf(space: SpaceId) -> Element {
     };
     let importing = (ctl.importing)().filter(|importing| importing.space == space);
     let running = importing.as_ref().is_some_and(|importing| importing.running);
+    let removing = (ctl.removing)().filter(|removing| removing.space == space);
     rsx! {
         div { class: "page library",
             button { class: "link", onclick: move |_| ctl.request(Action::Go(Screen::Space(space))), "← {name}" }
@@ -165,8 +274,11 @@ pub fn Shelf(space: SpaceId) -> Element {
             }
             ul { class: "shelf", id: "shelf",
                 for held in books {
-                    Card { key: "{held.book.sha256}", held: ShelfEntry(held) }
+                    Card { key: "{held.book.sha256}", held: ShelfEntry(held), read_only }
                 }
+            }
+            if let Some(removing) = removing {
+                {confirm_removal(ctl, removing)}
             }
         }
     }
@@ -176,7 +288,7 @@ pub fn Shelf(space: SpaceId) -> Element {
 pub struct ShelfEntry(ShelfBook);
 
 #[component]
-fn Card(held: ReadSignal<ShelfEntry>) -> Element {
+fn Card(held: ReadSignal<ShelfEntry>, read_only: bool) -> Element {
     let ctl = use_context::<Ctl>();
     let ShelfEntry(held) = held();
     let space = held.study.space;
@@ -189,10 +301,12 @@ fn Card(held: ReadSignal<ShelfEntry>) -> Element {
         .map(|author| author.as_str())
         .collect::<Vec<_>>()
         .join(", ");
+    let remove = title.clone();
     rsx! {
         li {
             button {
                 class: "book",
+                id: "book-{book}",
                 aria_label: "{title}",
                 onclick: move |_| ctl.request(Action::Go(Screen::Book(space, book))),
                 if held.book.cover.is_some() {
@@ -203,6 +317,15 @@ fn Card(held: ReadSignal<ShelfEntry>) -> Element {
                 span { class: "book-title", "{title}" }
                 if !authors.is_empty() {
                     span { class: "muted authors", "{authors}" }
+                }
+            }
+            if !read_only {
+                button {
+                    class: "link remove-book",
+                    id: "remove-{book}",
+                    aria_label: "Remover {title} do estudo",
+                    onclick: move |_| ctl.ask_to_remove_book(space, book, remove.clone()),
+                    "Remover do estudo"
                 }
             }
         }

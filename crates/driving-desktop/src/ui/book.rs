@@ -5,6 +5,7 @@ use super::Ctl;
 use super::controller::focus;
 use super::reading::{MAX_QUERY_CHARS, Panel, Reader, Status};
 use crate::reader::anchors::Lost;
+use crate::wording::kind_name;
 
 const SHOWN_QUOTE: usize = 220;
 
@@ -14,17 +15,6 @@ fn clipped(text: &str) -> String {
         short = short.chars().take(SHOWN_QUOTE).chain("…".chars()).collect();
     }
     short
-}
-
-fn kind_name(mark: Mark) -> &'static str {
-    match mark {
-        Mark::Highlight(Color::Yellow) => "Realce amarelo",
-        Mark::Highlight(Color::Green) => "Realce verde",
-        Mark::Highlight(Color::Blue) => "Realce azul",
-        Mark::Highlight(Color::Pink) => "Realce rosa",
-        Mark::Underline => "Sublinhado",
-        Mark::Bookmark => "Marcador de página",
-    }
 }
 
 fn kind_code(mark: Mark) -> &'static str {

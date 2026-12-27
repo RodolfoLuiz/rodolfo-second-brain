@@ -2,8 +2,8 @@
 
 use kernel::{Sha256, SourceRef, SpaceId};
 use reading::{
-    Anchor, Annotation, Color, Confirmation, CoverImage, CoverType, EpubError, EpubInfo, Location, Mark, NewMark,
-    Ports, Reading, ReadingError, ShelfBook, Text, TitleSource, UNTITLED, locate,
+    Anchor, Annotation, Color, Confirmation, CoverImage, CoverType, EpubError, EpubInfo, Location, Mark, Marks,
+    NewMark, Ports, Reading, ReadingError, ShelfBook, Text, TitleSource, UNTITLED, locate,
 };
 use testkit::{FakeClock, FakeInspector, FakeSpaces, InMemoryBlobs, InMemoryBooks, SequentialIds};
 use time::UtcOffset;
@@ -355,4 +355,136 @@ fn trecho_nao_localizado_preserva_a_anotacao_no_dominio() {
     assert_eq!(listed, vec![mark]);
     assert_eq!(listed[0].anchor.quote(), "vindo da cidade");
     assert_eq!(listed[0].anchor.chapter(), "Do título");
+}
+
+#[test]
+fn remover_livro_sem_marcacoes() {
+    let world = World::default();
+    let ml = world.spaces.study("ML");
+    let book = world.add(ml).book.sha256;
+
+    assert_eq!(world.reading().marks(ml, book), Ok(Marks::default()));
+    world.reading().remove_book(ml, book, Marks::default()).expect("remove");
+
+    assert_eq!(world.reading().shelf(ml), Ok(Vec::new()));
+}
+
+#[test]
+fn remover_livro_com_marcacoes() {
+    let world = World::default();
+    let ml = world.spaces.study("ML");
+    let book = world.add(ml).book.sha256;
+    world.mark(ml, book, Mark::Underline, Some("minha nota"));
+    world.mark(ml, book, Mark::Bookmark, None);
+
+    let informed = world.reading().marks(ml, book).expect("marks");
+    assert_eq!(informed, Marks { total: 2, notes: 1 });
+    let unconfirmed = world.reading().remove_book(ml, book, Marks::default());
+    assert_eq!(unconfirmed, Err(ReadingError::MarksChanged(informed)));
+    assert_eq!(world.annotations(ml, book).len(), 2);
+
+    world.mark(ml, book, Mark::Underline, None);
+    let now = Marks { total: 3, notes: 1 };
+    let stale = world.reading().remove_book(ml, book, informed);
+    assert_eq!(stale, Err(ReadingError::MarksChanged(now)));
+    assert_eq!(world.annotations(ml, book).len(), 3);
+
+    world.reading().remove_book(ml, book, now).expect("confirmed");
+    assert_eq!(world.reading().shelf(ml), Ok(Vec::new()));
+    let readded = world.add(ml).book.sha256;
+    assert_eq!(world.annotations(ml, readded), Vec::new());
+}
+
+#[test]
+fn livro_usado_em_outro_estudo() {
+    let world = World::default();
+    let ml = world.spaces.study("ML");
+    let stats = world.spaces.study("Estatística");
+    let book = world.add(ml).book.sha256;
+    world.add(stats);
+    let place = "epubcfi(/6/8)".parse().expect("cfi");
+    world.reading().set_position(stats, book, &place).expect("position");
+    world.mark(ml, book, Mark::Underline, None);
+    let kept_mark = world.mark(stats, book, Mark::Underline, Some("de estatística"));
+    let kept = world.reading().open(stats, book).expect("open");
+
+    let informed = world.reading().marks(ml, book).expect("marks");
+    world.reading().remove_book(ml, book, informed).expect("remove");
+
+    assert_eq!(world.reading().shelf(ml), Ok(Vec::new()));
+    assert_eq!(world.reading().open(stats, book), Ok(kept));
+    assert_eq!(world.annotations(stats, book), vec![kept_mark]);
+    assert_eq!(world.reading().content(stats, book), Ok(BOOK.to_vec()));
+}
+
+#[test]
+fn leitor_de_um_livro_removido_nao_grava_posicao_marcacao_nem_nota() {
+    let world = World::default();
+    let ml = world.spaces.study("ML");
+    let book = world.add(ml).book.sha256;
+    let open = world.mark(ml, book, Mark::Underline, None);
+    let informed = world.reading().marks(ml, book).expect("marks");
+    world.reading().remove_book(ml, book, informed).expect("remove");
+
+    let place = "epubcfi(/6/8)".parse().expect("cfi");
+    let position = world.reading().set_position(ml, book, &place);
+    assert_eq!(position, Err(ReadingError::BookNotFound));
+    let anchor = anchor("/6/4");
+    let new = NewMark {
+        mark: Mark::Underline,
+        anchor: &anchor,
+        note: Some("tarde demais"),
+    };
+    assert_eq!(world.reading().mark(ml, book, new), Err(ReadingError::BookNotFound));
+    let note = world
+        .reading()
+        .set_note(ml, open.id, open.revision, Some("tarde demais"));
+    assert_eq!(note, Err(ReadingError::AnnotationNotFound));
+}
+
+#[test]
+fn estudo_arquivado_nao_deixa_remover_livro() {
+    let world = World::default();
+    let ml = world.spaces.study("ML");
+    let book = world.add(ml).book.sha256;
+    world.spaces.archive(ml);
+
+    let removal = world.reading().remove_book(ml, book, Marks::default());
+    assert_eq!(removal, Err(ReadingError::SpaceArchived));
+    assert_eq!(world.reading().shelf(ml).map(|shelf| shelf.len()), Ok(1));
+}
+
+#[test]
+fn livros_marcados_saem_na_ordem_do_livro() {
+    let world = World::default();
+    let ml = world.spaces.study("ML");
+    let stats = world.spaces.study("Estatística");
+    let book = world.add(ml).book.sha256;
+    world.add(stats);
+    world.reading().add(ml, "outro.epub", BARE).expect("unmarked");
+    let in_book_order = [
+        "epubcfi(/6/2!/4/2,/1:3,/1:9)",
+        "epubcfi(/6/2!/4/2,/1:10,/1:20)",
+        "epubcfi(/6/2!/4/10,/1:0,/1:2)",
+        "epubcfi(/6/4[cap^,um]!/4/2/1:0)",
+        "epubcfi(/6/4!/4/2/1:7)",
+        "epubcfi(/6/12!/4/2/1:0)",
+    ];
+    for at in [3, 0, 5, 2, 4, 1] {
+        let anchor = Anchor::new(in_book_order[at].parse().expect("cfi"), "q", "", "", "");
+        let new = NewMark {
+            mark: Mark::Underline,
+            anchor: &anchor,
+            note: None,
+        };
+        world.reading().mark(ml, book, new).expect("mark");
+    }
+    world.mark(stats, book, Mark::Underline, Some("alheia"));
+
+    let marked = world.reading().marked_books(ml).expect("marked");
+
+    assert_eq!(marked.len(), 1);
+    assert_eq!(marked[0].book.book.sha256, book);
+    let found: Vec<&str> = marked[0].marks.iter().map(|one| one.anchor.cfi().as_str()).collect();
+    assert_eq!(found, in_book_order);
 }

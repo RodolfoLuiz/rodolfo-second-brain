@@ -1,11 +1,12 @@
 use kernel::{AnnotationId, BlobError, BlobStore, Cfi, Clock, IdGenerator, Sha256, SourceRef, SpaceId};
 use time::OffsetDateTime;
 
+use crate::order::book_order;
 use crate::text::line;
 use crate::{
-    Anchor, Annotation, Book, BookRepository, BookRepositoryError, Cover, CoverImage, EpubError, EpubInspector,
-    MAX_BOOK_BYTES, MAX_QUOTE_CHARS, Mark, Removal, ShelfBook, SpaceState, StudyBook, StudySpaces, StudySpacesError,
-    Text, UNTITLED,
+    Anchor, Annotation, Book, BookRemoval, BookRepository, BookRepositoryError, Cover, CoverImage, EpubError,
+    EpubInspector, MAX_BOOK_BYTES, MAX_QUOTE_CHARS, Mark, Marks, Removal, ShelfBook, SpaceState, StudyBook,
+    StudySpaces, StudySpacesError, Text, UNTITLED,
 };
 
 const MAX_TITLE_CHARS: usize = 500;
@@ -21,6 +22,8 @@ pub enum ReadingError {
     NotAStudy,
     #[error("livro não encontrado neste estudo")]
     BookNotFound,
+    #[error("as marcações mudaram desde a confirmação")]
+    MarksChanged(Marks),
     #[error("marcação não encontrada")]
     AnnotationNotFound,
     #[error("a marcação tem uma nota; confirme para remover as duas")]
@@ -70,6 +73,12 @@ pub struct NewMark<'a> {
 pub enum Confirmation {
     None,
     DeleteNote,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MarkedBook {
+    pub book: ShelfBook,
+    pub marks: Vec<Annotation>,
 }
 
 #[derive(Clone, Copy)]
@@ -136,6 +145,19 @@ impl<'a> Reading<'a> {
         Ok(self.ports.repository.shelf(space)?)
     }
 
+    // Books in shelf order, each with its marks in the order of the text.
+    pub fn marked_books(&self, space: SpaceId) -> Result<Vec<MarkedBook>, ReadingError> {
+        let mut marked = Vec::new();
+        for book in self.shelf(space)? {
+            let mut marks = self.ports.repository.annotations(space, book.book.sha256)?;
+            marks.sort_by(|one, other| book_order(one.anchor.cfi(), other.anchor.cfi()));
+            if !marks.is_empty() {
+                marked.push(MarkedBook { book, marks });
+            }
+        }
+        Ok(marked)
+    }
+
     pub fn open(&self, space: SpaceId, book: Sha256) -> Result<ShelfBook, ReadingError> {
         self.readable(space)?;
         self.held(space, book)
@@ -156,6 +178,24 @@ impl<'a> Reading<'a> {
             })
         });
         Ok(image.transpose()?)
+    }
+
+    pub fn marks(&self, space: SpaceId, book: Sha256) -> Result<Marks, ReadingError> {
+        let annotations = self.annotations(space, book)?;
+        Ok(Marks {
+            total: annotations.len(),
+            notes: annotations.iter().filter(|one| one.note.is_some()).count(),
+        })
+    }
+
+    // The book file stays: other studies share it and an import may be storing it again.
+    pub fn remove_book(&self, space: SpaceId, book: Sha256, confirmed: Marks) -> Result<(), ReadingError> {
+        self.writable(space)?;
+        self.held(space, book)?;
+        match self.ports.repository.remove_book(space, book, confirmed)? {
+            BookRemoval::Removed => Ok(()),
+            BookRemoval::Changed(now) => Err(ReadingError::MarksChanged(now)),
+        }
     }
 
     pub fn set_position(&self, space: SpaceId, book: Sha256, position: &Cfi) -> Result<(), ReadingError> {

@@ -9,8 +9,9 @@ use spaces::{Space, SpaceKind};
 
 use super::controller::focus;
 use super::{Action, Ctl, Screen};
-use crate::journal::{Subject, note_code};
-use crate::wording::note_message;
+use crate::export::{ExportFailure, export_space};
+use crate::journal::{Subject, note_code, reading_code};
+use crate::wording::{note_message, reading_message};
 
 struct Row {
     id: NoteId,
@@ -323,21 +324,30 @@ fn export(ctl: Ctl, id: SpaceId, folder: &str, overwrite: Overwrite, mut confirm
     }
     let services = ctl.services();
     let target = (services.export_target)(folder.clone());
-    match services.notes().export(id, target.as_ref(), overwrite) {
-        Ok(report) => ctl.inform(format!(
-            "Exportação concluída: {} nota(s) e {} imagem(ns) em {}.",
-            report.notes,
-            report.images,
-            folder.display()
-        )),
-        Err(NoteError::Export(ExportError::WouldOverwrite(paths))) => confirm.set(Some(paths.0.len())),
-        Err(error) => {
-            services
-                .journal
-                .record("note.export", Subject::Space(id), note_code(&error));
-            ctl.warn(note_message(&error));
+    let outcome = export_space(&services.notes(), &services.library, id, target.as_ref(), overwrite);
+    let (code, message) = match outcome {
+        Ok(report) => {
+            let books = match report.documents {
+                0 => String::new(),
+                files => format!(" e {files} arquivo(s) de marcações de livros"),
+            };
+            ctl.inform(format!(
+                "Exportação concluída: {} nota(s), {} imagem(ns){books} em {}.",
+                report.notes,
+                report.images,
+                folder.display()
+            ));
+            return;
         }
-    }
+        Err(ExportFailure::Notes(NoteError::Export(ExportError::WouldOverwrite(paths)))) => {
+            confirm.set(Some(paths.0.len()));
+            return;
+        }
+        Err(ExportFailure::Notes(error)) => (note_code(&error), note_message(&error)),
+        Err(ExportFailure::Books(error)) => (reading_code(&error), reading_message(&error)),
+    };
+    services.journal.record("note.export", Subject::Space(id), code);
+    ctl.warn(message);
 }
 
 #[component]

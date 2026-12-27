@@ -1,7 +1,7 @@
 use kernel::{AnnotationId, Cfi, Sha256, SpaceId};
 use reading::{
-    Anchor, Annotation, Book, BookRepository, BookRepositoryError, Color, Cover, CoverType, Mark, Removal, ShelfBook,
-    StudyBook, Text,
+    Anchor, Annotation, Book, BookRemoval, BookRepository, BookRepositoryError, Color, Cover, CoverType, Mark, Marks,
+    Removal, ShelfBook, StudyBook, Text,
 };
 use rusqlite::{
     Connection, Error, OptionalExtension, Params, Row, Transaction, TransactionBehavior, ffi, params, params_from_iter,
@@ -204,6 +204,44 @@ impl BookRepository for SqliteBooks {
                 )
                 .map_err(translate)?;
             Ok(Removal::Removed)
+        })
+    }
+
+    fn remove_book(&self, space: SpaceId, book: Sha256, expected: Marks) -> Outcome<BookRemoval> {
+        let key = [space.to_string(), book.to_string()];
+        self.transaction(|transaction| {
+            let held: bool = transaction
+                .query_row(
+                    "SELECT EXISTS (SELECT 1 FROM study_book WHERE space_id = ?1 AND book_sha256 = ?2)",
+                    params_from_iter(&key),
+                    |row| row.get(0),
+                )
+                .map_err(translate)?;
+            if !held {
+                return Err(BookRepositoryError::NotFound);
+            }
+            let now = transaction
+                .query_row(
+                    "SELECT count(*), count(note) FROM annotation WHERE space_id = ?1 AND book_sha256 = ?2",
+                    params_from_iter(&key),
+                    |row| {
+                        Ok(Marks {
+                            total: row.get::<_, i64>(0)?.try_into().map_err(|_| invalid(0))?,
+                            notes: row.get::<_, i64>(1)?.try_into().map_err(|_| invalid(1))?,
+                        })
+                    },
+                )
+                .map_err(translate)?;
+            if now != expected {
+                return Ok(BookRemoval::Changed(now));
+            }
+            for sql in [
+                "DELETE FROM annotation WHERE space_id = ?1 AND book_sha256 = ?2",
+                "DELETE FROM study_book WHERE space_id = ?1 AND book_sha256 = ?2",
+            ] {
+                transaction.execute(sql, params_from_iter(&key)).map_err(translate)?;
+            }
+            Ok(BookRemoval::Removed)
         })
     }
 }

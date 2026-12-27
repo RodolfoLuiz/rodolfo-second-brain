@@ -1,7 +1,7 @@
 use serde_json::json;
 
 use crate::archive::{COVER_ITEM, METADATA, book_with, opf, stored, zip};
-use crate::books::{AUTHOR, PHRASE, TITLE, novel};
+use crate::books::{AUTHOR, PHRASE, TITLE, book, novel};
 use crate::harness::{App, Home, serial, wait_for};
 use crate::reading::{
     count, drawn, first_visible, import, in_book, launch, open_book, open_library, passage, relaunch, select,
@@ -461,6 +461,10 @@ fn estudo_arquivado_abre_os_livros_so_para_leitura() {
     click_button(&mut app, ".page details", "Livros");
     app.wait_text(".page", "Estudo arquivado");
     assert_eq!(
+        app.page.eval("document.querySelector('.remove-book') === null"),
+        json!(true)
+    );
+    assert_eq!(
         app.page.eval("document.getElementById('add-books') === null"),
         json!(true)
     );
@@ -593,5 +597,161 @@ fn tabelas_codigo_imagens_e_formulas_cabem_na_pagina() {
          return box.width > 0 && box.height > 0 && box.width <= width; }) && d.querySelector('img').naturalWidth === 320; })()",
     );
     app.screenshot("47-tabela-codigo-formula");
+    app.close();
+}
+
+const SECOND: &str = "Segundo Livro Sintético";
+
+fn focused(app: &mut App, label: &str) {
+    app.wait(&format!(
+        "(e => (e.getAttribute('aria-label') || e.innerText || '').trim())(document.activeElement) === {}",
+        json!(label)
+    ));
+}
+
+#[test]
+fn a_tela_remove_um_livro_pelo_teclado_e_leva_o_foco_ao_vizinho() {
+    let _serial = serial();
+    let home = Home::new();
+    let second = book(
+        SECOND,
+        AUTHOR,
+        &[("Um", "<p>Outro texto sintético.</p>".to_owned())],
+        Vec::new(),
+    );
+    let files: [(&str, &[u8]); 2] = [("otimizacao.epub", &novel()), ("segundo.epub", &second)];
+    let mut app = launch(&home, &files, "");
+    study_library(&mut app, "ML");
+    import(&mut app);
+    let remove = format!("Remover {TITLE} do estudo");
+
+    app.tab_to(&remove);
+    app.enter();
+    app.wait_text("#confirm-book", "não tem marcações");
+    focused(&mut app, "Manter");
+    app.screenshot("55-remover-livro-sem-marcacoes");
+    app.escape();
+    app.wait("document.getElementById('confirm-book') === null");
+    focused(&mut app, &remove);
+    app.enter();
+    focused(&mut app, "Manter");
+    app.enter();
+    app.wait("document.getElementById('confirm-book') === null");
+    focused(&mut app, &remove);
+    assert_eq!(count(&home, "SELECT count(*) FROM study_book"), 2);
+
+    app.enter();
+    app.tab_to("Remover livro");
+    app.enter();
+    wait_for("the removal", || {
+        (count(&home, "SELECT count(*) FROM study_book") == 1).then_some(())
+    });
+    app.wait(&format!(
+        "!document.getElementById('shelf').innerText.includes({})",
+        json!(TITLE)
+    ));
+    focused(&mut app, SECOND);
+    app.tab_to(&format!("Remover {SECOND} do estudo"));
+    app.enter();
+    app.tab_to("Remover livro");
+    app.enter();
+    app.wait_text(".page", "Nenhum livro neste estudo");
+    app.wait("document.activeElement?.id === 'add-books'");
+    app.close();
+
+    assert_eq!(count(&home, "SELECT count(*) FROM study_book"), 0);
+    assert_eq!(count(&home, "SELECT count(*) FROM book"), 2);
+}
+
+#[test]
+fn a_confirmacao_informa_as_marcacoes_e_confere_a_contagem() {
+    let _serial = serial();
+    let home = Home::new();
+    let mut app = ml_with_novel(&home);
+    select(&mut app, PHRASE);
+    app.key("u", "KeyU", 85, "u");
+    wait_annotations(&home, 1);
+    app.key("b", "KeyB", 66, "b");
+    wait_annotations(&home, 2);
+    home.sql()
+        .execute(
+            "UPDATE annotation SET note = 'Minha nota.' WHERE kind = 'underline'",
+            [],
+        )
+        .expect("note");
+    app.escape();
+    app.wait("document.getElementById('shelf') !== null");
+
+    app.tab_to(&format!("Remover {TITLE} do estudo"));
+    app.enter();
+    app.wait_text("#confirm-book", "Serão apagadas 2 marcações e 1 nota.");
+    focused(&mut app, "Manter");
+    home.sql()
+        .execute(
+            "INSERT INTO annotation SELECT '00000000-0000-7000-8000-000000000009', space_id, book_sha256, kind, \
+             color, cfi, quote, quote_before, quote_after, chapter, NULL, created_at, updated_at, revision \
+             FROM annotation WHERE kind = 'bookmark'",
+            [],
+        )
+        .expect("another mark");
+    app.tab_to("Remover livro");
+    app.enter();
+    app.wait_text("#confirm-book", "Serão apagadas 3 marcações e 1 nota.");
+    app.wait_text("#confirm-book", "mudaram");
+    focused(&mut app, "Manter");
+    app.screenshot("56-remover-livro-com-marcacoes");
+    assert_eq!(annotations(&home), 3);
+    assert_eq!(count(&home, "SELECT count(*) FROM study_book"), 1);
+
+    app.tab_to("Remover livro");
+    app.enter();
+    app.wait_text(".page", "Nenhum livro neste estudo");
+    app.close();
+    assert_eq!(annotations(&home), 0);
+    assert_eq!(count(&home, "SELECT count(*) FROM study_book"), 0);
+}
+
+fn read_only(path: &std::path::Path, on: bool) {
+    let mut permissions = std::fs::metadata(path).expect("metadata").permissions();
+    permissions.set_readonly(on);
+    std::fs::set_permissions(path, permissions).expect("permissions");
+}
+
+#[test]
+fn a_exportacao_leva_as_marcacoes_e_avisa_o_arquivo_que_falhou() {
+    let _serial = serial();
+    let home = Home::new();
+    let mut app = ml_with_novel(&home);
+    select(&mut app, PHRASE);
+    app.key("u", "KeyU", 85, "u");
+    wait_annotations(&home, 1);
+    app.escape();
+    app.wait("document.getElementById('shelf') !== null");
+    app.escape();
+    app.wait("document.getElementById('export') !== null");
+    let folder = home.path().join("saida");
+    app.page.eval(&format!(
+        "document.getElementById('export').open = true; const i = document.getElementById('export-folder'); \
+         i.value = {}; i.dispatchEvent(new Event('input', {{ bubbles: true }}))",
+        json!(folder.display().to_string())
+    ));
+
+    click_button(&mut app, "#export", "Exportar");
+    app.wait_text("body", "1 arquivo(s) de marcações de livros");
+    let file = folder.join("livros").join(format!("{TITLE} - {AUTHOR}.md"));
+    let exported = std::fs::read_to_string(&file).expect("marks file");
+    assert!(exported.contains("## Sublinhado"), "{exported}");
+    assert!(exported.contains(PHRASE), "{exported}");
+
+    read_only(&file, true);
+    click_button(&mut app, "#export", "Exportar");
+    click_button(&mut app, "#export", "Substituir arquivos");
+    app.wait_text("body", "A exportação não terminou");
+    app.wait_text("body", &format!("livros/{TITLE} - {AUTHOR}.md"));
+    assert!(!app.text("body").contains("Exportação concluída"));
+    app.page
+        .eval("document.getElementById('export').scrollIntoView({ block: 'center' })");
+    app.screenshot("57-exportacao-com-falha");
+    read_only(&file, false);
     app.close();
 }

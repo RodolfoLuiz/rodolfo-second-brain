@@ -4,7 +4,10 @@ mod common;
 
 use common::{PNG, World};
 use kernel::{BlobError, NoteId, SpaceId};
-use notes::{ExportError, ExportReport, NoteDraft, NoteError, Overwrite, attachment_reference};
+use notes::{
+    Document, Entry, ExportError, ExportReport, ExportTarget, NoteDraft, NoteError, Overwrite, TargetError,
+    attachment_reference,
+};
 use testkit::InMemoryExport;
 
 fn export(world: &World, space: SpaceId, folder: &InMemoryExport) -> Result<ExportReport, NoteError> {
@@ -39,7 +42,14 @@ fn exportar_um_estudo() {
 
     let report = export(&world, ml, &folder).expect("export");
 
-    assert_eq!(report, ExportReport { notes: 2, images: 1 });
+    assert_eq!(
+        report,
+        ExportReport {
+            notes: 2,
+            images: 1,
+            documents: 0
+        }
+    );
     assert_eq!(folder.paths(), ["Curva.md", path.as_str(), "Outra.md"]);
     let linked = body.replacen(&reference, &format!("![]({path})"), 1);
     assert_eq!(folder.text("Curva.md"), Some(linked));
@@ -72,7 +82,14 @@ fn pasta_com_arquivos() {
 
     let confirmed = world.notes().export(ml, &folder, Overwrite::Confirmed).expect("export");
 
-    assert_eq!(confirmed, ExportReport { notes: 2, images: 1 });
+    assert_eq!(
+        confirmed,
+        ExportReport {
+            notes: 2,
+            images: 1,
+            documents: 0
+        }
+    );
     assert_eq!(folder.text("Regressão.md"), Some(format!("![]({path})")));
 }
 
@@ -159,4 +176,92 @@ fn imagem_perdida_interrompe_antes_de_gravar() {
 
     assert_eq!(failed, Err(NoteError::Blob(BlobError::NotFound)));
     assert_eq!(folder.paths(), Vec::<String>::new());
+}
+
+fn document(name: &str) -> Document {
+    Document {
+        folder: "livros".to_owned(),
+        name: name.to_owned(),
+        body: format!("sobre {name}"),
+    }
+}
+
+#[test]
+fn documentos_vao_para_uma_pasta_propria_com_nomes_validos_e_unicos() {
+    let world = World::default();
+    let ml = world.study("ML");
+    world.note(ml, "Livro", "da nota");
+    let folder = InMemoryExport::default();
+    let documents = [
+        document("Livro"),
+        document("livro"),
+        document("CON"),
+        document("a/b: c?"),
+    ];
+
+    let report = world.notes().export_with(ml, &folder, Overwrite::Refuse, &documents);
+
+    assert_eq!(
+        report,
+        Ok(ExportReport {
+            notes: 1,
+            images: 0,
+            documents: 4
+        })
+    );
+    let expected = [
+        "livros/_CON.md",
+        "livros/a_b_ c_.md",
+        "livros/Livro.md",
+        "Livro.md",
+        "livros/livro (2).md",
+    ];
+    let mut found = folder.paths();
+    let mut wanted = expected.map(str::to_owned).to_vec();
+    found.sort();
+    wanted.sort();
+    assert_eq!(found, wanted);
+    assert_eq!(folder.text("Livro.md").as_deref(), Some("da nota"));
+    assert_eq!(folder.text("livros/Livro.md").as_deref(), Some("sobre Livro"));
+}
+
+#[derive(Default)]
+struct Failing(InMemoryExport);
+
+impl ExportTarget for Failing {
+    fn probe(&self, path: &str) -> Result<Entry, TargetError> {
+        self.0.probe(path)
+    }
+
+    fn write(&self, path: &str, bytes: &[u8], replace: bool) -> Result<(), TargetError> {
+        if path.contains("Trava") {
+            return Err(TargetError::Io("disco".to_owned()));
+        }
+        self.0.write(path, bytes, replace)
+    }
+}
+
+#[test]
+fn a_falha_de_um_arquivo_diz_qual_foi_e_quantos_ficaram() {
+    let world = World::default();
+    let ml = world.study("ML");
+    world.note(ml, "Nota", "n");
+    let folder = Failing::default();
+    let documents = [document("Um"), document("Trava"), document("Dois")];
+
+    let outcome = world.notes().export_with(ml, &folder, Overwrite::Refuse, &documents);
+
+    let Err(NoteError::Export(ExportError::Incomplete {
+        path,
+        written,
+        total,
+        cause,
+    })) = &outcome
+    else {
+        panic!("{outcome:?}");
+    };
+    assert_eq!(path.0, ["livros/Trava.md"]);
+    assert_eq!((*written, *total), (2, 4));
+    assert_eq!(cause, &TargetError::Io("disco".to_owned()));
+    assert_eq!(folder.0.paths().len(), 2);
 }

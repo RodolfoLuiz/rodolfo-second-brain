@@ -1,7 +1,18 @@
 use kernel::BlobError;
 use notes::{ExportError, NoteError, NoteRepositoryError, ReachError, TargetError};
-use reading::{BookRepositoryError, ReadingError, StudySpacesError};
+use reading::{BookRepositoryError, Color, Mark, ReadingError, StudySpacesError};
 use spaces::{SpaceError, SpaceRepositoryError};
+
+pub fn kind_name(mark: Mark) -> &'static str {
+    match mark {
+        Mark::Highlight(Color::Yellow) => "Realce amarelo",
+        Mark::Highlight(Color::Green) => "Realce verde",
+        Mark::Highlight(Color::Blue) => "Realce azul",
+        Mark::Highlight(Color::Pink) => "Realce rosa",
+        Mark::Underline => "Sublinhado",
+        Mark::Bookmark => "Marcador de página",
+    }
+}
 
 pub fn sentence(text: &str) -> String {
     let mut letters = text.trim_end_matches('.').chars();
@@ -21,6 +32,12 @@ pub fn note_message(error: &NoteError) -> String {
             "Não foi possível consultar as ligações entre espaços.".to_owned()
         }
         NoteError::Blob(BlobError::Storage(_)) => "Não foi possível acessar o arquivo da imagem.".to_owned(),
+        NoteError::Export(ExportError::Incomplete {
+            path, written, total, ..
+        }) => format!(
+            "A exportação não terminou: não foi possível gravar “{}”. {written} de {total} arquivo(s) gravado(s).",
+            path.0.join(", ")
+        ),
         NoteError::Export(ExportError::Target(TargetError::Io(_))) => {
             "Não foi possível gravar na pasta escolhida.".to_owned()
         }

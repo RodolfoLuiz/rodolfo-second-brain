@@ -12,7 +12,7 @@ use notes::{NoteError, Title};
 use spaces::{SpaceError, SpaceKind};
 
 use super::reading::{Reader, SharedAccess};
-use super::shelf::Importing;
+use super::shelf::{Importing, Removing};
 use crate::draft::Draft;
 use crate::journal::{Subject, note_code, space_code};
 use crate::messages::{self, FrameMessage, HostMessage, ViewMode};
@@ -102,6 +102,7 @@ pub struct Ctl {
     pub(crate) reader: Signal<Option<Reader>>,
     pub(crate) reader_bridge: Signal<Option<document::Eval>>,
     pub(crate) importing: Signal<Option<Importing>>,
+    pub(crate) removing: Signal<Option<Removing>>,
 }
 
 pub fn focus(event: MountedEvent) {
@@ -138,6 +139,7 @@ impl Ctl {
             reader: Signal::new(None),
             reader_bridge: Signal::new(None),
             importing: Signal::new(None),
+            removing: Signal::new(None),
         }
     }
 
@@ -378,7 +380,7 @@ impl Ctl {
             },
             "f" => self.open_search(),
             "escape" => {
-                if self.close_reader_layer() {
+                if self.close_reader_layer() || self.keep_book() {
                 } else if let Screen::Book(space, _) = self.screen() {
                     self.request(Action::Go(Screen::Library(space)));
                 } else if let Screen::Library(space) = self.screen() {
@@ -664,6 +666,7 @@ impl Ctl {
 
     fn go(mut self, screen: Screen) {
         self.notice.set(None);
+        self.removing.set(None);
         if let Screen::Note(id) = screen {
             self.load(id);
             return;

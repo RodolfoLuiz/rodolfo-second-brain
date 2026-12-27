@@ -2,7 +2,9 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use kernel::{AnnotationId, Cfi, Sha256, SpaceId};
-use reading::{Annotation, Book, BookRepository, BookRepositoryError, Removal, ShelfBook, StudyBook};
+use reading::{
+    Annotation, Book, BookRemoval, BookRepository, BookRepositoryError, Marks, Removal, ShelfBook, StudyBook,
+};
 
 type Outcome<T> = Result<T, BookRepositoryError>;
 
@@ -126,5 +128,27 @@ impl BookRepository for InMemoryBooks {
         }
         state.annotations.remove(&id);
         Ok(Removal::Removed)
+    }
+
+    fn remove_book(&self, space: SpaceId, book: Sha256, expected: Marks) -> Outcome<BookRemoval> {
+        let mut state = self.lock();
+        if !state.studies.contains_key(&(space, book)) {
+            return Err(BookRepositoryError::NotFound);
+        }
+        let held = |one: &Annotation| one.space == space && one.book == book;
+        let now = Marks {
+            total: state.annotations.values().filter(|one| held(one)).count(),
+            notes: state
+                .annotations
+                .values()
+                .filter(|one| held(one) && one.note.is_some())
+                .count(),
+        };
+        if now != expected {
+            return Ok(BookRemoval::Changed(now));
+        }
+        state.annotations.retain(|_, one| !held(one));
+        state.studies.remove(&(space, book));
+        Ok(BookRemoval::Removed)
     }
 }

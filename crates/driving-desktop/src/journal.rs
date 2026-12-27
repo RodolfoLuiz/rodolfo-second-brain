@@ -42,6 +42,7 @@ pub fn note_code(error: &NoteError) -> &'static str {
 pub fn reading_code(error: &ReadingError) -> &'static str {
     match error {
         ReadingError::SpaceNotFound => "space_not_found",
+        ReadingError::MarksChanged(_) => "marks_changed",
         ReadingError::SpaceArchived => "space_archived",
         ReadingError::NotAStudy => "not_a_study",
         ReadingError::BookNotFound => "book_not_found",

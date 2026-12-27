@@ -22,8 +22,8 @@ Já se sabe que dependem do usuário: 4.6 e 8.3 (credenciais do Google), 6.10 (p
 ## 1. Fundação
 
 - [x] 1.1 Inicializar um único repositório git na raiz (monorepo, decisão 15 do design) com `.gitignore` (alvo, bancos, EPUBs, modelos, tokens, `web/node_modules`), `LICENSE-MIT`, `LICENSE-APACHE`, `README.md` com o nome `rodolfo-second-brain`, `AGENTS.md` e `CLAUDE.md` contendo só a importação. Verificar: `git status` não lista arquivos ignorados e `git check-ignore` confirma `x.db`, `x.epub` e `token.json`.
-- [ ] 1.2 Criar em `spike/` um protótipo descartável com Dioxus Desktop e foliate-js que abre um EPUB de domínio público, cria uma marcação, devolve a CFI ao Rust e a restaura ao reabrir. Verificar: executar os três passos, também após mudar o tamanho da letra, e registrar resultado e capturas em `docs/decisoes/0001-leitor.md`. **Se falhar, não parar:** registrar o motivo e as alternativas como pendência e seguir com tudo o que não depende da tela.
-- [ ] 1.3 Verificar no protótipo que um EPUB com script e imagem remota não executa o script nem acessa a rede; registrar a CSP e o sandbox usados no mesmo documento. Verificar: um servidor local de teste não recebe requisições. Depois, remover `spike/`.
+- [x] 1.2 Criar em `spike/` um protótipo descartável com Dioxus Desktop e foliate-js que abre um EPUB de domínio público, cria uma marcação, devolve a CFI ao Rust e a restaura ao reabrir. Verificar: executar os três passos, também após mudar o tamanho da letra, e registrar resultado e capturas em `docs/decisoes/0001-leitor.md`. **Se falhar, não parar:** registrar o motivo e as alternativas como pendência e seguir com tudo o que não depende da tela.
+- [x] 1.3 Verificar no protótipo que um EPUB com script e imagem remota não executa o script nem acessa a rede; registrar a CSP e o sandbox usados no mesmo documento. Verificar: um servidor local de teste não recebe requisições. Depois, remover `spike/`.
 - [x] 1.4 Criar o workspace com os crates `kernel`, `spaces`, `notes`, `adapter-sqlite`, `adapter-system`, `driving-desktop`, `app`, `testkit` e `arch-tests`, mais `rust-toolchain.toml`, `rustfmt.toml`, `deny.toml` e lints a partir de `D:\dev\projects\money\backend`. Verificar: o portão passa com os crates vazios.
 - [x] 1.5 Implementar em `crates/arch-tests` as regras de dependência da decisão 1 do design com `cargo_metadata`. Verificar: testes com grafos fictícios provam que cada violação é detectada, e o workspace real passa.
 - [x] 1.6 Criar `lefthook.yml` e `.github/workflows/ci.yml` (`windows-latest`) com jobs independentes para fmt, clippy, testes e deny. Verificar: `lefthook run pre-commit` passa e recusa um arquivo mal formatado; o YAML é validado localmente.
@@ -37,15 +37,15 @@ Já se sabe que dependem do usuário: 4.6 e 8.3 (credenciais do Google), 6.10 (p
 - [x] 1.14 Criar o pacote `web/` com CodeMirror 6, build por esbuild, Biome e bundle versionado, mais o job de CI que confere o bundle. Verificar: `npm run check` passa e o bundle gerado é idêntico ao versionado.
 - [ ] 1.15 Implementar a janela em `driving-desktop` e `app`: navegação, fundo branco, instância única, logs sem conteúdo e configurações (`desktop-shell`). Verificar: testes dos cenários aplicáveis, contraste calculado das cores e abertura dupla focando a janela existente.
 - [ ] 1.16 Implementar as telas de espaços e notas com salvamento automático, imagens, fórmulas, citações recebidas, localização rápida, lixeira e atalhos. Verificar: criar estudo e nota, fechar e reabrir o app com o texto mantido, usando só o teclado.
-- [ ] 1.17 Criar `scripts/check-scenarios` que lista cenários sem teste correspondente, com arquivo de exceções por fase futura, e incluí-lo no CI. Verificar: remover um teste faz o script falhar.
+- [x] 1.17 Criar `scripts/check-scenarios` que lista cenários sem teste correspondente, com arquivo de exceções por fase futura, e incluí-lo no CI. Verificar: remover um teste faz o script falhar.
 
 ## 2. Leitor de EPUB
 
-- [ ] 2.1 Rever esta fase e a spec `epub-reader` com o que o protótipo ensinou. Verificar: diferenças registradas nos artefatos da change e `openspec validate our-app --strict` passa.
+- [x] 2.1 Rever esta fase e a spec `epub-reader` com o que o protótipo ensinou. Verificar: diferenças registradas nos artefatos da change e `openspec validate our-app --strict` passa.
 - [ ] 2.2 Implementar o contexto `reading`: `Book` por SHA-256, `StudyBook`, posição, marcações, notas no trecho e âncora com citação e contexto. Verificar: testes dos cenários de isolamento entre estudos e de âncora perdida.
 - [ ] 2.3 Implementar `adapter-epub`: metadados, capa, detecção de DRM e recusa de arquivo inválido, com limites contra arquivos compactados maliciosos. Verificar: fixtures de EPUB válido, corrompido, com DRM e com caminho que tenta sair da pasta.
 - [ ] 2.4 Criar a migração 002 e os repositórios de leitura. Verificar: suíte de contrato e mesmo livro em dois estudos com um único arquivo guardado.
-- [ ] 2.5 Integrar o foliate-js ao app com protocolo local, CSP e mensagens tipadas. Verificar: testes de serialização das mensagens e repetição do teste de script e rede da tarefa 1.3.
+- [ ] 2.5 Integrar o foliate-js ao app com protocolo local, CSP, sandbox, saneamento de atributos, regra de host e mensagens tipadas (`docs/decisoes/0001-leitor.md`). Verificar: testes de serialização das mensagens e teste de script e rede no repositório, com contagem de conexões TCP e controle positivo.
 - [ ] 2.6 Implementar a biblioteca e a tela de leitura: sumário, tamanho da letra, busca no livro e retomada. Verificar: reabrir na mesma posição e buscar um termo conhecido.
 - [ ] 2.7 Implementar realce, sublinhado, marcadores, notas no trecho e retorno à origem. Verificar: marcar, mudar o tamanho da letra, reiniciar e conferir o mesmo trecho; remover marcação com nota pede confirmação.
 

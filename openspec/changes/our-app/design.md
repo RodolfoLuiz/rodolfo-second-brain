@@ -76,15 +76,21 @@ driving-desktop   driving-mcp           (entrada)
 
 A tela chama os casos de uso diretamente, no mesmo processo. O leitor (foliate-js, MIT) e o editor (CodeMirror 6, MIT) são ilhas em JavaScript que trocam mensagens tipadas com o Rust. O pacote fica em `web/`, com foliate-js fixado por commit e lint pelo Biome. Os bundles gerados são versionados para que `cargo build` não exija Node, e o CI verifica se correspondem à fonte.
 
-O EPUB é servido por um protocolo local. CSP e sandbox bloqueiam scripts do livro e acesso à rede.
+O leitor fica em um `iframe` de origem própria (`livro.localhost`), servido por protocolo local e com CSP própria. A janela principal não aceita CSP estrita, porque o Dioxus usa script embutido. Três camadas impedem scripts e rede, com os valores exatos em `docs/decisoes/0001-leitor.md`:
+
+1. CSP e sandbox sem `allow-scripts` nas seções do livro.
+2. Saneamento dos atributos do livro antes de exibir. Sem ele, `preconnect` abre conexões que a CSP não impede. O saneamento muda só atributos: criar ou remover nós deslocaria as CFIs já salvas.
+3. Regra de host no WebView2, que recusa qualquer endereço externo.
+
+Bloquear scripts é obrigatório, porque o IPC do app é visível de dentro do livro. O teste que comprova o bloqueio fica no repositório, já que o WebView2 se atualiza sozinho.
 
 *Alternativas:* Tauri + TypeScript (preterida pelo usuário, que quer a tela em Rust); Tauri + Leptos (exige WASM e serialização, e o Leptos está em [manutenção leve](https://github.com/leptos-rs/leptos/issues/4707)); egui ou Slint (não exibem EPUB). O Readest resolve problema parecido, mas é AGPL-3.0: não copiar código.
 
-**Portão:** o protótipo da fase 1 precisa abrir um EPUB, criar uma marcação e restaurá-la no mesmo lugar. Se falhar, a escolha da tela vira pendência para o usuário, e o trabalho segue em tudo o que não depende dela.
+**Portão:** cumprido em 26/12/2026. O protótipo abriu um EPUB, criou marcações e as restaurou no mesmo lugar após reiniciar e mudar o tamanho da letra.
 
 ### 4. Ancoragem das marcações
 
-Cada marcação guarda a posição CFI, o texto citado, até 64 caracteres antes e depois e o capítulo. Ao abrir, usa a CFI. Se o texto não conferir, procura a citação com o contexto. Se não achar, lista a anotação como sem posição. O livro é identificado pelo SHA-256 do arquivo.
+Cada marcação guarda a posição CFI, o texto citado, até 64 caracteres antes e depois e o capítulo. Ao abrir, usa a CFI. Se o texto não conferir, procura a citação com o contexto, normalizando espaços e quebras de linha, que o EPUB preserva do arquivo de origem. Se não achar, lista a anotação como sem posição. O livro é identificado pelo SHA-256 do arquivo.
 
 ### 5. Persistência em SQLite
 
@@ -222,7 +228,7 @@ openspec/  specs e changes
 
 ## Risks / Trade-offs
 
-- **[Dioxus e foliate-js podem não funcionar bem juntos]** → protótipo como primeira tarefa; se falhar, só a tela espera decisão do usuário.
+- **[Atualização do WebView2 pode mudar o isolamento do livro]** → teste de scripts e rede no repositório, com controle positivo.
 - **[Dioxus 0.7 ainda muda entre versões]** → versão exata e uso restrito a `driving-desktop`.
 - **[Política ou comportamento do `claude -p` pode mudar]** → provedor trocável, verificação de saúde e trabalho pendente. Hoje fontes secundárias indicam que ele [consome os limites da assinatura](https://www.digitalapplied.com/blog/anthropic-claude-credit-overhaul-june-15-2026).
 - **[Plano de francês prevê revisão sem computador]** → `aprendizados\roadmap\2027\WRITER_RULES.md` reserva terça e quarta para Anki, com celular permitido. Sem versão móvel, essas sessões precisam ser no computador ou só com Assimil e shadowing. Resolver com o usuário antes da fase 10.

@@ -19,3 +19,9 @@ pub trait Studies: Send + Sync {
     fn state(&self, space: SpaceId) -> Result<StudyState, StudiesError>;
     fn active_studies(&self) -> Result<Vec<SpaceId>, StudiesError>;
 }
+
+// Closeness by meaning, when a model is at hand. `prepare` may take seconds; `vector` never waits.
+pub trait Meaning: Send + Sync {
+    fn prepare(&self, texts: &[String]);
+    fn vector(&self, text: &str) -> Option<Vec<f32>>;
+}

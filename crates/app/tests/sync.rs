@@ -100,6 +100,7 @@ impl App {
             settings: &settings,
             clock: &SystemClock,
             ids: self.world.ids.as_ref(),
+            meaning: None,
         }))
     }
 
@@ -237,6 +238,7 @@ fn nota_alterada_com_cards_em_revisao() {
         studies: &studies,
         clock: &SystemClock,
         ids: app.world.ids.as_ref(),
+        meaning: None,
     });
     let approved = drafting.approve(ml, draft.id(), draft.revision()).expect("approve");
     let reviews = Cards::new(Ports {
@@ -435,6 +437,7 @@ fn mesma_proposta_por_caminhos_diferentes() {
         origins: &origins,
         clock: &SystemClock,
         ids: app.world.ids.as_ref(),
+        meaning: None,
     });
     let proposal = Proposal {
         content: card(&long, "resposta"),

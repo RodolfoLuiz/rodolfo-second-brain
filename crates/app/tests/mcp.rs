@@ -4,19 +4,22 @@ mod support;
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Command, Stdio};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use adapter_sqlite::Database;
-use brain::{Chunk, ChunkIndex};
+use adapter_system::FileLog;
+use app::compose;
+use brain::{Chunk, ChunkIndex, EmbedError, Embedder, Model, ModelName};
 use cards::{DraftRepository, DraftState};
 use kernel::{ChunkId, NoteId, Sha256, SourceRef, SpaceId};
 use notes::{Author, NoteEdit};
 use serde_json::{Value, json};
-use support::{SERVER, World, basic};
+use support::{Client, SERVER, World, basic, connect};
 
-const ALL_TOOLS: [&str; 8] = [
+const ALL_TOOLS: [&str; 9] = [
     "create_note",
     "find_similar_cards",
     "get_card_rules",
@@ -24,6 +27,7 @@ const ALL_TOOLS: [&str; 8] = [
     "list_spaces",
     "propose_cards",
     "read_note",
+    "search_brain",
     "update_tool_note",
 ];
 
@@ -662,4 +666,179 @@ fn the_server_works_over_a_database_that_holds_a_brain_index() {
 
     assert_eq!(client.ok("list_notes", json!({}))["total"], 1);
     client.ok("read_note", json!({"id": note.to_string()}));
+}
+
+// The vectors of the double the server loads in place of the model: what counts is how many "z" a text has.
+struct Zees;
+
+impl Embedder for Zees {
+    fn installed(&self) -> Option<Model> {
+        Some(zees())
+    }
+
+    fn embed(&self, _: &Model, texts: &[String]) -> Result<Vec<Vec<f32>>, EmbedError> {
+        let vector = |text: &String| vec![1.0, text.matches('z').count() as f32];
+        Ok(texts.iter().map(vector).collect())
+    }
+
+    fn release(&self) {}
+
+    fn retire(&self, _: &Model) {}
+}
+
+fn zees() -> Model {
+    Model {
+        name: ModelName("zees".to_owned()),
+        dimensions: 2,
+    }
+}
+
+fn with_double(world: &World, folder: &std::path::Path, spaces: &[&str]) -> Client {
+    std::fs::write(folder.join("installed"), "zees").expect("installed");
+    let environment = [("BRAIN_TEST_EMBEDDER", folder.display().to_string())];
+    connect(&world.arguments(spaces), &environment)
+}
+
+fn indexed(world: &World, space: SpaceId, title: &str, body: &str) -> ChunkId {
+    let index = world.database.brain();
+    let source = SourceRef::note(world.note(space, title, body));
+    let chunk = Chunk {
+        id: ChunkId::from(world.ids.next_id()),
+        space,
+        source: source.clone(),
+        hash: Sha256::from_bytes([1; 32]),
+        title: title.to_owned(),
+        headings: vec!["Parte".to_owned()],
+        body: body.to_owned(),
+    };
+    index
+        .replace(space, &source, std::slice::from_ref(&chunk))
+        .expect("chunk");
+    index.register_model(&zees()).expect("model");
+    let vector = Zees.embed(&zees(), &[body.to_owned()]).expect("vector").remove(0);
+    let id = chunk.id;
+    index
+        .store_vectors(space, &zees().name, &[(chunk, vector)])
+        .expect("vector");
+    id
+}
+
+fn ids_of(results: &Value) -> Vec<String> {
+    let results = results["results"].as_array().expect("results");
+    results
+        .iter()
+        .map(|one| one["id"].as_str().expect("id").to_owned())
+        .collect()
+}
+
+fn brain_of_three_spaces(world: &World) -> SpaceId {
+    let ml = world.study("ML");
+    let stats = world.study("Estatística");
+    let french = world.study("Francês");
+    world.link(ml, stats);
+    indexed(world, ml, "Palavras", "alfa alfa alfa");
+    indexed(world, ml, "Sentido", "zz gama");
+    indexed(world, ml, "Mistura", "alfa zzzzzzzz");
+    indexed(world, stats, "Ligada", "zzz delta");
+    indexed(world, french, "Alheia", "alfa zz");
+    world.database.brain().activate_model(&zees().name).expect("active");
+    ml
+}
+
+// What the search screen calls, over the same data and the same vectors.
+fn on_screen(world: &World, space: SpaceId, question: &str, by_meaning: bool) -> Vec<String> {
+    let log = FileLog::new(world.layout.logs.clone(), 1 << 20, 2);
+    let services = compose(&world.layout, log).unwrap_or_else(|failure| panic!("{}", failure.message));
+    let mut assistant = services.assistant.clone();
+    assistant.embedder = Arc::new(Zees);
+    let scope = services.spaces().search_scope(space).expect("scope");
+    let found = if by_meaning {
+        assistant
+            .find_meaning(&scope, question)
+            .expect("search")
+            .expect("meaning")
+    } else {
+        assistant.find_words(&scope, question).expect("search")
+    };
+    found.iter().map(|found| found.chunk.id.to_string()).collect()
+}
+
+#[test]
+fn buscar_com_origem() {
+    let world = World::new();
+    let ml = brain_of_three_spaces(&world);
+    let folder = tempfile::tempdir().expect("double");
+    let client = with_double(&world, folder.path(), &["--space", "ML"]);
+
+    let found = client.ok("search_brain", json!({"question": "alfa zz"}));
+
+    let expected = on_screen(&world, ml, "alfa zz", true);
+    assert_eq!(expected.len(), 4);
+    assert_ne!(expected, on_screen(&world, ml, "alfa zz", false));
+    assert_eq!(ids_of(&found), expected);
+    assert_eq!(found["by_meaning"], true);
+    assert_eq!(found["reason"], Value::Null);
+    for one in found["results"].as_array().expect("results") {
+        let title = one["title"].as_str().expect("title");
+        let space = if title == "Ligada" { "Estatística" } else { "ML" };
+        assert_eq!(one["space"]["name"], space);
+        assert!(one["space"]["id"].is_string());
+        assert!(one["source"].as_str().expect("source").starts_with("note:"));
+        assert_eq!(one["headings"], json!(["Parte"]));
+        assert!(one["text"].as_str().is_some_and(|text| !text.is_empty()));
+    }
+    let log = world.log();
+    assert!(log.contains("mcp.search_brain"), "{log}");
+    assert!(!log.contains("alfa"), "{log}");
+}
+
+#[test]
+fn without_the_model_search_brain_answers_by_words_and_says_why() {
+    let world = World::new();
+    let ml = brain_of_three_spaces(&world);
+    let client = world.connect(&["--space", "ML"]);
+
+    let found = client.ok("search_brain", json!({"question": "alfa zz"}));
+
+    assert_eq!(ids_of(&found), on_screen(&world, ml, "alfa zz", false));
+    assert_eq!(found["by_meaning"], false);
+    let reason = found["reason"].as_str().expect("reason");
+    assert!(reason.contains("modelo não está instalado"), "{reason}");
+}
+
+#[test]
+fn search_brain_stays_inside_the_authorized_spaces() {
+    let world = World::new();
+    brain_of_three_spaces(&world);
+    let both = world.connect(&["--space", "ML", "--space", "Francês"]);
+
+    let unnamed = both.refused("search_brain", json!({"question": "alfa"}));
+    assert!(unnamed.contains("ML") && unnamed.contains("Francês"), "{unnamed}");
+    let other = both.refused("search_brain", json!({"question": "alfa", "space": "Estatística"}));
+    assert!(other.contains("não autorizado"), "{other}");
+    let long = both.refused("search_brain", json!({"question": "a".repeat(2_001), "space": "ML"}));
+    assert!(long.contains("2000"), "{long}");
+    let french = both.ok("search_brain", json!({"question": "alfa", "space": "Francês"}));
+    assert_eq!(french["results"].as_array().map(Vec::len), Some(1));
+}
+
+#[test]
+fn similar_cards_are_also_found_by_meaning() {
+    let world = World::new();
+    let ml = world.study("ML");
+    let note = world.note(ml, "Capitais", "Paris.");
+    let folder = tempfile::tempdir().expect("double");
+    let client = with_double(&world, folder.path(), &["--space", "ML"]);
+    let front = "Qual a capital da França? zzzz";
+    client.ok(
+        "propose_cards",
+        json!({"cards": [basic(front, "Paris", &source(note))]}),
+    );
+
+    let card = json!({"type": "basic", "front": "Onde fica o governo gaulês? zzzz", "back": "x"});
+    let found = client.ok("find_similar_cards", json!({ "card": card }));
+
+    let similar = found["similar"].as_array().expect("similar");
+    assert_eq!(similar.len(), 1, "{similar:?}");
+    assert_eq!(similar[0]["content"]["front"], front);
 }

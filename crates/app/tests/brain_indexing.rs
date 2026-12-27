@@ -143,6 +143,7 @@ impl App {
             settings: &settings,
             clock: &SystemClock,
             ids: self.world.ids.as_ref(),
+            meaning: None,
         }))
     }
 
@@ -360,6 +361,7 @@ fn nota_excluida() {
         studies: &studies,
         clock: &SystemClock,
         ids: app.world.ids.as_ref(),
+        meaning: None,
     });
     let draft = inbox.drafts(ml).expect("drafts").remove(0);
     drafting.approve(ml, draft.id(), draft.revision()).expect("approve");

@@ -25,7 +25,7 @@ pub use draft_repository::{
 pub use drafting::{Drafting, DraftingPorts, ProposalPorts, Proposals};
 pub use error::CardError;
 pub use log::{Answer, CardState, Due, Entry, LogEntry};
-pub use ports::{Studies, StudiesError, StudyState};
+pub use ports::{Meaning, Studies, StudiesError, StudyState};
 pub use proposal::{
     Accepted, EXAMPLES_PER_OUTCOME, Example, Field, Generation, Guidelines, MAX_ANSWER_CHARS, MAX_BATCH,
     MAX_CLOZE_SOURCE_CHARS, MAX_PER_EXCERPT, MAX_QUESTION_CHARS, Outcome, Proposal, Reason, Rejected, Rejection,
@@ -39,6 +39,6 @@ pub use schedule::{
     Retention, Scheduler, SchedulerError, StudyOptions, plan,
 };
 pub use service::{Cards, Ports};
-pub use similarity::{SIMILAR, normalize};
+pub use similarity::{SIMILAR, SIMILAR_MEANING, normalize};
 pub use stats::{Observed, Stats};
 pub use study_day::{ROLLOVER_HOUR, StudyDay, next_rollover};

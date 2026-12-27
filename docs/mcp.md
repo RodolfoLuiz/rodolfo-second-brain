@@ -57,7 +57,7 @@ Quando há mais de um espaço (por exemplo, um repositório ligado a dois projet
 `space`; a recusa lista os autorizados. A ligação com o repositório é lida quando o servidor inicia: depois de ligar
 um repositório no app, reconecte o servidor (`/mcp`).
 
-Ligações entre espaços não autorizam listar, ler nem gravar no espaço ligado.
+Ligações entre espaços ampliam só a busca: não autorizam listar, ler nem gravar no espaço ligado.
 
 ## Ferramentas
 
@@ -67,9 +67,13 @@ Ligações entre espaços não autorizam listar, ler nem gravar no espaço ligad
 | `list_notes`, `read_note` | Lista e lê notas. |
 | `create_note`, `update_tool_note` | Cria notas e altera só as criadas por ferramenta e nunca editadas por você. |
 | `get_card_rules`, `find_similar_cards`, `propose_cards` | Orientações, cards parecidos e propostas. |
-| `search_brain` | (a completar) |
+| `search_brain` | Busca por palavras e significado no que foi gravado, no espaço e nos ligados a ele, na ordem do app. |
 
 Uma nota criada por aqui só entra na busca quando você a grava no app (projeto) ou faz o Sync (estudo).
+
+A primeira busca por significado carrega o modelo no processador: levou cerca de 12 segundos e 2,5 GB de memória por
+cliente na máquina de desenvolvimento. A memória é liberada depois de 5 minutos sem busca. Sem o modelo instalado, a
+busca é só por palavras e a resposta diz o motivo.
 
 `--home <pasta>` aponta para outra pasta de dados, e `--profile cards` oferece só as ferramentas de cards.
 

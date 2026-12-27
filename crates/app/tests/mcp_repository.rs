@@ -11,7 +11,8 @@ use std::sync::Arc;
 
 use adapter_system::{FolderRepos, SystemClock};
 use app::{LiveProjectNotes, SpacesProjects};
-use kernel::SpaceId;
+use brain::{Chunk, ChunkIndex};
+use kernel::{ChunkId, Sha256, SourceRef, SpaceId};
 use projects::{Ports, Projects};
 use serde_json::{Value, json};
 use spaces::SpaceKind;
@@ -52,17 +53,36 @@ fn names(client: &Client) -> Vec<String> {
     names
 }
 
+fn indexed(world: &World, space: SpaceId, title: &str) {
+    let source = SourceRef::note(world.note(space, title, "pulsar"));
+    let chunk = Chunk {
+        id: ChunkId::from(world.ids.next_id()),
+        space,
+        source: source.clone(),
+        hash: Sha256::from_bytes([1; 32]),
+        title: title.to_owned(),
+        headings: Vec::new(),
+        body: "pulsar".to_owned(),
+    };
+    let index = world.database.brain();
+    index.replace(space, &source, &[chunk]).expect("chunk");
+}
+
 fn created(client: &Client) -> Value {
     client.ok("create_note", json!({"title": "Pelo repositório", "body": "quasar"}))
 }
 
 #[test]
-fn o_repositorio_ligado_define_o_projeto() {
+fn repositorio_ligado_a_um_projeto() {
     let repos = git::repositories();
     let world = World::new();
     let study = world.study("ML");
     let id = project(&world, "brain", &repos.main);
     world.link(id, study);
+    let apart = world.study("Francês");
+    for (space, title) in [(id, "Do projeto"), (study, "Do estudo ligado"), (apart, "Alheia")] {
+        indexed(&world, space, title);
+    }
     let deep = repos.main.join("src").join("fundo");
 
     for directory in [&repos.main, &deep, &repos.worktree, &repos.worktree.join("src")] {
@@ -70,8 +90,13 @@ fn o_repositorio_ligado_define_o_projeto() {
         assert_eq!(names(&client), ["brain"], "{}", directory.display());
     }
     let client = started_in(&world, &deep, &[]);
+    let found = client.ok("search_brain", json!({"question": "pulsar"}));
+    let results = found["results"].as_array().expect("results");
+    let mut titles: Vec<&str> = results.iter().filter_map(|one| one["title"].as_str()).collect();
+    titles.sort_unstable();
+    assert_eq!(titles, ["Do estudo ligado", "Do projeto"]);
     created(&client);
-    assert_eq!(world.notes(|notes| notes.list(id)).expect("notes").len(), 1);
+    assert_eq!(world.notes(|notes| notes.list(id)).expect("notes").len(), 2);
     client.refused("list_notes", json!({"space": "ML"}));
 }
 

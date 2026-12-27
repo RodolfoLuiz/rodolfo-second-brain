@@ -200,6 +200,7 @@ impl Study {
             config: LlmConfig::new(&settings),
             clock: &SystemClock,
             ids: self.world.ids.as_ref(),
+            meaning: None,
         });
         let run = worker.enqueue(self.study, std::slice::from_ref(&self.excerpt));
         let run = run.expect("enqueue").expect("run");

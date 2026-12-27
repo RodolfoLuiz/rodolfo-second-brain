@@ -68,6 +68,53 @@ pergunta.
 
 - A nota certa aparece entre os primeiros resultados; anote as perguntas em que não aparece, para a avaliação.
 
+## 6.10: perguntas reais para avaliar a busca
+
+**O que falta.** A avaliação está pronta, mas só foi exercitada com perguntas sintéticas. Faltam as suas: ao menos 60,
+com 15 ou mais em cada idioma (português, inglês e francês). Sem elas nenhum recurso novo de busca é ligado.
+
+**Como cadastrar.**
+
+1. Grave na busca o que você quer avaliar (**Gerar cards > Gravar só na busca** ou um Sync completo).
+2. Em **Busca**, clique em **Avaliação da busca**. A última pergunta feita na busca já vem preenchida.
+3. Escreva a pergunta como você a faria, escolha o idioma e o estudo.
+4. Marque a resposta certa (uma ou mais notas ou trechos) na lista, que mostra tudo o que há no estudo e nos ligados a
+   ele. Escolha pelo conteúdo, mesmo que a busca não a encontre: marcar só o que ela já acha torna a medida viciada.
+5. Clique em **Guardar pergunta**.
+
+As perguntas ficam no banco do app, entram no backup e não vão para o log nem para o repositório.
+
+**Como conferir.** Em **Comparar duas configurações**, clique em **Avaliar**. A tela diz, item por item, se a segunda
+configuração cumpre a regra para substituir a primeira: 60 perguntas, 15 por idioma, ganho de nDCG@10 com o intervalo
+de 95% acima de zero e p95 abaixo de 1,5 s. Cada execução fica guardada com a data, para comparar antes e depois de
+mudar o conteúdo ou o modelo. Só os resultados agregados, sem conteúdo pessoal, vão para
+`docs/decisoes/0004-busca.md`.
+
+### Limiar de cards parecidos no sentido
+
+**O que falta.** Dois cards são sinalizados como parecidos quando o cosseno das perguntas, pelo BGE-M3, chega a 0,83.
+O valor é provisório e precisa ser calibrado com cards reais: nas medições com pares sintéticos, ele não separa
+paráfrases de perguntas diferentes.
+
+| Par de perguntas | Mesma resposta? | Cosseno |
+|---|---|---|
+| Qual a capital da França? / Que cidade é a capital francesa? | sim | 0,970 |
+| Para que serve a regularização L2? / Para que serve a regularização L1? | não | 0,877 |
+| O que é a descida do gradiente? / Como funciona o gradient descent? | sim | 0,840 |
+| O que é overfitting? / O que é underfitting? | não | 0,822 |
+| Para que serve a regularização L2? / Qual o objetivo da penalização L2? | sim | 0,806 |
+| O que é a descida do gradiente? / O que é a descida do gradiente estocástica? | não | 0,806 |
+| What does the learning rate control? / Qual é o papel da taxa de aprendizado? | sim | 0,753 |
+| Qual a capital da França? / Qual a capital da Itália? | não | 0,704 |
+| O que é overfitting? / Quando dizemos que um modelo sofre sobreajuste? | sim | 0,681 |
+| O que é a descida do gradiente? / Explique o método do gradiente descendente. | sim | 0,660 |
+| O que o SARSA atualiza? / O que o Q-learning atualiza? | não | 0,580 |
+| O que é precisão em classificação? / O que é revocação em classificação? | não | 0,567 |
+| O que é a descida do gradiente? / Qual a capital da França? | não | 0,274 |
+
+**Como conferir.** Aprove alguns cards, gere outros sobre o mesmo conteúdo e anote os avisos "Muito parecido com" que
+estiverem errados e os que faltarem.
+
 ## 8.3: aulas com a agenda real do Google
 
 **O que falta.** A agenda foi testada só contra um servidor falso. Falta conferir com uma conta real, sobretudo o

@@ -92,16 +92,16 @@ Já se sabe que dependem do usuário: 4.6 e 8.3 (credenciais do Google), 6.10 (p
 - [x] 6.6 Implementar a indexação no Sync, a remoção de conteúdo excluído, a carga inicial do que já foi sincronizado e a reindexação na troca de modelo. Verificar: interrupção mantém o modelo anterior em uso e a retomada conclui.
 - [x] 6.7 Implementar a busca híbrida e sua tela, com origem, espaços ligados e modo só texto. Verificar: cenários de `brain-search` e de `knowledge-spaces`, incluindo o espaço pequeno ao lado de um grande.
 - [ ] 6.8 Implementar o grafo: relações de notas, livros, tags e origem, conceitos extraídos por LLM e tela de relações. Verificar: conceitos homônimos em espaços distintos continuam separados e falha na extração não afeta a busca.
-- [ ] 6.9 Implementar o conjunto de avaliação com recall@10, MRR, nDCG@10, p95 e bootstrap por pergunta. Verificar: métricas conferidas com casos calculados à mão e perguntas guardadas só nos dados locais.
+- [x] 6.9 Implementar o conjunto de avaliação com recall@10, MRR, nDCG@10, p95 e bootstrap por pergunta. Verificar: métricas conferidas com casos calculados à mão e perguntas guardadas só nos dados locais.
 - [ ] 6.10 Reunir com o usuário ao menos 60 perguntas reais e comparar modelos, RRF e combinação convexa, grafo e reranker. Verificar: resultados agregados, sem conteúdo pessoal, em `docs/decisoes/0004-busca.md`, e só recursos com ganho ligados.
-- [ ] 6.11 Adicionar `search_brain` ao `rodolfo-second-brain-mcp` e semelhança por embeddings aos cards. Verificar: mesma ordem do app e funcionamento em modo só texto sem o modelo.
+- [x] 6.11 Adicionar `search_brain` ao `rodolfo-second-brain-mcp` e semelhança por embeddings aos cards. Verificar: mesma ordem do app e funcionamento em modo só texto sem o modelo.
 
 ## 7. Projetos e repositórios
 
 - [x] 7.1 Implementar o contexto `projects`: tipos de nota, conclusão com data, ligações com repositórios e estado em relação ao brain (`projects`). Verificar: testes dos cenários de domínio.
 - [x] 7.2 Criar a migração 008 e a localização de repositórios por pasta, com subpastas e worktrees, sem escrever neles. Verificar: repositórios temporários ficam idênticos antes e depois.
 - [x] 7.3 Implementar as telas de projeto e a gravação no brain do projeto inteiro ou de notas escolhidas. Verificar: nota não escolhida fica fora da busca e nenhum rascunho de card é criado.
-- [ ] 7.4 Implementar o escopo por repositório no `rodolfo-second-brain-mcp` e documentar a configuração em `docs/mcp.md`. Verificar: iniciar em uma subpasta encontra o projeto; repositório em dois projetos exige indicar um.
+- [x] 7.4 Implementar o escopo por repositório no `rodolfo-second-brain-mcp` e documentar a configuração em `docs/mcp.md`. Verificar: iniciar em uma subpasta encontra o projeto; repositório em dois projetos exige indicar um.
 
 ## 8. Google Calendar
 

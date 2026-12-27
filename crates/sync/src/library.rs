@@ -90,6 +90,13 @@ impl Material {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listed {
+    pub source: SourceRef,
+    pub title: String,
+    pub text: String,
+}
+
 #[derive(Clone, Copy)]
 pub struct Library<'a> {
     notes: &'a dyn NoteRepository,
@@ -112,6 +119,22 @@ fn note_material(note: Note) -> Material {
 impl<'a> Library<'a> {
     pub fn new(notes: &'a dyn NoteRepository, books: &'a dyn BookRepository) -> Self {
         Self { notes, books }
+    }
+
+    // Everything of a space the brain can hold, with a name and its text, whether or not it was synced.
+    pub fn listed(&self, space: SpaceId) -> Result<Vec<Listed>, ExcerptError> {
+        let listed = |material: Material| {
+            let text = match material.content {
+                Content::Markdown(body) => body,
+                Content::Passage { marked, written, .. } => [marked, written].concat().join(" "),
+            };
+            Listed {
+                source: material.source,
+                title: material.title,
+                text,
+            }
+        };
+        Ok(self.materials(space)?.into_iter().map(listed).collect())
     }
 
     pub(crate) fn materials(&self, space: SpaceId) -> Result<Vec<Material>, ExcerptError> {

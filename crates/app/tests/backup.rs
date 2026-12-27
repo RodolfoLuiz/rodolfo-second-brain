@@ -19,7 +19,10 @@ use backup::{
     AreaError, BackupId, Backups, CheckError, Completed, ManifestError, Payload, Ports, ReadFailed, RestoreError,
     Restored, Restorer, Snapshot, SnapshotError, SnapshotSource,
 };
-use brain::{Authorship, Chunk, ChunkIndex, GraphRepository, Model, ModelName, Node, NodeKind};
+use brain::{
+    Authorship, Chunk, ChunkIndex, GraphRepository, Interval, Language, Model, ModelName, Node, NodeKind, Question,
+    QuestionSet, Run,
+};
 use kernel::{BlobStore, ChunkId, IdGenerator, NodeId, NoteId, Secret, SecretStore, Sha256, SourceRef, SpaceId};
 use notes::{NoteDraft, NoteEdit, Notes};
 use rusqlite::Connection;
@@ -27,6 +30,7 @@ use rusqlite::types::Value;
 use spaces::{SpaceKind, Spaces};
 use tempfile::TempDir;
 use testkit::InMemorySecretStore;
+use time::macros::datetime;
 
 const CHILD_ROOT: &str = "BRAIN_TEST_RESTORE_ROOT";
 const CHILD_STORE: &str = "BRAIN_TEST_RESTORE_STORE";
@@ -901,4 +905,46 @@ fn backup_durante_edicao() {
         )
         .expect("note");
     assert_eq!(body, tag, "nota pela metade");
+}
+
+#[test]
+fn as_perguntas_de_avaliacao_voltam_do_backup() {
+    let world = world();
+    let database = world.open();
+    let space = Spaces::new(&database.spaces(), &ids())
+        .create(SpaceKind::Study, "ML")
+        .expect("study")
+        .id;
+    let question = Question {
+        id: ids().next_id().to_string(),
+        language: Language::Portuguese,
+        space,
+        text: "o que é posto?".to_owned(),
+        expected: vec![SourceRef::note(NoteId::from(ids().next_id()))],
+    };
+    let run = Run {
+        id: ids().next_id().to_string(),
+        at: datetime!(2026-12-27 10:00 UTC),
+        variants: ["words".to_owned(), "hybrid".to_owned()],
+        model: None,
+        rows: Vec::new(),
+        difference: Interval {
+            mean: 0.0,
+            low: 0.0,
+            high: 0.0,
+        },
+        skipped: 0,
+        absent: 0,
+    };
+    database.evaluation().add(&question, run.at).expect("question");
+    database.evaluation().record(&run).expect("run");
+    drop(database);
+    let id = world.backup();
+    world.open().evaluation().remove(&question.id).expect("removed");
+
+    restore(&world.data(), &world.folder, id).expect("restored");
+
+    let restored = world.open().evaluation();
+    assert_eq!(restored.questions(), Ok(vec![question]));
+    assert_eq!(restored.runs(), Ok(vec![run]));
 }

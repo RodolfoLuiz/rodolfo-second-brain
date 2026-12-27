@@ -4,7 +4,8 @@ use std::fmt;
 use kernel::{CardId, DraftId, IdGenerator, Sha256, SourceRef, SpaceId};
 use time::OffsetDateTime;
 
-use crate::similarity::{Trigrams, normalize};
+use crate::ports::Meaning;
+use crate::similarity::{SIMILAR_MEANING, Trigrams, normalize};
 use crate::{CardContent, CardDraft, CardError, DraftRecord, DraftState, Shelf, Ticket};
 
 pub const MAX_QUESTION_CHARS: usize = 300;
@@ -187,21 +188,21 @@ pub struct Similar {
 pub(crate) struct Index {
     questions: HashSet<String>,
     trigrams: Vec<(Target, Trigrams)>,
+    meanings: Vec<(Target, Vec<f32>)>,
 }
 
 impl Index {
-    pub(crate) fn of(shelf: &Shelf) -> Self {
+    pub(crate) fn of(shelf: &Shelf, meaning: Option<&dyn Meaning>) -> Self {
         let mut index = Self::default();
-        for card in &shelf.cards {
-            index.add(Target::Card(card.id), &card.content);
-        }
-        for draft in shelf.drafts.iter().filter(|draft| draft.state().is_pending()) {
-            index.add(Target::Draft(draft.id()), draft.content());
+        for (target, content) in held(shelf) {
+            index.add(target, content, meaning);
         }
         index
     }
 
-    pub(crate) fn add(&mut self, target: Target, content: &CardContent) {
+    pub(crate) fn add(&mut self, target: Target, content: &CardContent, meaning: Option<&dyn Meaning>) {
+        let vectors = vectors(content, meaning);
+        self.meanings.extend(vectors.into_iter().map(|vector| (target, vector)));
         for key in keys(content) {
             self.trigrams.push((target, Trigrams::of(&key)));
             self.questions.insert(key);
@@ -212,8 +213,25 @@ impl Index {
         keys(content).iter().any(|key| self.questions.contains(key))
     }
 
-    pub(crate) fn similar(&self, content: &CardContent, except: Option<Target>) -> Vec<Similar> {
+    pub(crate) fn similar(
+        &self,
+        content: &CardContent,
+        meaning: Option<&dyn Meaning>,
+        except: Option<Target>,
+    ) -> Vec<Similar> {
         let mut best: Vec<Similar> = Vec::new();
+        let mut keep = |target: Target, score: f32| match best.iter_mut().find(|found| found.target == target) {
+            Some(found) => found.score = found.score.max(score),
+            None => best.push(Similar { target, score }),
+        };
+        for mine in vectors(content, meaning) {
+            for (target, theirs) in self.meanings.iter().filter(|(target, _)| Some(*target) != except) {
+                let score = cosine(&mine, theirs);
+                if score >= SIMILAR_MEANING {
+                    keep(*target, score);
+                }
+            }
+        }
         for key in keys(content) {
             let mine = Trigrams::of(&key);
             for (target, theirs) in &self.trigrams {
@@ -223,15 +241,51 @@ impl Index {
                 let Some(score) = mine.resembles(theirs) else {
                     continue;
                 };
-                match best.iter_mut().find(|found| found.target == *target) {
-                    Some(found) => found.score = found.score.max(score),
-                    None => best.push(Similar { target: *target, score }),
-                }
+                keep(*target, score);
             }
         }
         best.sort_by(|one, other| other.score.total_cmp(&one.score));
         best.truncate(SIMILAR_SHOWN);
         best
+    }
+}
+
+// What a new question is compared with: the cards of the study and the drafts still waiting.
+fn held(shelf: &Shelf) -> impl Iterator<Item = (Target, &CardContent)> {
+    let cards = shelf.cards.iter().map(|card| (Target::Card(card.id), &card.content));
+    let pending = shelf.drafts.iter().filter(|draft| draft.state().is_pending());
+    cards.chain(pending.map(|draft| (Target::Draft(draft.id()), draft.content())))
+}
+
+fn asked(content: &CardContent) -> Vec<String> {
+    content.asked().iter().map(|question| question.to_string()).collect()
+}
+
+fn vectors(content: &CardContent, meaning: Option<&dyn Meaning>) -> Vec<Vec<f32>> {
+    let Some(meaning) = meaning else {
+        return Vec::new();
+    };
+    asked(content)
+        .iter()
+        .filter_map(|question| meaning.vector(question))
+        .collect()
+}
+
+fn cosine(one: &[f32], other: &[f32]) -> f32 {
+    let dot = |a: &[f32], b: &[f32]| a.iter().zip(b).map(|(a, b)| a * b).sum::<f32>();
+    let norms = (dot(one, one) * dot(other, other)).sqrt();
+    if norms > 0.0 { dot(one, other) / norms } else { 0.0 }
+}
+
+pub(crate) fn prepare<'a>(
+    meaning: Option<&dyn Meaning>,
+    shelf: &'a Shelf,
+    more: impl Iterator<Item = &'a CardContent>,
+) {
+    if let Some(meaning) = meaning {
+        let contents = held(shelf).map(|(_, content)| content).chain(more);
+        let texts: Vec<String> = contents.flat_map(asked).collect();
+        meaning.prepare(&texts);
     }
 }
 
@@ -324,12 +378,13 @@ pub struct Screening<'a> {
     pub(crate) held: HashSet<SourceRef>,
     pub(crate) now: OffsetDateTime,
     pub(crate) ids: &'a dyn IdGenerator,
+    pub(crate) meaning: Option<&'a dyn Meaning>,
     pub(crate) submission: Submission,
 }
 
 impl Screening<'_> {
     pub fn judge(&mut self, shelf: &Shelf) -> Vec<CardDraft> {
-        let mut index = Index::of(shelf);
+        let mut index = Index::of(shelf, self.meaning);
         let mut counts: HashMap<SourceRef, usize> = HashMap::new();
         if let Generation::Excerpt { ticket, source, .. } = &self.generation {
             let earlier = shelf
@@ -342,8 +397,8 @@ impl Screening<'_> {
         for (at, proposal) in self.proposals.iter().enumerate() {
             match self.one(at, proposal, shelf, &index, &mut counts) {
                 Ok(draft) => {
-                    let similar = index.similar(draft.content(), None);
-                    index.add(Target::Draft(draft.id()), draft.content());
+                    let similar = index.similar(draft.content(), self.meaning, None);
+                    index.add(Target::Draft(draft.id()), draft.content(), self.meaning);
                     submission.accepted.push(Accepted {
                         index: at,
                         draft,

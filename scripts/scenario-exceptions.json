@@ -8,20 +8,10 @@
   "6.5": [
     "backup-restore/Restaurar em outro computador"
   ],
-  "6.9": [
-    "brain-search/Comparar configurações",
-    "brain-search/Conjunto privado"
-  ],
   "6.10": [
     {"cenario": "brain-search/Outra formulação", "motivo": "depende do modelo BGE-M3 real: verificado só pelo teste ignorado por padrão de crates/app/tests/search.rs"},
     {"cenario": "brain-search/Idiomas diferentes", "motivo": "depende do modelo BGE-M3 real: verificado só pelo teste ignorado por padrão de crates/app/tests/search.rs"},
     "brain-search/Recurso sem ganho"
-  ],
-  "6.11": [
-    "mcp-access/Buscar com origem"
-  ],
-  "7.4": [
-    "mcp-access/Repositório ligado a um projeto"
   ],
   "9.1": [
     "adaptive-scheduling/Estudo novo",

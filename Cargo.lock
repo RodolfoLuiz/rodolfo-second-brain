@@ -86,6 +86,7 @@ dependencies = [
  "reading",
  "rusqlite",
  "rusqlite_migration",
+ "serde_json",
  "spaces",
  "sqlite-vec",
  "sync",
@@ -509,6 +510,7 @@ dependencies = [
  "spaces",
  "testkit",
  "thiserror 2.0.24",
+ "time",
 ]
 
 [[package]]
@@ -1688,6 +1690,7 @@ dependencies = [
 name = "driving-mcp"
 version = "0.1.0"
 dependencies = [
+ "brain",
  "cards",
  "kernel",
  "notes",

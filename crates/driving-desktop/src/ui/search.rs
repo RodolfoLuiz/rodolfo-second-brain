@@ -42,6 +42,12 @@ pub struct SearchState {
     focused: bool,
 }
 
+impl SearchState {
+    pub(super) fn asked(&self) -> (String, Option<SpaceId>) {
+        (self.question.clone(), self.space)
+    }
+}
+
 impl Ctl {
     pub(super) fn release_idle_model(self) {
         let assistant = self.services().assistant.clone();
@@ -230,6 +236,7 @@ pub fn SearchView() -> Element {
                     button { class: "primary", r#type: "submit", "Buscar" }
                 }
                 p { class: "muted", "A busca inclui os espaços ligados a este." }
+                button { class: "link", id: "open-evaluation", onclick: move |_| ctl.open_evaluation(), "Avaliação da busca" }
             } else {
                 p { class: "muted", "Crie um estudo ou projeto para ter onde buscar." }
             }

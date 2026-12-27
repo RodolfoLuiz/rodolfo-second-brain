@@ -6,6 +6,8 @@ use adapter_llm::{ClaudeCode, ClaudeCodeConfig};
 use adapter_sqlite::{Database, SqliteSettings};
 use brain::Embedder;
 use driving_desktop::assistant::Assistant;
+use driving_desktop::card_meaning::CardMeaning;
+use driving_desktop::search::ModelLease;
 use kernel::{Clock, IdGenerator};
 use sync::{DEFAULT_PROVIDER, Providers};
 
@@ -40,6 +42,8 @@ pub(crate) fn assistant(
     let mut providers = Providers::default();
     providers.register_cards(DEFAULT_PROVIDER, claude.clone());
     providers.register_concepts(DEFAULT_PROVIDER, claude.clone());
+    let model_lease = Arc::new(ModelLease::default());
+    let meaning = Arc::new(CardMeaning::new(Arc::clone(&embedder), Arc::clone(&model_lease)));
     Assistant {
         queue: Arc::new(database.sync_queue()),
         drafts: Arc::new(database.drafts()),
@@ -49,7 +53,8 @@ pub(crate) fn assistant(
         books: Arc::new(database.books()),
         index: Arc::new(database.brain()),
         embedder,
-        model_lease: Arc::default(),
+        model_lease,
+        meaning,
         providers: Arc::new(providers),
         provider_check: claude,
         settings: Arc::new(SqliteSettings::new(database.clone())),

@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use brain::GraphRepository;
+use brain::{GraphRepository, QuestionSet};
 use cards::{CardRepository, Cards, Scheduler, Studies};
 use classes::{ClassNotes, ClassRepository, ClassStudies, Classes};
 use kernel::{BlobStore, Clock, IdGenerator, SettingStore, Sha256, SpaceId};
@@ -36,6 +36,7 @@ pub struct Services {
     pub projects: ProjectParts,
     pub spaces: Arc<dyn SpaceRepository>,
     pub graph: Arc<dyn GraphRepository>,
+    pub questions: Arc<dyn QuestionSet>,
     pub notes: Arc<dyn NoteRepository>,
     pub reach: Arc<dyn SpaceReach>,
     pub blobs: Arc<dyn BlobStore>,

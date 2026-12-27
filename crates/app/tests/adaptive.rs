@@ -74,11 +74,11 @@ impl ModelTrainer for Scripted {
 }
 
 struct World {
-    dir: TempDir,
     database: Database,
     clock: Arc<FakeClock>,
     ids: Arc<SequentialIds>,
     trainer: Arc<FakeTrainer>,
+    dir: TempDir,
 }
 
 impl World {

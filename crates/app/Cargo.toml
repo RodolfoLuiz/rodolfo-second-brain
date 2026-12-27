@@ -19,6 +19,8 @@ spaces.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+adapter-google = { workspace = true, features = ["test-endpoints"] }
+log.workspace = true
 rusqlite.workspace = true
 tempfile.workspace = true
 testkit.workspace = true

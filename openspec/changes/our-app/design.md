@@ -197,7 +197,7 @@ Os mínimos (400 e 100 revisões) são um ponto de partida conservador, não um 
 
 ### 13. Google
 
-OAuth para app instalado, com PKCE e retorno em endereço local. Escopos separados: `drive.file` no backup e `calendar.readonly` na agenda, pedidos só quando cada função é ativada. Tokens ficam no cofre do Windows.
+OAuth para app instalado, com PKCE e retorno em endereço local. Escopos separados: `drive.file` no backup e `calendar.readonly` na agenda, pedidos só quando cada função é ativada. Tokens ficam no cofre do Windows. O Google pode revogar a concessão inteira do projeto; por isso, ao desconectar uma função, o app confere a outra e avisa se ela também caiu.
 
 O repositório não traz credenciais: cada usuário cria seu cliente OAuth, com guia em `docs/google.md`. O guia orienta publicar o app como "In production", porque em "Testing" o [token expira em 7 dias](https://developers.google.com/identity/protocols/oauth2).
 
@@ -208,6 +208,8 @@ Um arquivo com o retrato do banco (API de backup do SQLite) e um manifesto com h
 Os dados ficam em `<raiz>/data` (banco e blobs), a pasta trocada na restauração; logs e modelos ficam fora dela. Um diário no disco permite que a próxima abertura termine ou desfaça uma troca interrompida. Essa recuperação também apaga pastas temporárias, então só roda depois de garantida a instância única, e nunca no `rodolfo-second-brain-mcp`. Os dados substituídos ficam em `<raiz>/previous` até o usuário removê-los.
 
 Um livro ou imagem ausente ou corrompido na origem faz o backup falhar, com a lista do que falta, em vez de concluir incompleto. Uma tentativa incompleta com mais de 7 dias é removida do destino depois que um novo backup conclui.
+
+No Drive, os arquivos são identificados por `appProperties`, não pelo nome, e só esses são removidos, em definitivo, porque a lixeira continuaria ocupando a cota. O Drive não tem trava: um arquivo de concessão de 1 hora evita backups simultâneos na prática, sem garantia entre duas máquinas.
 
 ### 15. Qualidade e repositório
 

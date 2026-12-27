@@ -169,6 +169,8 @@ fn falha_do_destino_e_relatada_e_pode_ser_tentada_de_novo() {
         (StoreError::Full, Failure::Full, false),
         (StoreError::Transient, Failure::Destination, true),
         (StoreError::Unavailable, Failure::Destination, true),
+        (StoreError::Disconnected, Failure::Destination, false),
+        (StoreError::Mismatch, Failure::Verification, true),
     ] {
         let world = World::new();
         world.content("banco", &["livro"]);
@@ -188,6 +190,24 @@ fn falha_do_destino_e_relatada_e_pode_ser_tentada_de_novo() {
         world.run().expect("retry");
         assert_eq!(world.complete().len(), 2);
     }
+}
+
+#[test]
+fn cancelar_durante_um_envio_conta_como_cancelado() {
+    let world = World::new();
+    world.content("banco", &["livro"]);
+    let database = |object: &Object| matches!(object, Object::Database(_));
+    world.store.fail_put(
+        |object| matches!(object, Object::Database(_)),
+        StoreError::Failed("cancelado".to_owned()),
+    );
+
+    let error = world
+        .run_unless(&|| world.store.puts().iter().any(database))
+        .expect_err("cancelled");
+
+    assert_eq!(error, BackupError::Cancelled);
+    assert_eq!(world.states(), [RunState::Failed(Failure::Cancelled)]);
 }
 
 #[test]

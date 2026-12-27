@@ -9,9 +9,11 @@ publish.workspace = true
 backup.workspace = true
 getrandom.workspace = true
 kernel.workspace = true
+keyring-core.workspace = true
 notes.workspace = true
 sha2.workspace = true
 time = { workspace = true, features = ["local-offset"] }
+windows-native-keyring-store.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

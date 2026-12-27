@@ -11,6 +11,7 @@ cards.workspace = true
 kernel.workspace = true
 notes.workspace = true
 reading.workspace = true
+serde_json.workspace = true
 sha2.workspace = true
 spaces.workspace = true
 time = { workspace = true, features = ["macros"] }

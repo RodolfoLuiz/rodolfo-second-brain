@@ -79,6 +79,10 @@ impl<'a> Backups<'a> {
         let uploaded_blobs = match self.send(id, started, cancelled) {
             Ok(uploaded) => uploaded,
             Err(error) => {
+                let error = match error {
+                    BackupError::Store(_) if cancelled() => BackupError::Cancelled,
+                    error => error,
+                };
                 self.discard(id);
                 let _ = self.ports.log.fail(id, failure(&error), self.ports.clock.now_utc());
                 return Err(error);
@@ -239,7 +243,7 @@ fn failure(error: &BackupError) -> Failure {
         BackupError::Cancelled => Failure::Cancelled,
         BackupError::Snapshot(_) | BackupError::Log(_) => Failure::Snapshot,
         BackupError::Blobs(_) | BackupError::Local(_) => Failure::Blobs,
-        BackupError::Verification => Failure::Verification,
+        BackupError::Verification | BackupError::Store(StoreError::Mismatch) => Failure::Verification,
         BackupError::Store(StoreError::Full) => Failure::Full,
         BackupError::Store(_) => Failure::Destination,
     }

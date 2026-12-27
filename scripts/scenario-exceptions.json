@@ -48,12 +48,6 @@
     "flashcards/Comparar retenção",
     "desktop-shell/Sessão de revisão pelo teclado"
   ],
-  "4.4": [
-    "desktop-shell/Inspecionar os arquivos do app"
-  ],
-  "4.5": [
-    "backup-restore/Arquivo incompleto"
-  ],
   "4.6": [
     "backup-restore/Backup diário",
     "backup-restore/Falha no envio",

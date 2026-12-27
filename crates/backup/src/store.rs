@@ -34,6 +34,10 @@ pub enum StoreError {
     Transient,
     #[error("outro backup está usando este destino")]
     Busy,
+    #[error("a conexão do destino do backup expirou ou foi revogada; reconecte a conta")]
+    Disconnected,
+    #[error("o que chegou ao destino difere do que foi enviado; o backup não foi concluído")]
+    Mismatch,
     #[error("o arquivo não existe no destino do backup")]
     Missing,
     #[error("falha no destino do backup: {0}")]
@@ -42,7 +46,7 @@ pub enum StoreError {
 
 impl StoreError {
     pub fn retryable(&self) -> bool {
-        matches!(self, Self::Unavailable | Self::Transient | Self::Busy)
+        matches!(self, Self::Unavailable | Self::Transient | Self::Busy | Self::Mismatch)
     }
 }
 

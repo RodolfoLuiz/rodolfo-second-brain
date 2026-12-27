@@ -1,0 +1,14 @@
+pre-commit:
+  commands:
+    fmt:
+      glob: "*.{rs,toml}"
+      run: cargo fmt --all --check
+    clippy:
+      glob: "*.{rs,toml,lock}"
+      run: cargo clippy --locked --all-targets --all-features -- -D warnings
+pre-push:
+  commands:
+    test:
+      run: cargo test --locked
+    deny:
+      run: cargo deny --locked check

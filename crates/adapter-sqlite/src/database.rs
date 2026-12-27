@@ -1,0 +1,187 @@
+use std::fs::{self, File};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use rusqlite::{Connection, MAIN_DB, OpenFlags};
+use rusqlite_migration::{M, Migrations};
+
+use crate::SqliteSpaces;
+
+#[cfg(test)]
+mod tests;
+
+const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+const MIGRATIONS: &[M<'static>] = &[M::up(include_str!("../migrations/001_foundation.sql")).foreign_key_check()];
+
+#[derive(Debug, thiserror::Error)]
+pub enum OpenError {
+    #[error("o banco de dados ainda não existe em {}; abra o app primeiro", .0.display())]
+    Missing(PathBuf),
+    #[error(
+        "os dados foram criados por uma versão mais nova do app (formato {found}; este programa entende até o \
+         {supported}); atualize o programa. Nada foi alterado"
+    )]
+    NewerVersion { found: i64, supported: i64 },
+    #[error(
+        "os dados estão no formato {found} e este programa exige o {supported}; abra o app para atualizá-los. \
+         Nada foi alterado"
+    )]
+    OlderVersion { found: i64, supported: i64 },
+    #[error("não foi possível copiar os dados antes de atualizá-los; nada foi alterado: {0}")]
+    Backup(String),
+    #[error(
+        "a atualização dos dados falhou e os dados anteriores continuam intactos{}: {cause}",
+        .backup.as_ref().map(|path| format!("; há uma cópia em {}", path.display())).unwrap_or_default()
+    )]
+    Migration { backup: Option<PathBuf>, cause: String },
+    #[error("o banco de dados não aceitou o modo WAL (ficou em {0})")]
+    Journal(String),
+    #[error("falha no arquivo do banco de dados: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("falha no banco de dados: {0}")]
+    Sqlite(#[from] rusqlite::Error),
+}
+
+fn lock(path: &Path) -> std::io::Result<File> {
+    let mut name = path.as_os_str().to_owned();
+    name.push(".lock");
+    let file = File::options().create(true).truncate(false).write(true).open(name)?;
+    file.lock()?;
+    Ok(file)
+}
+
+fn latest(migrations: &[M<'_>]) -> i64 {
+    i64::try_from(migrations.len()).unwrap_or(i64::MAX)
+}
+
+fn user_version(connection: &Connection) -> rusqlite::Result<i64> {
+    connection.query_row("PRAGMA user_version", [], |row| row.get(0))
+}
+
+fn probe(path: &Path) -> rusqlite::Result<i64> {
+    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let connection = Connection::open_with_flags(path, flags)?;
+    connection.busy_timeout(BUSY_TIMEOUT)?;
+    user_version(&connection)
+}
+
+fn configure(connection: &Connection) -> Result<(), OpenError> {
+    connection.busy_timeout(BUSY_TIMEOUT)?;
+    connection.pragma_update(None, "foreign_keys", true)?;
+    let journal: String = connection.query_row("PRAGMA journal_mode = WAL", [], |row| row.get(0))?;
+    if journal != "wal" {
+        return Err(OpenError::Journal(journal));
+    }
+    Ok(())
+}
+
+fn migrate(connection: &mut Connection, path: &Path, migrations: &[M<'_>], found: i64) -> Result<(), OpenError> {
+    let has_data: bool = connection.query_row("SELECT EXISTS (SELECT 1 FROM sqlite_schema)", [], |row| row.get(0))?;
+    let backup = if has_data {
+        Some(back_up(connection, path, found).map_err(OpenError::Backup)?)
+    } else {
+        None
+    };
+    // Rebuilding a referenced table with foreign keys on would cascade into its children.
+    connection.pragma_update(None, "foreign_keys", false)?;
+    if let Err(error) = Migrations::from_slice(migrations).to_latest(connection) {
+        return Err(OpenError::Migration {
+            backup,
+            cause: error.to_string(),
+        });
+    }
+    connection.pragma_update(None, "foreign_keys", true)?;
+    Ok(())
+}
+
+fn back_up(connection: &Connection, path: &Path, version: i64) -> Result<PathBuf, String> {
+    let directory = path.with_file_name("backups");
+    fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let mut sequence = 1_u32;
+    let target = loop {
+        let candidate = directory.join(format!("{name}.v{version}.{sequence}.bak"));
+        if !candidate.exists() {
+            break candidate;
+        }
+        sequence += 1;
+    };
+    let partial = target.with_extension("partial");
+    let _ = fs::remove_file(&partial);
+    connection
+        .backup(MAIN_DB, &partial, None::<fn(rusqlite::backup::Progress)>)
+        .map_err(|error| error.to_string())?;
+    fs::rename(&partial, &target).map_err(|error| error.to_string())?;
+    Ok(target)
+}
+
+#[derive(Debug, Clone)]
+pub struct Database {
+    connection: Arc<Mutex<Connection>>,
+}
+
+impl Database {
+    pub fn open(path: &Path) -> Result<Self, OpenError> {
+        Self::migrating(path, MIGRATIONS)
+    }
+
+    pub fn open_current(path: &Path) -> Result<Self, OpenError> {
+        Self::current(path, MIGRATIONS)
+    }
+
+    fn migrating(path: &Path, migrations: &[M<'_>]) -> Result<Self, OpenError> {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let _lock = lock(path)?;
+        let supported = latest(migrations);
+        // The probe must precede any read-write connection, which could alter a newer database.
+        if fs::metadata(path).is_ok_and(|file| file.len() > 0) {
+            let found = probe(path)?;
+            if !(0..=supported).contains(&found) {
+                return Err(OpenError::NewerVersion { found, supported });
+            }
+        }
+        let mut connection = Connection::open(path)?;
+        configure(&connection)?;
+        let found = user_version(&connection)?;
+        if found < supported {
+            migrate(&mut connection, path, migrations, found)?;
+        }
+        Ok(Self::wrap(connection))
+    }
+
+    fn current(path: &Path, migrations: &[M<'_>]) -> Result<Self, OpenError> {
+        if !path.try_exists()? {
+            return Err(OpenError::Missing(path.to_owned()));
+        }
+        let _lock = lock(path)?;
+        let supported = latest(migrations);
+        let found = probe(path)?;
+        if (0..supported).contains(&found) {
+            return Err(OpenError::OlderVersion { found, supported });
+        }
+        if found != supported {
+            return Err(OpenError::NewerVersion { found, supported });
+        }
+        let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+        let connection = Connection::open_with_flags(path, flags)?;
+        configure(&connection)?;
+        Ok(Self::wrap(connection))
+    }
+
+    pub fn spaces(&self) -> SqliteSpaces {
+        SqliteSpaces::new(self.clone())
+    }
+
+    fn wrap(connection: Connection) -> Self {
+        Self {
+            connection: Arc::new(Mutex::new(connection)),
+        }
+    }
+
+    pub(crate) fn connection(&self) -> MutexGuard<'_, Connection> {
+        self.connection.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}

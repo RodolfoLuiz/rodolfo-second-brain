@@ -5,5 +5,11 @@ version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[dependencies]
+kernel.workspace = true
+spaces.workspace = true
+time.workspace = true
+uuid.workspace = true
+
 [lints]
 workspace = true

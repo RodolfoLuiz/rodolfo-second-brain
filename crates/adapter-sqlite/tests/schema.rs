@@ -1,0 +1,227 @@
+#![cfg(test)]
+
+use adapter_sqlite::Database;
+use rusqlite::{Connection, ErrorCode};
+use tempfile::TempDir;
+
+const ML: &str = "0190b8a4-7c2e-7f31-9a4b-000000000001";
+const STATS: &str = "0190b8a4-7c2e-7f31-9a4b-000000000002";
+const FRENCH: &str = "0190b8a4-7c2e-7f31-9a4b-000000000003";
+const SOURCE: &str = "0190b8a4-7c2e-7f31-9a4b-000000000011";
+const NEIGHBOR: &str = "0190b8a4-7c2e-7f31-9a4b-000000000012";
+const FOREIGN: &str = "0190b8a4-7c2e-7f31-9a4b-000000000013";
+
+struct Fixture {
+    _dir: TempDir,
+    connection: Connection,
+}
+
+fn fixture() -> Fixture {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("brain.db");
+    Database::open(&path).expect("open");
+    let connection = Connection::open(&path).expect("raw");
+    connection.pragma_update(None, "foreign_keys", true).expect("pragma");
+    let fixture = Fixture { _dir: dir, connection };
+    for (id, name) in [(ML, "ml"), (STATS, "stats"), (FRENCH, "french")] {
+        fixture.ok(&format!(
+            "INSERT INTO space VALUES ('{id}', 'study', '{name}', '{name}', 0)"
+        ));
+    }
+    fixture.ok(&format!("INSERT INTO space_link VALUES ('{ML}', '{STATS}')"));
+    for (id, space) in [(SOURCE, ML), (NEIGHBOR, STATS), (FOREIGN, FRENCH)] {
+        fixture.ok(&note(id, space, "user"));
+    }
+    fixture
+}
+
+fn note(id: &str, space: &str, author: &str) -> String {
+    format!("INSERT INTO note VALUES ('{id}', '{space}', 't', 't', 'texto', '{author}', 1, 1, NULL)")
+}
+
+fn link(title: &str, target: Option<(&str, &str)>) -> String {
+    let target = target.map_or("NULL, NULL".to_owned(), |(note, space)| format!("'{note}', '{space}'"));
+    format!("INSERT INTO note_link VALUES ('{SOURCE}', '{ML}', '{title}', '{title}', {target})")
+}
+
+impl Fixture {
+    fn ok(&self, sql: &str) {
+        self.connection.execute_batch(sql).expect(sql);
+    }
+
+    fn refused(&self, sql: &str) {
+        let error = self.connection.execute_batch(sql).expect_err(sql);
+        assert_eq!(
+            error.sqlite_error_code(),
+            Some(ErrorCode::ConstraintViolation),
+            "{sql}: {error}"
+        );
+    }
+
+    fn strings(&self, sql: &str) -> Vec<String> {
+        let mut statement = self.connection.prepare(sql).expect(sql);
+        let rows = statement.query_map([], |row| row.get(0)).expect(sql);
+        rows.map(|row| row.expect("row")).collect()
+    }
+
+    fn count(&self, table: &str) -> i64 {
+        let sql = format!("SELECT count(*) FROM {table}");
+        self.connection.query_row(&sql, [], |row| row.get(0)).expect("count")
+    }
+}
+
+#[test]
+fn migracao_001_cria_as_tabelas_estritas_do_design() {
+    let fixture = fixture();
+
+    let tables = fixture.strings(
+        "SELECT name FROM pragma_table_list WHERE schema = 'main' AND type = 'table' AND strict = 1 ORDER BY name",
+    );
+
+    assert_eq!(
+        tables,
+        [
+            "attachment",
+            "note",
+            "note_link",
+            "note_tag",
+            "note_template",
+            "setting",
+            "space",
+            "space_link"
+        ]
+    );
+    assert_eq!(
+        fixture.strings("SELECT CAST(user_version AS TEXT) FROM pragma_user_version"),
+        ["1"]
+    );
+}
+
+#[test]
+fn toda_tabela_de_conteudo_exige_space_id() {
+    let fixture = fixture();
+
+    for table in ["attachment", "note", "note_link", "note_tag", "note_template"] {
+        let columns = fixture.strings(&format!(
+            "SELECT name FROM pragma_table_info('{table}') WHERE name = 'space_id' AND \"notnull\" = 1"
+        ));
+        assert_eq!(columns, ["space_id"], "{table}");
+    }
+    fixture.refused(&format!(
+        "INSERT INTO note VALUES ('{ML}', NULL, 't', 't', '', 'user', 1, 1, NULL)"
+    ));
+    fixture.refused(&note(ML, "0190b8a4-7c2e-7f31-9a4b-0000000000ff", "user"));
+}
+
+#[test]
+fn nota_tem_autoria_e_data_de_exclusao() {
+    let fixture = fixture();
+    let other = "0190b8a4-7c2e-7f31-9a4b-000000000014";
+
+    fixture.refused(&note(other, ML, "robot"));
+    fixture.ok(&note(other, ML, "tool"));
+    fixture.ok(&format!("UPDATE note SET deleted_at = 5 WHERE id = '{other}'"));
+}
+
+#[test]
+fn nota_nao_muda_de_espaco() {
+    let fixture = fixture();
+    let template = "0190b8a4-7c2e-7f31-9a4b-000000000031";
+    fixture.ok(&format!(
+        "INSERT INTO note_template VALUES ('{template}', '{ML}', 'n', 'n', '')"
+    ));
+
+    fixture.refused(&format!("UPDATE note SET space_id = '{STATS}' WHERE id = '{SOURCE}'"));
+    fixture.refused(&format!(
+        "UPDATE note_template SET space_id = '{STATS}' WHERE id = '{template}'"
+    ));
+    fixture.ok(&format!(
+        "UPDATE note SET space_id = '{ML}', title = 'novo' WHERE id = '{SOURCE}'"
+    ));
+}
+
+#[test]
+fn tag_e_anexo_nao_cruzam_espacos() {
+    let fixture = fixture();
+    let hash = "a".repeat(64);
+    let attachment = |id: &str, space: &str| {
+        format!("INSERT INTO attachment VALUES ('{id}', '{space}', '{SOURCE}', '{hash}', 'image/png', 'i.png', 1)")
+    };
+    let first = "0190b8a4-7c2e-7f31-9a4b-000000000021";
+
+    fixture.refused(&format!(
+        "INSERT INTO note_tag VALUES ('{SOURCE}', '{STATS}', 'x', 'x')"
+    ));
+    fixture.ok(&format!("INSERT INTO note_tag VALUES ('{SOURCE}', '{ML}', 'x', 'x')"));
+    fixture.refused(&attachment(first, FRENCH));
+    fixture.ok(&attachment(first, ML));
+    fixture.refused(&attachment("0190b8a4-7c2e-7f31-9a4b-000000000022", ML));
+}
+
+#[test]
+fn ligacao_entre_notas_so_cruza_espacos_ligados() {
+    let fixture = fixture();
+
+    fixture.ok(&link("ausente", None));
+    fixture.ok(&link("ligada", Some((NEIGHBOR, STATS))));
+    fixture.refused(&link("alheia", Some((FOREIGN, FRENCH))));
+    fixture.refused(&link("disfarcada", Some((FOREIGN, ML))));
+    fixture.refused(&link("pela-metade", None).replace("NULL, NULL", &format!("'{NEIGHBOR}', NULL")));
+    fixture.refused(&format!(
+        "UPDATE note_link SET target_note_id = '{FOREIGN}', target_space_id = '{FRENCH}' \
+         WHERE target_title = 'ausente'"
+    ));
+    fixture.refused(&format!(
+        "UPDATE note_link SET space_id = '{STATS}' WHERE target_title = 'ausente'"
+    ));
+    assert_eq!(fixture.count("note_link"), 2);
+}
+
+#[test]
+fn apagar_o_destino_deixa_a_ligacao_como_nao_encontrada() {
+    let fixture = fixture();
+    fixture.ok(&link("ligada", Some((NEIGHBOR, STATS))));
+
+    fixture.ok(&format!("DELETE FROM note WHERE id = '{NEIGHBOR}'"));
+
+    let unresolved = "note_link WHERE target_note_id IS NULL AND target_space_id IS NULL";
+    assert_eq!(fixture.count(unresolved), 1);
+}
+
+#[test]
+fn apagar_a_nota_remove_suas_ligacoes_tags_e_anexos() {
+    let fixture = fixture();
+    let hash = "b".repeat(64);
+    fixture.ok(&link("ligada", Some((NEIGHBOR, STATS))));
+    fixture.ok(&format!("INSERT INTO note_tag VALUES ('{SOURCE}', '{ML}', 'x', 'x')"));
+    fixture.ok(&format!(
+        "INSERT INTO attachment VALUES ('{ML}', '{ML}', '{SOURCE}', '{hash}', 'image/png', 'i.png', 1)"
+    ));
+
+    fixture.ok(&format!("DELETE FROM note WHERE id = '{SOURCE}'"));
+
+    for table in ["note_link", "note_tag", "attachment"] {
+        assert_eq!(fixture.count(table), 0, "{table}");
+    }
+}
+
+#[test]
+fn o_banco_recusa_ligacao_consigo_mesmo_invertida_ou_repetida() {
+    let fixture = fixture();
+
+    fixture.refused(&format!("INSERT INTO space_link VALUES ('{ML}', '{ML}')"));
+    fixture.refused(&format!("INSERT INTO space_link VALUES ('{FRENCH}', '{ML}')"));
+    fixture.refused(&format!("INSERT INTO space_link VALUES ('{ML}', '{STATS}')"));
+}
+
+#[test]
+fn o_banco_garante_nome_unico_entre_ativos_e_nao_apaga_espaco_com_conteudo() {
+    let fixture = fixture();
+    let other = "0190b8a4-7c2e-7f31-9a4b-000000000004";
+    let insert = |archived: i32| format!("INSERT INTO space VALUES ('{other}', 'study', 'ML', 'ml', {archived})");
+
+    fixture.refused(&insert(0));
+    fixture.ok(&insert(1));
+    fixture.refused(&format!("UPDATE space SET archived = 0 WHERE id = '{other}'"));
+    fixture.refused(&format!("DELETE FROM space WHERE id = '{ML}'"));
+}

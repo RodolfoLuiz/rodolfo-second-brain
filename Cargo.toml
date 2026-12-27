@@ -11,6 +11,16 @@ publish = false
 
 [workspace.dependencies]
 cargo_metadata = "=0.23.1"
+kernel = { path = "crates/kernel" }
+spaces = { path = "crates/spaces" }
+testkit = { path = "crates/testkit" }
+proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
+rusqlite = { version = "=0.43.0", default-features = false, features = ["backup", "bundled"] }
+rusqlite_migration = "=2.9.0"
+tempfile = "=3.27.0"
+thiserror = "=2.0.24"
+time = { version = "=0.3.55", default-features = false, features = ["std"] }
+uuid = { version = "=1.30.0", default-features = false, features = ["std"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

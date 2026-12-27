@@ -522,6 +522,9 @@ impl Ctl {
     }
 
     pub fn tick(self) {
+        if self.services().model.take_arrival() {
+            self.index(false);
+        }
         self.tick_reader();
         self.tick_session();
         let due = self.editor.peek().as_ref().is_some_and(|editor| {

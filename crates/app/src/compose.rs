@@ -177,11 +177,13 @@ pub fn compose(layout: &Layout, log: FileLog) -> Result<Services, StartupFailure
         spaces: database.spaces(),
         ids: Arc::clone(&ids),
     });
+    let model = Arc::new(LocalModel::new(layout, journal.clone()));
+    let embedder = Arc::new(model.embedder());
     Ok(Services {
         backup,
-        assistant: assistant(&database, layout, Arc::clone(&studies), &clock, &ids),
+        assistant: assistant(&database, layout, Arc::clone(&studies), &clock, &ids, embedder),
         library,
-        model: Arc::new(LocalModel::new(layout, journal.clone())),
+        model,
         cards: Arc::new(database.cards()),
         studies,
         card_images: Arc::new(database.cards()),

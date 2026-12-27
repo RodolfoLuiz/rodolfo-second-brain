@@ -107,6 +107,11 @@ fn drop_chunk(connection: &Connection, space: i64, number: i64) -> rusqlite::Res
     Ok(())
 }
 
+// For whoever erases content for good, inside the same transaction.
+pub(crate) fn drop_source(transaction: &Transaction<'_>, space: SpaceId, source: &SourceRef) -> rusqlite::Result<()> {
+    replace_source(transaction, space, source, &[])
+}
+
 fn replace_source(
     transaction: &Transaction<'_>,
     space: SpaceId,
@@ -214,6 +219,14 @@ impl ChunkIndex for SqliteBrain {
 
     fn remove(&self, space: SpaceId, source: &SourceRef) -> Result<(), IndexError> {
         self.replace(space, source, &[])
+    }
+
+    fn sources(&self, space: SpaceId) -> Result<Vec<SourceRef>, IndexError> {
+        let connection = self.database.connection();
+        let sql = "SELECT DISTINCT source FROM chunk WHERE space_id = ?1 ORDER BY source";
+        let mut statement = connection.prepare(sql).map_err(storage)?;
+        let rows = statement.query_map([space.to_string()], |row| parsed(row, 0));
+        rows.map_err(storage)?.collect::<rusqlite::Result<_>>().map_err(storage)
     }
 
     fn chunks(&self, scope: &SearchScope, ids: &[ChunkId]) -> Result<Vec<Chunk>, IndexError> {

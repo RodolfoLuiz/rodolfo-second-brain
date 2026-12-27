@@ -120,3 +120,50 @@ fn o_download_do_modelo_pode_ser_cancelado_e_sem_rede_avisa() {
     app.wait_text("#model-state", "Indisponível");
     app.close();
 }
+
+// Files of the pinned sizes and the marker are what an installed model looks like to the screen.
+fn pretend_installed(home: &Home) -> std::path::PathBuf {
+    let folder = home.path().join("models").join("BAAI--bge-m3-5617a9f6");
+    std::fs::create_dir_all(folder.join("onnx")).expect("folder");
+    for (file, size) in [
+        ("onnx/model.onnx", 724_923),
+        ("onnx/model.onnx_data", 2_266_820_608),
+        ("onnx/Constant_7_attr__value", 65_552),
+        ("tokenizer.json", 17_098_108),
+        ("config.json", 687),
+        ("special_tokens_map.json", 964),
+        ("tokenizer_config.json", 444),
+    ] {
+        let created = std::fs::File::create(folder.join(file)).expect(file);
+        created.set_len(size).expect("size");
+    }
+    std::fs::write(folder.join("verified"), "5617a9f61b028005a4858fdac845db406aefb181").expect("marker");
+    folder
+}
+
+#[test]
+fn remover_o_modelo_pede_confirmacao() {
+    let _serial = serial();
+    let home = Home::new();
+    let folder = pretend_installed(&home);
+    let mut app = App::ready(&home);
+    app.control('5');
+    app.wait_text("#model-state", "está instalado");
+
+    app.tab_to("Remover o modelo do computador");
+    app.enter();
+    app.wait_text("#model-removal", "baixar 2,12 GB de novo");
+    app.wait("document.activeElement?.innerText === 'Manter o modelo'");
+    app.enter();
+    app.wait("document.getElementById('model-removal') === null");
+    assert!(folder.join("verified").exists());
+
+    app.tab_to("Remover o modelo do computador");
+    app.enter();
+    app.wait("document.activeElement?.innerText === 'Manter o modelo'");
+    app.tab_to("Remover");
+    app.enter();
+    app.wait_text("#model-state", "Indisponível");
+    assert!(!folder.exists());
+    app.close();
+}

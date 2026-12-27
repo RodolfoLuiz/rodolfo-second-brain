@@ -9,12 +9,6 @@
     "backup-restore/Restaurar em outro computador"
   ],
   "6.6": [
-    "brain-search/Reindexação interrompida",
-    "study-sync/Editar sem sincronizar",
-    "study-sync/Excluir um item",
-    "study-sync/Sync repetido",
-    "study-sync/Provedor indisponível",
-    "study-sync/Nota excluída"
   ],
   "6.7": [
     "brain-search/Termo exato",

@@ -3,7 +3,8 @@ use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::time::{Duration, Instant};
 
 use sha1::Sha1;
 use sha2::Sha256;
@@ -18,9 +19,11 @@ const CHUNK: u64 = 8 << 20;
 const BUFFER: usize = 16 << 10;
 const MARKER: &str = "verified";
 const CONNECT: Duration = Duration::from_secs(15);
-const RESPONSE: Duration = Duration::from_secs(60);
-// Bounds one chunk, so that a stalled connection ends instead of hanging.
-const REQUEST: Duration = Duration::from_secs(300);
+// Time without a single byte; a slow connection that keeps sending is never cut by it.
+const IDLE: Duration = Duration::from_secs(30);
+const TICK: Duration = Duration::from_millis(100);
+// Bounds one chunk, and ends a thread left waiting on a connection that was given up.
+const REQUEST: Duration = Duration::from_secs(1800);
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum DownloadError {
@@ -70,6 +73,7 @@ pub struct ModelStore {
     disk: Arc<dyn Disk>,
     agent: Agent,
     chunk: u64,
+    idle: Duration,
 }
 
 impl ModelStore {
@@ -85,7 +89,6 @@ impl ModelStore {
             .proxy(secure.then(ureq::Proxy::try_from_env).flatten())
             .http_status_as_error(false)
             .timeout_connect(Some(CONNECT))
-            .timeout_recv_response(Some(RESPONSE))
             .timeout_global(Some(REQUEST))
             .build();
         let name = spec.repository.replace('/', "--");
@@ -97,12 +100,19 @@ impl ModelStore {
             disk,
             agent: config.new_agent(),
             chunk: CHUNK,
+            idle: IDLE,
         }
     }
 
     #[must_use]
     pub fn with_chunk(mut self, bytes: u64) -> Self {
         self.chunk = bytes.max(1);
+        self
+    }
+
+    #[must_use]
+    pub fn with_idle(mut self, limit: Duration) -> Self {
+        self.idle = limit;
         self
     }
 
@@ -214,42 +224,79 @@ impl ModelStore {
                 return Err(DownloadError::Cancelled);
             }
             let mut end = have.saturating_add(self.chunk).min(file.size);
-            let range = format!("bytes={have}-{}", end - 1);
-            let response = self.agent.get(&url).header("Range", range).call();
-            let response = response.map_err(|_| DownloadError::Offline)?;
-            match response.status().as_u16() {
-                206 => {
-                    let span = response.headers().get("content-range");
-                    let span = span.and_then(|value| value.to_str().ok()).unwrap_or_default();
-                    if !span.starts_with(&format!("bytes {have}-")) {
-                        return Err(DownloadError::Server(206));
-                    }
-                }
+            let replies = self.request(&url, format!("bytes={have}-{}", end - 1));
+            let Piece::Head { status, range } = self.receive(&replies, cancel)? else {
+                return Err(DownloadError::Offline);
+            };
+            match status {
+                206 if range.starts_with(&format!("bytes {have}-")) => {}
                 200 => {
                     out.set_len(0)?;
                     (have, end) = (out.seek(SeekFrom::Start(0))?, file.size);
                 }
                 status => return Err(DownloadError::Server(status)),
             }
-            let mut body = response.into_body().into_reader().take(end - have);
-            let mut buffer = [0; BUFFER];
-            loop {
-                if cancel.load(Ordering::SeqCst) {
-                    return Err(DownloadError::Cancelled);
-                }
-                let read = body.read(&mut buffer).map_err(|_| DownloadError::Offline)?;
-                if read == 0 {
-                    break;
-                }
-                out.write_all(&buffer[..read])?;
-                have += read as u64;
+            while have < end {
+                let Piece::Data(bytes) = self.receive(&replies, cancel)? else {
+                    return Err(DownloadError::Offline);
+                };
+                let kept = usize::try_from(end - have).map_or(bytes.len(), |left| left.min(bytes.len()));
+                out.write_all(&bytes[..kept])?;
+                have += kept as u64;
                 progress(have);
-            }
-            if have < end {
-                return Err(DownloadError::Offline);
             }
         }
         Ok(())
+    }
+}
+
+enum Piece {
+    Head { status: u16, range: String },
+    Data(Vec<u8>),
+}
+
+impl ModelStore {
+    // A read cannot be interrupted, so it happens aside and the download only waits for it.
+    fn request(&self, url: &str, range: String) -> Receiver<Piece> {
+        let (sent, replies) = mpsc::sync_channel(4);
+        let request = self.agent.get(url).header("Range", range);
+        std::thread::spawn(move || {
+            let Ok(response) = request.call() else { return };
+            let span = response.headers().get("content-range");
+            let head = Piece::Head {
+                status: response.status().as_u16(),
+                range: span
+                    .and_then(|value| value.to_str().ok())
+                    .unwrap_or_default()
+                    .to_owned(),
+            };
+            let mut body = response.into_body().into_reader();
+            let mut buffer = [0; BUFFER];
+            if sent.send(head).is_err() {
+                return;
+            }
+            while let Ok(read @ 1..) = body.read(&mut buffer) {
+                if sent.send(Piece::Data(buffer[..read].to_vec())).is_err() {
+                    return;
+                }
+            }
+        });
+        replies
+    }
+
+    // The end of the reply, clean or not, is `Offline`: the caller stops asking once it has enough.
+    fn receive(&self, replies: &Receiver<Piece>, cancel: &AtomicBool) -> Result<Piece, DownloadError> {
+        let waiting = Instant::now();
+        loop {
+            if cancel.load(Ordering::SeqCst) {
+                return Err(DownloadError::Cancelled);
+            }
+            match replies.recv_timeout(TICK.min(self.idle)) {
+                Ok(piece) => return Ok(piece),
+                Err(RecvTimeoutError::Timeout) if waiting.elapsed() < self.idle => {}
+                Err(_) => return Err(DownloadError::Offline),
+            }
+        }
     }
 }
 

@@ -40,11 +40,11 @@ mínimo. Falta baixar o BGE-M3, confirmar que ele carrega e medir tempos e memó
 2. Confira tamanho, origem e licença, e clique em **Baixar agora** (2,12 GB).
 3. No meio do download, feche o app, abra de novo e baixe outra vez.
 4. Espere "O modelo BGE-M3 está instalado".
-5. Os tempos e a memória dependem de o app calcular vetores, o que começa com a indexação (6.6).
+5. Ao fim do download o app indexa o que já foi sincronizado; a tela mostra "Indexando o conteúdo sincronizado…".
 
 **Como conferir.**
 
 - No passo 3 o progresso continua de onde parou, e não do zero.
 - Em `%LOCALAPPDATA%\rodolfo-second-brain\models` ficam os sete arquivos, sem nenhum `.part`.
-- Com a 6.6, anote em `docs/decisoes/0003-embeddings.md`, na CPU e na GPU: tempo da primeira carga, tempo de indexar
+- Anote em `docs/decisoes/0003-embeddings.md`, na CPU e na GPU: tempo da primeira carga, tempo de indexar
   100 trechos e o pico de memória no Gerenciador de Tarefas.

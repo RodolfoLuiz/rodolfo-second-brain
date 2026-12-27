@@ -1,7 +1,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use adapter_embeddings::{DownloadError, HUB, ModelStore, SystemDisk, bge_m3};
+use adapter_embeddings::{Device, DownloadError, HUB, LocalEmbedder, ModelStore, SystemDisk, bge_m3};
 use driving_desktop::journal::{Journal, Subject};
 use driving_desktop::model_host::{ModelHost, ModelOffer, ModelState};
 
@@ -17,6 +17,7 @@ pub(crate) struct LocalModel {
     store: Arc<ModelStore>,
     run: Arc<Mutex<Run>>,
     cancel: Arc<AtomicBool>,
+    arrived: Arc<AtomicBool>,
     journal: Arc<dyn Journal>,
 }
 
@@ -66,12 +67,23 @@ impl LocalModel {
             store: Arc::new(store),
             run: Arc::default(),
             cancel: Arc::default(),
+            arrived: Arc::default(),
             journal,
         }
     }
 }
 
+impl LocalModel {
+    pub(crate) fn embedder(&self) -> LocalEmbedder {
+        LocalEmbedder::new(Arc::clone(&self.store), Device::DirectMl)
+    }
+}
+
 impl ModelHost for LocalModel {
+    fn take_arrival(&self) -> bool {
+        self.arrived.swap(false, Ordering::SeqCst)
+    }
+
     fn offer(&self) -> ModelOffer {
         let spec = self.store.spec();
         ModelOffer {
@@ -122,6 +134,7 @@ impl ModelHost for LocalModel {
             Arc::clone(&self.cancel),
             Arc::clone(&self.journal),
         );
+        let arrived = Arc::clone(&self.arrived);
         std::thread::spawn(move || {
             journal.record("model.download", Subject::App, "started");
             let done = store.download(&cancel, &mut |done, total| {
@@ -129,6 +142,7 @@ impl ModelHost for LocalModel {
             });
             let outcome = done.as_ref().map_or_else(code, |()| "installed");
             journal.record("model.download", Subject::App, outcome);
+            arrived.fetch_or(done.is_ok(), Ordering::SeqCst);
             *locked(&run) = Run {
                 downloading: None,
                 failure: done.err(),

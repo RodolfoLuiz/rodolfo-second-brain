@@ -54,6 +54,10 @@ pub fn spec(files: &Files, dimensions: usize) -> ModelSpec {
 #[derive(Default)]
 pub struct Faults {
     pub cut_after: Option<usize>,
+    // Sends this many bytes and then nothing, keeping the connection open.
+    pub stall_after: Option<usize>,
+    // Sends in this many pieces, with a pause before each.
+    pub trickle: Option<(usize, std::time::Duration)>,
     pub ignore_range: bool,
     pub status: Option<u16>,
 }
@@ -119,8 +123,29 @@ pub fn hub(files: Files) -> Hub {
                 to.saturating_sub(1),
                 body.len()
             );
+            if let Some(limit) = faults.stall_after {
+                let _ = stream.write_all(&part[..limit.min(part.len())]);
+                drop(faults);
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_secs(8));
+                    drop(stream);
+                });
+                continue;
+            }
             let sent = faults.cut_after.map_or(part.len(), |limit| limit.min(part.len()));
-            let _ = stream.write_all(&part[..sent]);
+            match faults.trickle {
+                Some((pieces, pause)) => {
+                    for piece in part[..sent].chunks(part.len().div_ceil(pieces).max(1)) {
+                        std::thread::sleep(pause);
+                        if stream.write_all(piece).is_err() {
+                            break;
+                        }
+                    }
+                }
+                None => {
+                    let _ = stream.write_all(&part[..sent]);
+                }
+            }
         }
     });
     Hub { url, faults, requests }

@@ -108,6 +108,7 @@ fn Shell(services: controller::Handle) -> Element {
             ctl.inform(notice);
         }
         host.start_daily();
+        ctl.index(true);
     });
     use_wry_event_handler(move |event, _| {
         let TaoEvent::WindowEvent { event, window_id, .. } = event else {

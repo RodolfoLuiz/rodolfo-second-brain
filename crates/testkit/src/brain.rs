@@ -139,6 +139,19 @@ impl ChunkIndex for InMemoryBrain {
         self.replace(space, source, &[])
     }
 
+    fn sources(&self, space: SpaceId) -> Result<Vec<SourceRef>, IndexError> {
+        let state = self.lock();
+        let mut sources: Vec<SourceRef> = state
+            .chunks
+            .values()
+            .filter(|chunk| chunk.space == space)
+            .map(|chunk| chunk.source.clone())
+            .collect();
+        sources.sort_by_key(ToString::to_string);
+        sources.dedup();
+        Ok(sources)
+    }
+
     fn chunks(&self, scope: &SearchScope, ids: &[ChunkId]) -> Result<Vec<Chunk>, IndexError> {
         let state = self.lock();
         Ok(ids

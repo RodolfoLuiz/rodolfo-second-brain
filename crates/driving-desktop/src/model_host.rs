@@ -18,6 +18,8 @@ pub enum ModelState {
 pub trait ModelHost: Send + Sync {
     fn offer(&self) -> ModelOffer;
     fn state(&self) -> ModelState;
+    // True once after a download finishes, so that the content can be indexed.
+    fn take_arrival(&self) -> bool;
     // Only ever called after the person confirmed the offer.
     fn download(&self);
     fn cancel(&self);

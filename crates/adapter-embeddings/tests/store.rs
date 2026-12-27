@@ -6,6 +6,7 @@ use std::io;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use adapter_embeddings::{Disk, DownloadError, ModelStore, SystemDisk, bge_m3};
 use support::{Files, Hub, hub, spec};
@@ -240,4 +241,53 @@ fn o_modelo_fixado_tem_revisao_tamanhos_e_resumos_completos() {
             file.path
         );
     }
+}
+
+#[test]
+fn conexao_parada_acaba_no_tempo_sem_dados_e_guarda_o_parcial() {
+    let (_dir, hub, store) = setup();
+    let store = store.with_idle(Duration::from_millis(400));
+    hub.faults.lock().expect("faults").stall_after = Some(1000);
+    let started = Instant::now();
+
+    assert_eq!(run(&store), Err(DownloadError::Offline));
+
+    assert!(started.elapsed() < Duration::from_secs(4), "{:?}", started.elapsed());
+    let partial = std::fs::metadata(store.partial("onnx/model.onnx_data")).expect("partial");
+    assert_eq!(partial.len(), 1000);
+}
+
+#[test]
+fn cancelar_vale_na_hora_com_a_conexao_parada() {
+    let (_dir, hub, store) = setup();
+    hub.faults.lock().expect("faults").stall_after = Some(1000);
+    let cancel = AtomicBool::new(false);
+    let started = Instant::now();
+
+    let done = std::thread::scope(|scope| {
+        scope.spawn(|| {
+            std::thread::sleep(Duration::from_millis(500));
+            cancel.store(true, Ordering::SeqCst);
+        });
+        store.download(&cancel, &mut |_, _| {})
+    });
+
+    assert_eq!(done, Err(DownloadError::Cancelled));
+    assert!(started.elapsed() < Duration::from_secs(4), "{:?}", started.elapsed());
+}
+
+#[test]
+fn conexao_lenta_mas_viva_nao_e_interrompida() {
+    let (_dir, hub, store) = setup();
+    let store = store.with_idle(Duration::from_millis(600));
+    hub.faults.lock().expect("faults").trickle = Some((8, Duration::from_millis(100)));
+    let started = Instant::now();
+
+    run(&store).expect("download");
+
+    assert!(
+        started.elapsed() > Duration::from_millis(1800),
+        "longer than the idle limit"
+    );
+    assert!(store.installed());
 }

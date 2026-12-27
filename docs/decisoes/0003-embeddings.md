@@ -13,7 +13,9 @@ Tarefa 6.5, 27/12/2026. **Nenhum modelo foi baixado.** O que depende dos pesos r
   `Range`; o que veio fica em `.part` e continua dali. Antes de começar, o app reserva o espaço que falta. Cada
   arquivo é conferido e, se não bater, apagado.
 - **GPU:** tenta DirectML e, se o registro ou a execução falhar, usa a CPU.
-- **Memória:** o modelo é carregado no primeiro cálculo e liberado por `release`.
+- **Memória:** o modelo é carregado no primeiro cálculo e liberado ao fim de cada indexação.
+- **Indexação (6.6):** os trechos são os do Sync (`excerpt-v1`), com título e caminho dos títulos. Os vetores são
+  calculados em segundo plano, em lotes de 16; o modelo novo só passa a valer quando nenhum trecho falta.
 
 ## Arquivos fixados
 
@@ -77,5 +79,6 @@ primeiro uso e liberação. A queda para a CPU sem GPU foi testada com o carrega
 - Memória em uso com o modelo carregado. O `fastembed` recebe os arquivos em memória, então o pico da carga deve
   passar do tamanho dos pesos.
 - Se o BGE-M3 real funciona com o DirectML desta máquina.
+- Tempo para indexar o conteúdo sincronizado.
 
 Comparar com a versão int8, o Qwen3, o EmbeddingGemma e o reranker fica para a 6.10.

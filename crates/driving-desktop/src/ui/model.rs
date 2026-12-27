@@ -12,6 +12,7 @@ pub fn ModelSection() -> Element {
     let ctl = use_context::<Ctl>();
     let mut state = use_signal(|| ctl.services().model.state());
     let mut asked = use_signal(|| false);
+    let mut removing = use_signal(|| false);
     let offer: ModelOffer = use_hook(|| ctl.services().model.offer());
     use_future(move || async move {
         loop {
@@ -74,16 +75,35 @@ pub fn ModelSection() -> Element {
                     }
                 }
             }
-            if ready {
-                button {
-                    id: "model-remove",
-                    onclick: move |_| {
-                        if let Err(message) = ctl.services().model.remove() {
-                            ctl.warn(message);
+            if ready && ctl.indexing() {
+                div { class: "row",
+                    p { class: "grow", role: "status", "Indexando o conteúdo sincronizado…" }
+                    button { onclick: move |_| ctl.cancel_indexing(), "Cancelar indexação" }
+                }
+            }
+            if ready && !removing() {
+                button { id: "model-remove", onclick: move |_| removing.set(true), "Remover o modelo do computador" }
+            }
+            if ready && removing() {
+                div { id: "model-removal", role: "group", aria_label: "Confirmar a remoção",
+                    p { "Para voltar a usar a busca por significado será preciso baixar {offer.size} de novo." }
+                    div { class: "row",
+                        button {
+                            onmounted: super::controller::focus,
+                            onclick: move |_| removing.set(false),
+                            "Manter o modelo"
                         }
-                        state.set(ctl.services().model.state());
-                    },
-                    "Remover o modelo do computador"
+                        button {
+                            onclick: move |_| {
+                                removing.set(false);
+                                if let Err(message) = ctl.services().model.remove() {
+                                    ctl.warn(message);
+                                }
+                                state.set(ctl.services().model.state());
+                            },
+                            "Remover"
+                        }
+                    }
                 }
             }
         }

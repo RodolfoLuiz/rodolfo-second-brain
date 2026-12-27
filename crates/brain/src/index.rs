@@ -24,6 +24,8 @@ pub trait ChunkIndex: Send + Sync {
     // The excerpts of a source are replaced as a whole; those with the same hash keep id and vectors. Safe to repeat.
     fn replace(&self, space: SpaceId, source: &SourceRef, chunks: &[Chunk]) -> Result<(), IndexError>;
     fn remove(&self, space: SpaceId, source: &SourceRef) -> Result<(), IndexError>;
+    // Lets the owner of one space find what it has to retire.
+    fn sources(&self, space: SpaceId) -> Result<Vec<SourceRef>, IndexError>;
     fn chunks(&self, scope: &SearchScope, ids: &[ChunkId]) -> Result<Vec<Chunk>, IndexError>;
     fn search_text(&self, scope: &SearchScope, question: &str, limit: usize) -> Result<Vec<SpaceHits>, IndexError>;
 

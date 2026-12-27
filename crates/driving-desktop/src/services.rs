@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use brain::GraphRepository;
 use cards::{CardRepository, Cards, Scheduler, Studies};
 use classes::{ClassNotes, ClassRepository, ClassStudies, Classes};
 use kernel::{BlobStore, Clock, IdGenerator, SettingStore, Sha256, SpaceId};
@@ -13,6 +14,7 @@ use crate::backup_host::BackupHost;
 use crate::calendar_host::CalendarHost;
 use crate::journal::Journal;
 use crate::library::Library;
+use crate::model_host::ModelHost;
 
 pub struct ProjectParts {
     pub repository: Arc<dyn ProjectRepository>,
@@ -33,6 +35,7 @@ pub struct Services {
     pub classes: ClassParts,
     pub projects: ProjectParts,
     pub spaces: Arc<dyn SpaceRepository>,
+    pub graph: Arc<dyn GraphRepository>,
     pub notes: Arc<dyn NoteRepository>,
     pub reach: Arc<dyn SpaceReach>,
     pub blobs: Arc<dyn BlobStore>,
@@ -48,6 +51,7 @@ pub struct Services {
     pub backup: Arc<dyn BackupHost>,
     pub assistant: Assistant,
     pub card_images: Arc<dyn cards::CardImages>,
+    pub model: Arc<dyn ModelHost>,
 }
 
 impl Services {

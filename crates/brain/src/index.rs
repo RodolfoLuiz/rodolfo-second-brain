@@ -24,17 +24,16 @@ pub trait ChunkIndex: Send + Sync {
     // The excerpts of a source are replaced as a whole; those with the same hash keep id and vectors. Safe to repeat.
     fn replace(&self, space: SpaceId, source: &SourceRef, chunks: &[Chunk]) -> Result<(), IndexError>;
     fn remove(&self, space: SpaceId, source: &SourceRef) -> Result<(), IndexError>;
+    // Lets the owner of one space find what it has to retire.
+    fn sources(&self, space: SpaceId) -> Result<Vec<SourceRef>, IndexError>;
     fn chunks(&self, scope: &SearchScope, ids: &[ChunkId]) -> Result<Vec<Chunk>, IndexError>;
     fn search_text(&self, scope: &SearchScope, question: &str, limit: usize) -> Result<Vec<SpaceHits>, IndexError>;
 
     fn register_model(&self, model: &Model) -> Result<(), IndexError>;
     fn missing_vectors(&self, space: SpaceId, model: &ModelName, limit: usize) -> Result<Vec<Chunk>, IndexError>;
-    fn store_vectors(
-        &self,
-        space: SpaceId,
-        model: &ModelName,
-        vectors: &[(ChunkId, Vec<f32>)],
-    ) -> Result<(), IndexError>;
+    // A vector is kept only if the excerpt still has the title, headings and body it was computed from.
+    fn store_vectors(&self, space: SpaceId, model: &ModelName, vectors: &[(Chunk, Vec<f32>)])
+    -> Result<(), IndexError>;
     fn activate_model(&self, model: &ModelName) -> Result<(), IndexError>;
     fn active_model(&self) -> Result<Option<Model>, IndexError>;
     fn search_vectors(

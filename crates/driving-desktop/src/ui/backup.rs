@@ -42,8 +42,8 @@ impl Ctl {
         let done = if self.working() {
             host.discard();
             Err(
-                "Há cards sendo gerados, livros sendo importados ou a agenda sendo lida: espere terminar, ou cancele, \
-                 antes de trocar os dados."
+                "Há cards sendo gerados, livros sendo importados, conteúdo sendo indexado para a busca ou a agenda \
+                 sendo lida: espere terminar, ou cancele, antes de trocar os dados."
                     .to_owned(),
             )
         } else {

@@ -29,6 +29,45 @@ pasta, que os testes não acionam.
   concluído muda sozinha.
 - **Escolher pasta…** abre o diálogo do Windows e preenche o campo com a pasta escolhida.
 
+## 6.5: modelo de busca por significado real
+
+**O que falta.** O BGE-M3 real já foi baixado para uma pasta de teste, carregou e teve tempos e memória medidos. Falta
+baixá-lo pela tela do app, na sua pasta de dados, e conferir a retomada de um download interrompido.
+
+**Passo a passo.**
+
+1. Abra o app, vá em **Configurações > Busca por significado** e clique em **Baixar modelo…**.
+2. Confira tamanho, origem e licença, e clique em **Baixar agora** (2,12 GB).
+3. No meio do download, feche o app, abra de novo e baixe outra vez.
+4. Espere "O modelo BGE-M3 está instalado".
+5. Ao fim do download o app indexa o que já foi sincronizado; a tela mostra "Indexando o conteúdo sincronizado…".
+
+**Como conferir.**
+
+- No passo 3 o progresso continua de onde parou, e não do zero.
+- Em `%LOCALAPPDATA%\rodolfo-second-brain\models` ficam os sete arquivos, sem nenhum `.part`.
+- As medições na placa de vídeo estão em `docs/decisoes/0003-embeddings.md`; as de CPU ainda faltam.
+
+## 6.7: busca por significado com o seu conteúdo
+
+**O que falta.** "Outra formulação" e "Idiomas diferentes" de `brain-search` foram verificados uma vez com o BGE-M3
+real e sete notas sintéticas, por um teste que fica desligado por padrão. A nota em inglês sobre overfitting ficou em
+primeiro pelo significado, mas em quinto na lista combinada: a busca por palavras aceita qualquer palavra da pergunta,
+inclusive "de" e "que". Falta ver com o seu conteúdo e, na avaliação (6.9), decidir se palavras muito comuns saem da
+pergunta.
+
+**Passo a passo.**
+
+1. Para repetir o teste: `BRAIN_TEST_MODEL_FOLDER=<pasta com BAAI--bge-m3-5617a9f6> cargo test -p app --test search
+   -- --include-ignored --nocapture`.
+2. No app, com o modelo instalado, grave na busca algumas notas suas em português, inglês e francês
+   (**Gerar cards > Gravar só na busca** ou um Sync completo).
+3. Em **Busca**, pergunte com palavras diferentes das usadas nas notas e em outro idioma.
+
+**Como conferir.**
+
+- A nota certa aparece entre os primeiros resultados; anote as perguntas em que não aparece, para a avaliação.
+
 ## 8.3: aulas com a agenda real do Google
 
 **O que falta.** A agenda foi testada só contra um servidor falso. Falta conferir com uma conta real, sobretudo o

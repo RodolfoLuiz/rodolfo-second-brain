@@ -19,6 +19,7 @@ fake-google = ["adapter-google/test-endpoints"]
 
 [dependencies]
 adapter-google.workspace = true
+adapter-embeddings.workspace = true
 adapter-epub.workspace = true
 adapter-fsrs.workspace = true
 adapter-llm.workspace = true
@@ -26,6 +27,7 @@ adapter-sqlite.workspace = true
 adapter-system.workspace = true
 driving-desktop.workspace = true
 backup.workspace = true
+brain.workspace = true
 cards.workspace = true
 classes.workspace = true
 driving-mcp.workspace = true
@@ -40,7 +42,6 @@ time.workspace = true
 
 [dev-dependencies]
 app = { path = ".", features = ["fake-google"] }
-brain.workspace = true
 time = { workspace = true, features = ["macros"] }
 base64.workspace = true
 flate2.workspace = true

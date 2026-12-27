@@ -1,3 +1,4 @@
+mod brain_index;
 mod check;
 mod config;
 mod decode;
@@ -10,6 +11,7 @@ mod synchronizer;
 mod task;
 mod worker;
 
+pub use brain_index::{BrainIndex, EMBED_BATCH, IndexingError, embed_pending};
 pub use check::{ProviderCheck, ProviderStatus};
 pub use config::{
     ConfigError, DEFAULT_MODEL, DEFAULT_PROVIDER, DEFAULT_TIMEOUT, Effort, LlmConfig, ProviderId, TaskConfig, TaskKind,

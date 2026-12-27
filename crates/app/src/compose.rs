@@ -8,9 +8,11 @@ use adapter_sqlite::{OpenError, SqliteSettings, SqliteSpaces};
 use adapter_system::{
     DataRoot, FileLog, FolderRepos, FolderTarget, FsBlobStore, SystemClock, UuidV7Generator, open_folder,
 };
+use brain::Embedder;
 use cards::{Studies, StudiesError, StudyState};
 use driving_desktop::journal::{Journal, Subject};
 use driving_desktop::library::Library;
+use driving_desktop::model_host::ModelHost;
 use driving_desktop::services::{ClassParts, ProjectParts, Services};
 use driving_desktop::window::{APP_NAME, StartupFailure};
 use kernel::{Clock, IdGenerator, SpaceId};
@@ -19,6 +21,9 @@ use spaces::Spaces;
 
 use crate::assistant::assistant;
 use crate::google_setup::google_setup;
+use crate::model::LocalModel;
+#[cfg(debug_assertions)]
+use crate::test_model::TestModel;
 use crate::{
     BackupCenter, BackupParts, CalendarCenter, CardStudies, DataError, LiveClassNotes, LiveProjectNotes,
     ReadingStudies, SpacesClasses, SpacesProjects, SpacesReach, open_data,
@@ -33,6 +38,13 @@ pub struct Layout {
     pub data: DataRoot,
     pub logs: PathBuf,
     pub webview: PathBuf,
+}
+
+impl Layout {
+    // Outside the data folder: a downloaded model is never part of a backup.
+    pub fn models(&self) -> PathBuf {
+        self.root.join("models")
+    }
 }
 
 impl Layout {
@@ -200,6 +212,7 @@ pub fn compose(layout: &Layout, log: FileLog) -> Result<Services, StartupFailure
         studies: class_studies,
         notes: class_notes,
     };
+    let (model, embedder) = search_model(layout, journal.clone());
     let projects = ProjectParts {
         repository: Arc::new(database.projects()),
         spaces: Arc::new(SpacesProjects(Arc::new(database.spaces()))),
@@ -211,13 +224,15 @@ pub fn compose(layout: &Layout, log: FileLog) -> Result<Services, StartupFailure
         classes,
         projects,
         backup,
-        assistant: assistant(&database, layout, Arc::clone(&studies), &clock, &ids),
+        assistant: assistant(&database, layout, Arc::clone(&studies), &clock, &ids, embedder),
         library,
+        model,
         cards: Arc::new(database.cards()),
         studies,
         card_images: Arc::new(database.cards()),
         scheduler: Arc::new(FsrsScheduler),
         spaces: Arc::new(database.spaces()),
+        graph: Arc::new(database.brain()),
         notes: Arc::new(database.notes()),
         reach: Arc::new(OwnedReach {
             spaces: database.spaces(),
@@ -230,6 +245,19 @@ pub fn compose(layout: &Layout, log: FileLog) -> Result<Services, StartupFailure
         export_target,
         journal,
     })
+}
+
+type SearchModel = (Arc<dyn ModelHost>, Arc<dyn Embedder>);
+
+fn search_model(layout: &Layout, journal: Arc<dyn Journal>) -> SearchModel {
+    #[cfg(debug_assertions)]
+    if let Some(double) = TestModel::from_environment() {
+        let double = Arc::new(double);
+        return (double.clone(), double);
+    }
+    let model = Arc::new(LocalModel::new(layout, journal));
+    let embedder = Arc::new(model.embedder());
+    (model, embedder)
 }
 
 // The migration cause quotes whole SQL scripts, which would bury where the copy is.

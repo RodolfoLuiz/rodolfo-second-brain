@@ -6,9 +6,12 @@ mod compose;
 mod data;
 mod google_setup;
 mod mcp;
+mod model;
 mod projects;
 mod reach;
 mod studies;
+#[cfg(debug_assertions)]
+mod test_model;
 
 pub use backup::{BackupCenter, BackupParts, GoogleSetup, Waits};
 pub use calendar::CalendarCenter;

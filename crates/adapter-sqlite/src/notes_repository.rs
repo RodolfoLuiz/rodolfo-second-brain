@@ -1,14 +1,15 @@
 use std::collections::BTreeMap;
 
-use kernel::{NoteId, Sha256, SpaceId, TemplateId};
+use kernel::{NoteId, Sha256, SourceRef, SpaceId, TemplateId};
 use notes::{
     Attachment, Author, Citation, ImageType, LinkTarget, Note, NoteChange, NoteRepository, NoteRepositoryError,
     NoteSummary, NoteTemplate, StoredLink, Tag, Text, Title,
 };
-use rusqlite::{Connection, Error, Params, Row, Transaction, TransactionBehavior, ffi, params};
+use rusqlite::{Connection, Error, OptionalExtension, Params, Row, Transaction, TransactionBehavior, ffi, params};
 use time::OffsetDateTime;
 
 use crate::Database;
+use crate::brain_repository::drop_source;
 
 const NOTE: &str = "id, space_id, title, body, author, edited_by_user, created_at, updated_at, deleted_at, revision";
 const ATTACHMENT: &str = "id, space_id, note_id, sha256, media_type, file_name, created_at";
@@ -174,12 +175,27 @@ impl NoteRepository for SqliteNotes {
         self.select(sql, [millis(cutoff)], read_summary)
     }
 
+    // Its excerpts leave the brain in the same transaction, without waiting for a Sync.
     fn purge(&self, id: NoteId, cutoff: OffsetDateTime) -> Outcome<bool> {
-        let deleted = self.database.connection().execute(
-            "DELETE FROM note WHERE id = ?1 AND deleted_at <= ?2",
-            params![id.to_string(), millis(cutoff)],
-        );
-        Ok(deleted.map_err(translate)? > 0)
+        let mut purged = false;
+        self.transaction(|transaction| {
+            let sql = "SELECT space_id FROM note WHERE id = ?1 AND deleted_at <= ?2";
+            let space: Option<String> = transaction
+                .query_row(sql, params![id.to_string(), millis(cutoff)], |row| row.get(0))
+                .optional()
+                .map_err(translate)?;
+            let Some(space) = space else { return Ok(()) };
+            let space = space
+                .parse()
+                .map_err(|_| NoteRepositoryError::Storage("space_id".to_owned()))?;
+            drop_source(transaction, space, &SourceRef::note(id)).map_err(translate)?;
+            transaction
+                .execute("DELETE FROM note WHERE id = ?1", [id.to_string()])
+                .map_err(translate)?;
+            purged = true;
+            Ok(())
+        })?;
+        Ok(purged)
     }
 
     fn add_attachment(&self, attachment: &Attachment) -> Outcome<Attachment> {

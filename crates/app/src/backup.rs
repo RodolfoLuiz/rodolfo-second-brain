@@ -395,6 +395,12 @@ impl BackupCenter {
                         Owner::Book(title) => format!("o livro “{title}” ({problem})"),
                         Owner::Cover(title) => format!("a capa do livro “{title}” ({problem})"),
                         Owner::Note(title) => format!("uma imagem da nota “{title}” ({problem})"),
+                        Owner::Card { study, summary } => {
+                            format!("uma imagem do card “{summary}” do estudo “{study}” ({problem})")
+                        }
+                        Owner::Draft { study, summary } => {
+                            format!("uma imagem do rascunho “{summary}” do estudo “{study}” ({problem})")
+                        }
                     })
                     .collect();
                 if names.is_empty() {

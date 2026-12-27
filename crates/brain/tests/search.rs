@@ -40,7 +40,7 @@ fn text_and_meaning_are_fused_into_one_list() -> Result<(), IndexError> {
         dimensions: 2,
     };
     world.brain.register_model(&model)?;
-    let vectors = [(by_meaning.id, vec![1.0, 0.0]), (by_both.id, vec![1.0, 0.1])];
+    let vectors = [(by_meaning.clone(), vec![1.0, 0.0]), (by_both.clone(), vec![1.0, 0.1])];
     world.brain.store_vectors(ml, &model.name, &vectors)?;
     let query = QueryVector {
         model: &model.name,

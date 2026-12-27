@@ -8,6 +8,7 @@ db-urls = ["https://github.com/rustsec/advisory-db"]
 yanked = "deny"
 ignore = [
     { id = "RUSTSEC-2024-0436", reason = "paste sem manutenção (1.0.15 é a última); macro procedural, roda só na compilação; chega por dioxus-desktop 0.7.10 > image 0.25.10 > ravif > rav1e 0.8.1, todas na versão mais nova, sem como desligar o AVIF daqui" },
+    { id = "RUSTSEC-2025-0057", reason = "fxhash sem manutenção, sem falha conhecida; chega por fastembed 8.1.2 > tokenizers 1.0 > tk-encode > ptr_hash 2.1.5, sem como trocar daqui" },
 ]
 
 [licenses]
@@ -21,6 +22,15 @@ allow = [
     "Zlib", # no binário: slotmap, const_format e konst, por dioxus-core
 ]
 confidence-threshold = 0.8
+# Todas chegam por fastembed 8.1.2, fixado no design; exceção por crate, para não liberar a licença no resto.
+exceptions = [
+    # no binário, sem alteração: copyleft só dos próprios arquivos; vem de tokenizers > tk-encode > ptr_hash
+    { crate = "colored", allow = ["MPL-2.0"] },
+    # no binário: permissiva, sem exigir atribuição em binários; vem de ptr_hash
+    { crate = "xxhash-rust", allow = ["BSL-1.0"] },
+    # só na compilação: certificados usados pelo ureq do ort-sys ao baixar o ONNX Runtime
+    { crate = "webpki-root-certs", allow = ["CDLA-Permissive-2.0"] },
+]
 
 [licenses.private]
 ignore = true

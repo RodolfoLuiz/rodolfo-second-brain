@@ -44,7 +44,19 @@ pub fn open_library(app: &mut App, name: &str) {
     app.wait("document.getElementById('spaces') !== null");
     app.tab_to(name);
     app.enter();
-    app.wait("document.getElementById('books') !== null");
+    let started = std::time::Instant::now();
+    while app.page.eval("document.getElementById('books') !== null") != serde_json::json!(true) {
+        if started.elapsed() > std::time::Duration::from_secs(30) {
+            // Another module key tells a lost Enter from a window that stopped drawing.
+            app.control('2');
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            let seen = app
+                .page
+                .eval("[document.querySelector('h1')?.innerText, document.visibilityState]");
+            panic!("the space did not open; after Ctrl+2 the screen shows {seen}");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
     app.control('l');
     app.wait("document.getElementById('shelf') !== null");
 }

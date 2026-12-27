@@ -139,6 +139,19 @@ impl ChunkIndex for InMemoryBrain {
         self.replace(space, source, &[])
     }
 
+    fn sources(&self, space: SpaceId) -> Result<Vec<SourceRef>, IndexError> {
+        let state = self.lock();
+        let mut sources: Vec<SourceRef> = state
+            .chunks
+            .values()
+            .filter(|chunk| chunk.space == space)
+            .map(|chunk| chunk.source.clone())
+            .collect();
+        sources.sort_by_key(ToString::to_string);
+        sources.dedup();
+        Ok(sources)
+    }
+
     fn chunks(&self, scope: &SearchScope, ids: &[ChunkId]) -> Result<Vec<Chunk>, IndexError> {
         let state = self.lock();
         Ok(ids
@@ -177,19 +190,22 @@ impl ChunkIndex for InMemoryBrain {
         &self,
         space: SpaceId,
         model: &ModelName,
-        vectors: &[(ChunkId, Vec<f32>)],
+        vectors: &[(Chunk, Vec<f32>)],
     ) -> Result<(), IndexError> {
         let mut state = self.lock();
         let dimensions = state.dimensions(model)?;
-        for (id, vector) in vectors {
+        for (chunk, vector) in vectors {
             usable(vector, dimensions)?;
-            if state.chunks.get(id).is_some_and(|chunk| chunk.space != space) {
+            if state.chunks.get(&chunk.id).is_some_and(|held| held.space != space) {
                 return Err(IndexError::WrongOwner);
             }
         }
-        for (id, vector) in vectors {
-            if state.chunks.contains_key(id) {
-                state.vectors.insert((model.clone(), *id), vector.clone());
+        for (chunk, vector) in vectors {
+            let unchanged = state.chunks.get(&chunk.id).is_some_and(|held| {
+                (&held.title, &held.headings, &held.body) == (&chunk.title, &chunk.headings, &chunk.body)
+            });
+            if unchanged {
+                state.vectors.insert((model.clone(), chunk.id), vector.clone());
             }
         }
         Ok(())

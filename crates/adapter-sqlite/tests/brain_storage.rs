@@ -50,7 +50,7 @@ fn indexed() -> Indexed {
     world.brain.register_model(&model()).expect("model");
     for space in [ml, french] {
         let chunk = world.index(space, "a atenção").expect("index");
-        let vectors = [(chunk.id, vec![1.0, 0.0])];
+        let vectors = [(chunk, vec![1.0, 0.0])];
         world
             .brain
             .store_vectors(space, &model().name, &vectors)

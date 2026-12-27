@@ -4,9 +4,10 @@ use std::sync::Arc;
 
 use adapter_llm::{ClaudeCode, ClaudeCodeConfig};
 use adapter_sqlite::{Database, SqliteSettings};
+use brain::Embedder;
 use driving_desktop::assistant::Assistant;
 use kernel::{Clock, IdGenerator};
-use sync::{DEFAULT_PROVIDER, NoBrain, Providers};
+use sync::{DEFAULT_PROVIDER, Providers};
 
 use crate::Layout;
 
@@ -24,6 +25,7 @@ pub(crate) fn assistant(
     studies: Arc<dyn cards::Studies>,
     clock: &Arc<dyn Clock>,
     ids: &Arc<dyn IdGenerator>,
+    embedder: Arc<dyn Embedder>,
 ) -> Assistant {
     let beside = std::env::current_exe().ok();
     let beside = beside.and_then(|executable| Some(executable.parent()?.join(MCP_SERVER)));
@@ -45,7 +47,9 @@ pub(crate) fn assistant(
         origins: Arc::new(database.origins()),
         notes: Arc::new(database.notes()),
         books: Arc::new(database.books()),
-        brain: Arc::new(NoBrain),
+        index: Arc::new(database.brain()),
+        embedder,
+        model_lease: Arc::default(),
         providers: Arc::new(providers),
         provider_check: claude,
         settings: Arc::new(SqliteSettings::new(database.clone())),

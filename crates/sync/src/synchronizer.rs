@@ -67,6 +67,8 @@ pub struct BrainError(pub String);
 pub trait Brain: Send + Sync {
     fn record(&self, space: SpaceId, sources: &[SourceRef]) -> Result<(), BrainError>;
     fn retire(&self, space: SpaceId, sources: &[SourceRef]) -> Result<(), BrainError>;
+    // What the brain keeps of one space, synced or not according to the queue.
+    fn held(&self, space: SpaceId) -> Result<Vec<SourceRef>, BrainError>;
 }
 
 pub struct NoBrain;
@@ -78,6 +80,10 @@ impl Brain for NoBrain {
 
     fn retire(&self, _: SpaceId, _: &[SourceRef]) -> Result<(), BrainError> {
         Ok(())
+    }
+
+    fn held(&self, _: SpaceId) -> Result<Vec<SourceRef>, BrainError> {
+        Ok(Vec::new())
     }
 }
 
@@ -145,6 +151,12 @@ impl<'a> Synchronizer<'a> {
             });
         }
         let mut removed: Vec<SourceRef> = done.into_keys().collect();
+        // Also what the brain holds although no excerpt of it was ever finished.
+        for source in self.ports.brain.held(space).map_err(unwritable)? {
+            if !items.iter().any(|item| item.source == source) && !removed.contains(&source) {
+                removed.push(source);
+            }
+        }
         removed.sort_by_key(ToString::to_string);
         items.extend(removed.into_iter().map(|source| Item {
             source,
@@ -157,16 +169,28 @@ impl<'a> Synchronizer<'a> {
         Ok(Preview { space, provider, items })
     }
 
+    // Writes what a finished Sync already covered and the brain lacks. Removals wait for the next Sync.
+    pub fn catch_up(&self, space: SpaceId) -> Result<(), SyncError> {
+        let preview = self.preview(space)?;
+        let held = self.ports.brain.held(space).map_err(unwritable)?;
+        let lacking: Vec<SourceRef> = preview
+            .items
+            .into_iter()
+            .filter(|item| item.change == Change::Unchanged && !held.contains(&item.source))
+            .map(|item| item.source)
+            .collect();
+        if !lacking.is_empty() {
+            self.ports.brain.record(space, &lacking).map_err(unwritable)?;
+        }
+        Ok(())
+    }
+
     pub fn confirm(&self, provider: &ProviderId) -> Result<(), SyncError> {
         Ok(self.ports.settings.set(&consent_key(provider), CONSENTED)?)
     }
 
-    pub fn execute(
-        &self,
-        space: SpaceId,
-        preview: &Preview,
-        excluded: &[SourceRef],
-    ) -> Result<Option<SyncRunId>, SyncError> {
+    // The half of the Sync that does not depend on a provider.
+    pub fn write(&self, space: SpaceId, preview: &Preview, excluded: &[SourceRef]) -> Result<(), SyncError> {
         if preview.space != space {
             return Err(SyncError::OtherSpace);
         }
@@ -177,7 +201,8 @@ impl<'a> Synchronizer<'a> {
             sources.filter(|source| !excluded.contains(source)).collect()
         };
         // The brain does not depend on the provider, so it is written first.
-        let written = chosen(&[Change::New, Change::Changed]);
+        // Unchanged ones too: a note back from the trash has nothing new, and its content has to return.
+        let written = chosen(&[Change::New, Change::Changed, Change::Unchanged]);
         if !written.is_empty() {
             self.ports.brain.record(space, &written).map_err(unwritable)?;
         }
@@ -185,6 +210,16 @@ impl<'a> Synchronizer<'a> {
         if !gone.is_empty() {
             self.ports.brain.retire(space, &gone).map_err(unwritable)?;
         }
+        Ok(())
+    }
+
+    pub fn execute(
+        &self,
+        space: SpaceId,
+        preview: &Preview,
+        excluded: &[SourceRef],
+    ) -> Result<Option<SyncRunId>, SyncError> {
+        self.write(space, preview, excluded)?;
         let excerpts = preview.excerpts(excluded);
         if excerpts.is_empty() {
             return Ok(None);

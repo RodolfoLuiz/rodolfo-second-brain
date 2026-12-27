@@ -6,6 +6,7 @@ use rusqlite::{Connection, OpenFlags};
 use crate::{Database, OpenError};
 
 type Kind = fn(String) -> Owner;
+type Held = fn(String, String) -> Owner;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Contents {
@@ -40,6 +41,30 @@ pub enum Owner {
     Book(String),
     Cover(String),
     Note(String),
+    Card { study: String, summary: String },
+    Draft { study: String, summary: String },
+}
+
+const SUMMARY_CHARS: usize = 40;
+
+fn summary(front: &str) -> String {
+    let mut text = String::new();
+    let mut rest = front;
+    while let Some(at) = rest.find("![") {
+        let Some(end) = rest[at..].find(')') else { break };
+        text.push_str(&rest[..at]);
+        text.push(' ');
+        rest = &rest[at + end + 1..];
+    }
+    text.push_str(rest);
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if text.is_empty() {
+        return "sem texto".to_owned();
+    }
+    match text.char_indices().nth(SUMMARY_CHARS) {
+        Some((cut, _)) => format!("{}…", text[..cut].trim_end()),
+        None => text,
+    }
 }
 
 impl Database {
@@ -65,6 +90,28 @@ impl Database {
                 let names = statement.query_map([hash.to_string()], |row| row.get::<_, String>(0))?;
                 for name in names {
                     owners.push((hash, owner(name?)));
+                }
+            }
+            let held: [(&str, Held); 2] = [
+                (
+                    "SELECT space.name, card.front FROM card_image AS held JOIN card ON card.id = held.card_id \
+                     JOIN space ON space.id = held.space_id WHERE held.sha256 = ?1 ORDER BY card.id",
+                    |study, summary| Owner::Card { study, summary },
+                ),
+                (
+                    "SELECT space.name, draft.front FROM draft_image AS held \
+                     JOIN card_draft AS draft ON draft.id = held.draft_id \
+                     JOIN space ON space.id = held.space_id WHERE held.sha256 = ?1 ORDER BY draft.id",
+                    |study, summary| Owner::Draft { study, summary },
+                ),
+            ];
+            for (sql, owner) in held {
+                let mut statement = connection.prepare(sql)?;
+                let found = statement.query_map([hash.to_string()], |row| {
+                    Ok(owner(row.get(0)?, summary(&row.get::<_, String>(1)?)))
+                })?;
+                for one in found {
+                    owners.push((hash, one?));
                 }
             }
         }

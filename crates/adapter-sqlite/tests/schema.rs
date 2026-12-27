@@ -36,7 +36,7 @@ fn fixture() -> Fixture {
 }
 
 fn note(id: &str, space: &str, author: &str) -> String {
-    format!("INSERT INTO note VALUES ('{id}', '{space}', 't', 't', 'texto', '{author}', 1, 1, NULL)")
+    format!("INSERT INTO note VALUES ('{id}', '{space}', 't', 't', 'texto', '{author}', 0, 1, 1, NULL, 1)")
 }
 
 fn link(title: &str, target: Option<(&str, &str)>) -> String {
@@ -108,7 +108,7 @@ fn toda_tabela_de_conteudo_exige_space_id() {
         assert_eq!(columns, ["space_id"], "{table}");
     }
     fixture.refused(&format!(
-        "INSERT INTO note VALUES ('{ML}', NULL, 't', 't', '', 'user', 1, 1, NULL)"
+        "INSERT INTO note VALUES ('{ML}', NULL, 't', 't', '', 'user', 0, 1, 1, NULL, 1)"
     ));
     fixture.refused(&note(ML, "0190b8a4-7c2e-7f31-9a4b-0000000000ff", "user"));
 }

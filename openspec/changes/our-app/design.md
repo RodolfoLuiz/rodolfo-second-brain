@@ -61,8 +61,8 @@ driving-desktop   driving-mcp           (entrada)
 | Contexto | Agregados | Portas principais |
 |---|---|---|
 | `spaces` | `Space`, `SpaceLink` | `SpaceRepository` |
-| `notes` | `Note`, `NoteTemplate`, `Attachment` | `NoteRepository`, `BlobStore` |
-| `reading` | `Book`, `StudyBook` (posição, marcações) | `BookRepository`, `EpubInspector`, `BlobStore` |
+| `notes` | `Note`, `NoteTemplate`, `Attachment` | `NoteRepository`, `SpaceReach`, `ExportTarget` |
+| `reading` | `Book`, `StudyBook` (posição, marcações) | `BookRepository`, `EpubInspector` |
 | `cards` | `Card`, `CardDraft`, `ReviewLog`, `MemoryModel` | `CardRepository`, `ReviewLogRepository`, `Scheduler`, `ModelTrainer` |
 | `brain` | `Chunk`, `GraphNode`, `GraphEdge`, `EvalSet` | `ChunkIndex`, `GraphRepository`, `Embedder`, `Reranker` |
 | `projects` | `ProjectBoard`, `RepoLink` | `ProjectRepository`, `RepoLocator` |
@@ -70,7 +70,7 @@ driving-desktop   driving-mcp           (entrada)
 | `sync` | `SyncRun`, `SyncItem` | `CardGenerator`, `ConceptExtractor`, `SyncRepository` |
 | `backup` | `BackupSnapshot` | `SnapshotSource`, `BackupStore` |
 
-`kernel` contém identificadores (UUIDv7), `SpaceId`, `SourceRef` e as portas `Clock` e `SecretStore`.
+`kernel` contém identificadores (UUIDv7), `SpaceId`, `SourceRef` e as portas `Clock`, `IdGenerator`, `SecretStore` e `BlobStore`. `BlobStore` fica aqui porque `notes` e `reading` a usam e um contexto não depende do outro. `SpaceReach` informa a `notes` os espaços ao alcance, e `app` a implementa sobre `spaces`.
 
 ### 3. Tela em Dioxus Desktop, com ilhas em JavaScript
 

@@ -6,7 +6,7 @@ use std::time::Duration;
 use rusqlite::{Connection, MAIN_DB, OpenFlags};
 use rusqlite_migration::{M, Migrations};
 
-use crate::SqliteSpaces;
+use crate::{SqliteNotes, SqliteSpaces};
 
 #[cfg(test)]
 mod tests;
@@ -173,6 +173,10 @@ impl Database {
 
     pub fn spaces(&self) -> SqliteSpaces {
         SqliteSpaces::new(self.clone())
+    }
+
+    pub fn notes(&self) -> SqliteNotes {
+        SqliteNotes::new(self.clone())
     }
 
     fn wrap(connection: Connection) -> Self {

@@ -24,9 +24,11 @@ CREATE TABLE note (
     title_key TEXT NOT NULL,
     body TEXT NOT NULL,
     author TEXT NOT NULL CHECK (author IN ('user', 'tool')),
+    edited_by_user INTEGER NOT NULL CHECK (edited_by_user IN (0, 1)),
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
     deleted_at INTEGER,
+    revision INTEGER NOT NULL CHECK (revision >= 1),
     UNIQUE (id, space_id)
 ) STRICT, WITHOUT ROWID;
 
@@ -103,6 +105,8 @@ CREATE TABLE attachment (
     UNIQUE (note_id, sha256),
     FOREIGN KEY (note_id, space_id) REFERENCES note (id, space_id) ON DELETE CASCADE
 ) STRICT, WITHOUT ROWID;
+
+CREATE INDEX attachment_by_hash ON attachment (space_id, sha256);
 
 CREATE TABLE setting (
     key TEXT PRIMARY KEY CHECK (length(key) > 0),

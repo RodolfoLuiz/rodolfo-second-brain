@@ -7,8 +7,10 @@ publish.workspace = true
 
 [dependencies]
 kernel.workspace = true
+notes.workspace = true
+sha2.workspace = true
 spaces.workspace = true
-time.workspace = true
+time = { workspace = true, features = ["macros"] }
 uuid.workspace = true
 
 [lints]

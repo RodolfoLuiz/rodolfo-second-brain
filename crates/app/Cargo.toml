@@ -9,5 +9,16 @@ publish.workspace = true
 name = "rodolfo-second-brain"
 path = "src/main.rs"
 
+[dependencies]
+adapter-sqlite.workspace = true
+adapter-system.workspace = true
+kernel.workspace = true
+notes.workspace = true
+spaces.workspace = true
+
+[dev-dependencies]
+rusqlite.workspace = true
+tempfile.workspace = true
+
 [lints]
 workspace = true

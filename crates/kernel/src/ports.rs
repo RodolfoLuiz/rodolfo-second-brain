@@ -2,6 +2,8 @@ use std::fmt;
 
 use time::{OffsetDateTime, UtcOffset};
 
+use crate::Sha256;
+
 pub trait Clock: Send + Sync {
     fn now_utc(&self) -> OffsetDateTime;
     fn local_offset(&self, at: OffsetDateTime) -> UtcOffset;
@@ -34,4 +36,19 @@ pub trait SecretStore: Send + Sync {
     fn set(&self, key: &str, secret: &Secret) -> Result<(), SecretError>;
     fn get(&self, key: &str) -> Result<Option<Secret>, SecretError>;
     fn delete(&self, key: &str) -> Result<(), SecretError>;
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum BlobError {
+    #[error("arquivo não encontrado no armazenamento")]
+    NotFound,
+    #[error("o arquivo armazenado está corrompido")]
+    Corrupt,
+    #[error("falha no armazenamento de arquivos: {0}")]
+    Storage(String),
+}
+
+pub trait BlobStore: Send + Sync {
+    fn put(&self, bytes: &[u8]) -> Result<Sha256, BlobError>;
+    fn get(&self, hash: Sha256) -> Result<Vec<u8>, BlobError>;
 }

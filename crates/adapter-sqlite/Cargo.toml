@@ -7,10 +7,12 @@ publish.workspace = true
 
 [dependencies]
 kernel.workspace = true
+notes.workspace = true
 rusqlite.workspace = true
 rusqlite_migration.workspace = true
 spaces.workspace = true
 thiserror.workspace = true
+time.workspace = true
 
 [dev-dependencies]
 rusqlite.workspace = true

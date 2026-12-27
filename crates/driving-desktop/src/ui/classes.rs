@@ -1,4 +1,4 @@
-use classes::{Assignment, ClassError, ClassEvent, ClassView};
+use classes::{Assignment, ClassError, ClassView};
 use dioxus::prelude::*;
 use kernel::SpaceId;
 
@@ -7,7 +7,7 @@ use super::controller::focus;
 use super::{Action, Ctl, Screen};
 use crate::backup_host::Cloud;
 use crate::journal::{Subject, class_code};
-use crate::wording::class_message;
+use crate::wording::{class_message, class_time};
 
 fn done<T>(ctl: Ctl, operation: &'static str, study: SpaceId, outcome: Result<T, ClassError>) -> Option<T> {
     match outcome {
@@ -23,20 +23,6 @@ fn done<T>(ctl: Ctl, operation: &'static str, study: SpaceId, outcome: Result<T,
             ctl.warn(class_message(&error));
             None
         }
-    }
-}
-
-fn when(ctl: Ctl, event: &ClassEvent) -> String {
-    let start = if event.all_day {
-        event.start
-    } else {
-        event.start.to_offset(ctl.services().clock.local_offset(event.start))
-    };
-    let day = format!("{:02}/{:02}/{}", start.day(), u8::from(start.month()), start.year());
-    if event.all_day {
-        format!("{day}, o dia todo")
-    } else {
-        format!("{day} {:02}:{:02}", start.hour(), start.minute())
     }
 }
 
@@ -150,7 +136,7 @@ fn Rules(id: SpaceId) -> Element {
                             }
                             ul {
                                 for event in events {
-                                    li { key: "{event.id}", "{event.title} · {when(ctl, &event)}" }
+                                    li { key: "{event.id}", "{event.title} · {class_time(ctl.services().clock.as_ref(), &event)}" }
                                 }
                             }
                         }
@@ -204,7 +190,7 @@ fn Class(study: SpaceId, view: ReadSignal<ClassView>) -> Element {
     };
     rsx! {
         li {
-            span { class: "muted", "{when(ctl, &event)}" }
+            span { class: "muted", "{class_time(ctl.services().clock.as_ref(), &event)}" }
             span { class: "grow repo", "{event.title}" }
             if event.removed {
                 span { class: "badge broken", "removida da agenda" }

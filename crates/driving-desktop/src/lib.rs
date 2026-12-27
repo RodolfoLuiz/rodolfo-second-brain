@@ -8,6 +8,7 @@ pub mod journal;
 pub mod library;
 pub mod messages;
 pub mod model_host;
+pub mod project_brain;
 pub mod reader;
 pub mod relations;
 pub mod review;

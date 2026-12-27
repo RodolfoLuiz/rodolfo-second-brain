@@ -1,19 +1,18 @@
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use adapter_sqlite::{Database, OpenError};
-use adapter_system::{FileLog, FsBlobStore, SystemClock, UuidV7Generator};
+use adapter_system::{FileLog, FolderRepos, FsBlobStore, SystemClock, UuidV7Generator};
 use cards::{ProposalPorts, Proposals};
-use driving_mcp::{
-    Journal, NoRepositoryScope, Options, Profile, RepositoryScope, Session, Sessions, Task, Unavailable,
-};
+use driving_mcp::{Journal, Options, Profile, RepositoryScope, Session, Sessions, Task, Unavailable};
 use kernel::{Clock, IdGenerator, NoteId, SpaceId};
 use notes::{Notes, Ports};
+use projects::Projects;
 use spaces::Spaces;
 use sync::{RECEIPT_VARIABLE, TASK_VARIABLE, TaskEnvelope};
 
-use crate::{CardStudies, Layout, SpacesReach};
+use crate::{CardStudies, Layout, LiveProjectNotes, SpacesProjects, SpacesReach};
 
 const USAGE: &str =
     "uso: rodolfo-second-brain-mcp [--home <pasta>] --space <nome ou id> [--space ...] [--profile cards]";
@@ -62,6 +61,37 @@ impl Sessions for McpSessions {
             }),
         });
         Ok(())
+    }
+}
+
+// Read once, at start. A database that cannot be read gives no scope; the calls then say why.
+struct LinkedProjects<'a> {
+    layout: &'a Layout,
+    clock: &'a dyn Clock,
+    ids: &'a dyn IdGenerator,
+}
+
+impl RepositoryScope for LinkedProjects<'_> {
+    fn spaces(&self, directory: &Path) -> Vec<String> {
+        if self.layout.data.exchange_pending() {
+            return Vec::new();
+        }
+        let Ok(database) = Database::open_held(&self.layout.data.database()) else {
+            return Vec::new();
+        };
+        let repository = database.projects();
+        let spaces = SpacesProjects(Arc::new(database.spaces()));
+        let notes = LiveProjectNotes(Arc::new(database.notes()));
+        let projects = Projects::new(projects::Ports {
+            repository: &repository,
+            spaces: &spaces,
+            notes: &notes,
+            locator: &FolderRepos,
+            clock: self.clock,
+            ids: self.ids,
+        });
+        let found = projects.projects_at(directory).unwrap_or_default();
+        found.iter().map(ToString::to_string).collect()
     }
 }
 
@@ -127,18 +157,25 @@ pub fn compose_mcp(
     } else {
         None
     };
-    let mut spaces = parsed.spaces;
-    if spaces.is_empty()
-        && let Some(directory) = directory
-    {
-        spaces = NoRepositoryScope.spaces(&directory);
-    }
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let sessions = McpSessions {
         layout: layout.clone(),
         clock: Arc::clone(&clock),
         ids: Arc::new(UuidV7Generator::new(clock)),
     };
+    let mut spaces = parsed.spaces;
+    // Claude Code names the project folder and does not promise the directory it starts servers in.
+    let directory = variable("CLAUDE_PROJECT_DIR").map(PathBuf::from).or(directory);
+    if spaces.is_empty()
+        && let Some(directory) = directory
+    {
+        let linked = LinkedProjects {
+            layout: &layout,
+            clock: sessions.clock.as_ref(),
+            ids: sessions.ids.as_ref(),
+        };
+        spaces = linked.spaces(&directory);
+    }
     let log = FileLog::new(layout.logs.join("mcp"), 1024 * 1024, 3);
     crate::log_panics_without_their_message(log.clone());
     let options = Options {

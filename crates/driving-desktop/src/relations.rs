@@ -4,6 +4,7 @@ use notes::Note;
 use spaces::{SearchScope, SpaceKind};
 
 use crate::services::Services;
+use crate::wording::class_time;
 
 const QUOTE: usize = 160;
 
@@ -29,6 +30,7 @@ pub enum Item {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
     Item(Item),
+    Classes(SpaceId),
     Excerpt { space: SpaceId, book: Sha256, cfi: String },
 }
 
@@ -112,6 +114,7 @@ fn of_note(services: &Services, id: NoteId) -> Result<Relations, String> {
         let origin = "ligação escrita naquela nota";
         related.push(own("Nota", label, citing.space, origin, target));
     }
+    related.extend(classes(services, &scope, id)?);
     related.extend(repositories(services, &note)?);
     related.extend(concepts_of(services, &scope, &note)?);
     Ok(Relations {
@@ -119,6 +122,27 @@ fn of_note(services: &Services, id: NoteId) -> Result<Relations, String> {
         space: note.space,
         related,
     })
+}
+
+fn classes(services: &Services, scope: &SearchScope, note: NoteId) -> Result<Vec<Related>, String> {
+    let events = services.classes.repository.events().map_err(failed)?;
+    Ok(events
+        .into_iter()
+        .filter_map(|event| {
+            let written = event.note?;
+            (written.note == note && scope.contains(written.study)).then(|| {
+                let label = format!("{} · {}", event.title, class_time(services.clock.as_ref(), &event));
+                let origin = "aula anotada nesta nota";
+                own(
+                    "Aula",
+                    label,
+                    written.study,
+                    origin,
+                    Some(Target::Classes(written.study)),
+                )
+            })
+        })
+        .collect())
 }
 
 fn repositories(services: &Services, note: &Note) -> Result<Vec<Related>, String> {

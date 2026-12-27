@@ -1,7 +1,16 @@
 use std::fs;
 use std::path::Path;
 
+use adapter_system::FileLog;
+use app::{Layout, compose};
+use kernel::NoteId;
+use notes::{NoteDraft, NoteEdit};
+use serde_json::json;
+use spaces::SpaceKind;
+
+use crate::backup::press;
 use crate::harness::{App, Home, serial};
+use crate::search::{ask, open_search};
 
 fn open_project(app: &mut App, name: &str) {
     app.control('2');
@@ -129,5 +138,84 @@ fn quadro_do_projeto_por_tipo_pelo_teclado() {
     app.create_note("Desenho das camadas");
     app.back_to_space();
     app.screenshot("70-quadro");
+    app.close();
+}
+
+fn badge(app: &mut App, note: &str, state: &str) {
+    app.wait(&format!(
+        "[...document.querySelectorAll('#board li')].some(li => li.querySelector('button.title')?.innerText === {} \
+         && li.querySelector('.brain')?.innerText === {})",
+        json!(note),
+        json!(state)
+    ));
+}
+
+fn pick(app: &mut App, note: &str) {
+    app.tab_to(&format!("Escolher {note}"));
+    app.key(" ", "Space", 32, " ");
+}
+
+fn found(app: &mut App, expected: &str) {
+    app.wait(&format!(
+        "[...document.querySelectorAll('#search-results h2')].map(e => e.innerText).sort().join('|') === {}",
+        json!(expected)
+    ));
+}
+
+fn change(home: &Home, note: NoteId, body: &str) {
+    let layout = Layout::new(home.path().to_owned());
+    let services = compose(&layout, FileLog::new(layout.logs.clone(), 1 << 20, 2))
+        .unwrap_or_else(|failure| panic!("{}", failure.message));
+    let revision = services.notes().open(note).expect("open").revision;
+    let edit = NoteEdit {
+        body: Some(body),
+        ..NoteEdit::default()
+    };
+    services.notes().save(note, revision, edit).expect("edit");
+}
+
+#[test]
+fn quadro_grava_na_busca_so_o_que_foi_pedido() {
+    let _serial = serial();
+    let home = Home::new();
+    let note = {
+        let layout = Layout::new(home.path().to_owned());
+        let services = compose(&layout, FileLog::new(layout.logs.clone(), 1 << 20, 2))
+            .unwrap_or_else(|failure| panic!("{}", failure.message));
+        let project = services.spaces().create(SpaceKind::Project, "brain").expect("project");
+        let written = |title, body| {
+            let draft = NoteDraft { title, body, tags: &[] };
+            services.notes().create(project.id, draft).expect("note")
+        };
+        written("Arquitetura hexagonal", "As portas isolam o quasar do domínio.");
+        written("Ideias soltas", "Um quasar de ideias ainda cruas.")
+    };
+    let mut app = App::ready(&home);
+    app.control('2');
+    app.wait_text("h1", "Projetos");
+    app.open_space("brain");
+    badge(&mut app, "Arquitetura hexagonal", "fora da busca");
+
+    pick(&mut app, "Arquitetura hexagonal");
+    press(&mut app, "Gravar escolhidas (1)");
+
+    badge(&mut app, "Arquitetura hexagonal", "na busca");
+    badge(&mut app, "Ideias soltas", "fora da busca");
+    app.wait_text("#brain", "1 nota diferente do que está na busca");
+    app.screenshot("73-quadro-uma-gravada");
+    open_search(&mut app);
+    ask(&mut app, "quasar");
+    found(&mut app, "Arquitetura hexagonal");
+
+    app.control('2');
+    app.open_space("brain");
+    press(&mut app, "Gravar o projeto inteiro");
+    badge(&mut app, "Ideias soltas", "na busca");
+    change(&home, note.id, "Um quasar reescrito.");
+    app.control('2');
+    app.open_space("brain");
+    badge(&mut app, "Ideias soltas", "alterada desde a gravação");
+    badge(&mut app, "Arquitetura hexagonal", "na busca");
+    app.screenshot("74-quadro-alterada");
     app.close();
 }

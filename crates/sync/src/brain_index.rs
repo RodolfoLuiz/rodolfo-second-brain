@@ -1,8 +1,9 @@
 use std::collections::HashSet;
 
 use brain::{Chunk, ChunkIndex, EmbedError, Embedder, IndexError, Model};
-use kernel::{ChunkId, IdGenerator, SourceRef, SpaceId};
+use kernel::{ChunkId, IdGenerator, Sha256, SourceRef, SpaceId};
 
+use crate::excerpt::digest;
 use crate::{Brain, BrainError, CancelToken, Library};
 
 pub const EMBED_BATCH: usize = 16;
@@ -12,6 +13,11 @@ pub struct BrainIndex<'a> {
     pub index: &'a dyn ChunkIndex,
     pub library: Library<'a>,
     pub ids: &'a dyn IdGenerator,
+}
+
+// Tells whether what a note holds now is what was written from it.
+pub fn note_fingerprint(title: &str, body: &str) -> Sha256 {
+    digest(&format!("{title}\n{body}"))
 }
 
 fn failed(error: impl ToString) -> BrainError {

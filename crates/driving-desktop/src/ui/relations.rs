@@ -14,6 +14,7 @@ impl Ctl {
     fn follow_relation(mut self, target: Target) {
         match target {
             Target::Item(item) => self.show_relations(item),
+            Target::Classes(study) => self.request(Action::Go(Screen::Classes(study))),
             Target::Excerpt { space, book, cfi } => {
                 self.jump.set(Some(cfi));
                 self.request(Action::Go(Screen::Book(space, book)));

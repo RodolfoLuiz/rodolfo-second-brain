@@ -100,7 +100,7 @@ Já se sabe que dependem do usuário: 4.6 e 8.3 (credenciais do Google), 6.10 (p
 
 - [x] 7.1 Implementar o contexto `projects`: tipos de nota, conclusão com data, ligações com repositórios e estado em relação ao brain (`projects`). Verificar: testes dos cenários de domínio.
 - [x] 7.2 Criar a migração 008 e a localização de repositórios por pasta, com subpastas e worktrees, sem escrever neles. Verificar: repositórios temporários ficam idênticos antes e depois.
-- [ ] 7.3 Implementar as telas de projeto e a gravação no brain do projeto inteiro ou de notas escolhidas. Verificar: nota não escolhida fica fora da busca e nenhum rascunho de card é criado.
+- [x] 7.3 Implementar as telas de projeto e a gravação no brain do projeto inteiro ou de notas escolhidas. Verificar: nota não escolhida fica fora da busca e nenhum rascunho de card é criado.
 - [ ] 7.4 Implementar o escopo por repositório no `rodolfo-second-brain-mcp` e documentar a configuração em `docs/mcp.md`. Verificar: iniciar em uma subpasta encontra o projeto; repositório em dois projetos exige indicar um.
 
 ## 8. Google Calendar

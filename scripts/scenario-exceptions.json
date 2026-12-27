@@ -20,17 +20,8 @@
   "6.11": [
     "mcp-access/Buscar com origem"
   ],
-  "7.3": [
-    "projects/Gravar uma nota",
-    "projects/Nota não gravada",
-    "projects/Busca em estudo",
-    "projects/Gravar projeto no brain"
-  ],
   "7.4": [
     "mcp-access/Repositório ligado a um projeto"
-  ],
-  "8.3": [
-    "desktop-shell/Sem internet"
   ],
   "9.1": [
     "adaptive-scheduling/Estudo novo",

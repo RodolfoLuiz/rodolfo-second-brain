@@ -17,6 +17,7 @@ use crate::BackupCenter;
 use crate::backup::APPROVAL;
 
 const EVERY: Duration = Duration::minutes(30);
+const CANCELLED: &str = "Leitura da agenda cancelada.";
 const BUSY: &str = "Já há uma operação da agenda em andamento; espere terminar.";
 
 #[derive(Default)]
@@ -209,6 +210,8 @@ impl CalendarHost for CalendarCenter {
                 center.memory().connected = true;
                 match center.fetch_calendars(auth, cancel) {
                     Ok(()) => report("Conta conectada. Escolha as agendas das aulas.", false),
+                    // The adapter answers a cancellation as it answers a lost network.
+                    Err(_) if cancel.is_cancelled() => report(CANCELLED, false),
                     Err(error) => center.failed("calendar.list", error.into()),
                 }
             },
@@ -257,10 +260,11 @@ impl CalendarHost for CalendarCenter {
             return;
         };
         self.spawn("Buscando as agendas…", true, move |center, cancel| {
-            center
-                .fetch_calendars(auth, cancel)
-                .err()
-                .and_then(|error| center.failed("calendar.list", error.into()))
+            match center.fetch_calendars(auth, cancel) {
+                Ok(()) => None,
+                Err(_) if cancel.is_cancelled() => report(CANCELLED, false),
+                Err(error) => center.failed("calendar.list", error.into()),
+            }
         });
     }
 
@@ -274,11 +278,13 @@ impl CalendarHost for CalendarCenter {
         };
         self.spawn("Lendo a agenda…", true, move |center, cancel| {
             let source = center.source(auth, cancel);
-            match center.classes().fetch(&source) {
+            let read = center.classes().fetch(&source);
+            if cancel.is_cancelled() {
+                return report(CANCELLED, false);
+            }
+            match read {
                 Ok(reading) => {
-                    if !cancel.is_cancelled() {
-                        center.memory().reading = Some(reading);
-                    }
+                    center.memory().reading = Some(reading);
                     None
                 }
                 Err(error) => center.failed("calendar.refresh", error),

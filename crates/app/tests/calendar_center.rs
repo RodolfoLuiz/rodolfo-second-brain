@@ -57,6 +57,7 @@ struct World {
     database: Database,
     google: Arc<FakeGoogle>,
     center: CalendarCenter,
+    clock: Arc<FakeClock>,
 }
 
 fn idle(center: &CalendarCenter) {
@@ -72,7 +73,8 @@ fn world() -> World {
     let dir = tempfile::tempdir().expect("tempdir");
     let data = DataRoot::new(dir.path().to_owned());
     let database = open_data(&data).expect("data");
-    let clock: Arc<dyn Clock> = Arc::new(FakeClock::new(datetime!(2026-03-10 12:00 UTC), offset!(-3)));
+    let time = Arc::new(FakeClock::new(datetime!(2026-03-10 12:00 UTC), offset!(-3)));
+    let clock: Arc<dyn Clock> = time.clone();
     let ids: Arc<dyn IdGenerator> = Arc::new(UuidV7Generator::new(clock.clone()));
     let google = Arc::new(FakeGoogle::start());
     google.add_calendar(AULAS, "Aulas");
@@ -123,6 +125,7 @@ fn world() -> World {
         database,
         google,
         center,
+        clock: time,
     }
 }
 
@@ -164,4 +167,73 @@ fn ao_fechar_o_app_a_leitura_e_abandonada() {
         world.center.overview().working.is_none(),
         "nothing starts after closing"
     );
+}
+
+fn lists(world: &World) -> usize {
+    let requests = world.google.requests();
+    let lists = requests.iter().filter(|one| one.path.ends_with("/events"));
+    lists.count()
+}
+
+#[test]
+fn a_cancelled_reading_does_not_blame_the_network() {
+    let world = world();
+    world
+        .google
+        .respond("GET /calendar", 503, "backendError", None, usize::MAX);
+    world.center.refresh();
+    let started = Instant::now();
+    while lists(&world) == 0 {
+        assert!(started.elapsed() < Duration::from_secs(20), "never asked");
+        thread::sleep(Duration::from_millis(5));
+    }
+
+    world.center.cancel();
+    idle(&world.center);
+
+    let report = world.center.overview().report.expect("report");
+    assert_eq!(report.text, "Leitura da agenda cancelada.");
+    assert!(!report.failure);
+    assert!(!world.center.collect());
+    assert_eq!(events(&world), 0);
+}
+
+#[test]
+fn the_calendar_is_read_again_every_half_hour() {
+    let world = world();
+    let due = |after: time::Duration| {
+        world.clock.advance(after);
+        world.center.refresh_if_due();
+        idle(&world.center);
+        world.center.collect();
+        lists(&world)
+    };
+
+    let first = due(time::Duration::ZERO);
+    assert_eq!(events(&world), 1);
+    assert_eq!(due(time::Duration::minutes(29)), first);
+    assert_eq!(due(time::Duration::seconds(59)), first);
+    assert!(due(time::Duration::seconds(1)) > first);
+}
+
+#[test]
+fn a_cancelled_list_of_calendars_does_not_blame_the_network_either() {
+    let world = world();
+    world
+        .google
+        .respond("GET /calendar", 503, "backendError", None, usize::MAX);
+    let asked = world.google.requests().len();
+    world.center.list();
+    let started = Instant::now();
+    while world.google.requests().len() == asked {
+        assert!(started.elapsed() < Duration::from_secs(20), "never asked");
+        thread::sleep(Duration::from_millis(5));
+    }
+
+    world.center.cancel();
+    idle(&world.center);
+
+    let report = world.center.overview().report.expect("report");
+    assert_eq!(report.text, "Leitura da agenda cancelada.");
+    assert!(!report.failure);
 }

@@ -1,6 +1,7 @@
 #![allow(dead_code)]
 
 use std::ffi::{OsStr, OsString};
+use std::path::Path;
 use std::process::Stdio;
 use std::sync::Arc;
 
@@ -111,9 +112,22 @@ pub fn runtime() -> Runtime {
 }
 
 pub fn connect(arguments: &[impl AsRef<OsStr>], environment: &[(&str, String)]) -> Client {
+    connect_from(None, arguments, environment)
+}
+
+pub fn connect_from(
+    directory: Option<&Path>,
+    arguments: &[impl AsRef<OsStr>],
+    environment: &[(&str, String)],
+) -> Client {
     let runtime = runtime();
     let service = runtime.block_on(async {
         let mut command = tokio::process::Command::new(SERVER);
+        // Set by the tool these tests may be running under.
+        command.env_remove("CLAUDE_PROJECT_DIR");
+        if let Some(directory) = directory {
+            command.current_dir(directory);
+        }
         command
             .args(arguments)
             .envs(environment.iter().map(|(name, value)| (name, value)))

@@ -8,7 +8,9 @@ use time::format_description::well_known::Rfc3339;
 use time::{Duration, OffsetDateTime};
 
 use crate::backup::{fill, open_backup};
+use crate::cards::Seed;
 use crate::harness::{App, Home, serial, wait_for};
+use crate::search::{ask, open_search, written};
 
 const AULAS: &str = "aulas@group.calendar.google.invalid";
 
@@ -27,6 +29,11 @@ fn hours(from_now: i64) -> String {
 
 impl Agenda {
     fn new() -> Self {
+        Self::over(|_| {})
+    }
+
+    // `prepare` fills the data before the app opens them.
+    fn over(prepare: impl FnOnce(&Home)) -> Self {
         let google = FakeGoogle::start();
         google.add_calendar(AULAS, "Aulas");
         google.add_calendar("pessoal@exemplo.invalid", "Pessoal");
@@ -34,6 +41,7 @@ impl Agenda {
         google.put_event(AULAS, "ml_2", "ML T2", &hours(170), &hours(171));
         google.put_event(AULAS, "dentista", "Dentista", &hours(5), &hours(6));
         let home = Home::new();
+        prepare(&home);
         let mut command = home.command();
         command.env("BRAIN_TEST_GOOGLE_PORT", google.port().to_string());
         command.env("BRAIN_TEST_BROWSER", home.path().join("navegador.txt"));
@@ -286,6 +294,29 @@ fn aula_com_nota() {
 }
 
 #[test]
+fn a_note_shows_the_class_it_was_written_for() {
+    let _serial = serial();
+    let mut agenda = Agenda::with_classes();
+    agenda.take_note();
+    press(&mut agenda.app, "Abrir nota de ML T1");
+    agenda.app.wait("document.getElementById('note-title') !== null");
+    agenda.app.wait_editor();
+
+    agenda.app.tab_to("Relações");
+    agenda.app.enter();
+
+    agenda.app.wait_text("#related", "Aula");
+    agenda.app.wait_text("#related", "ML T1 · ");
+    agenda.app.wait_text("#related", "aula anotada nesta nota");
+    agenda.app.screenshot("89-relacoes-aula");
+    let label = agenda.app.text("#related button.name");
+    agenda.app.tab_to(label.trim());
+    agenda.app.enter();
+    agenda.app.wait_text("h1", "Aulas de ML");
+    agenda.app.close();
+}
+
+#[test]
 fn aula_remarcada() {
     let _serial = serial();
     let mut agenda = Agenda::with_classes();
@@ -362,6 +393,68 @@ fn sem_rede() {
     agenda.open_classes_here();
     agenda.update();
     agenda.app.wait("document.getElementById('calendar-report') === null");
+    agenda.app.close();
+}
+
+#[test]
+fn a_reading_can_be_cancelled() {
+    let _serial = serial();
+    let mut agenda = Agenda::with_classes();
+    agenda.google.drop_calendar(usize::MAX);
+    agenda.update();
+
+    press(&mut agenda.app, "Cancelar");
+
+    agenda.app.wait_text("#calendar-report", "Leitura da agenda cancelada.");
+    agenda.app.wait_text("#class-list", "ML T1");
+    agenda.app.screenshot("90-cancelada");
+    agenda.app.close();
+}
+
+// Nothing answers on the network from here on: everything of the person's keeps working.
+#[test]
+fn sem_internet() {
+    let _serial = serial();
+    let mut agenda = Agenda::over(|home| {
+        let seed = Seed::days_ago(home, 0);
+        let ml = seed.study("ML");
+        written(home, &seed, ml, "Gradiente", "O quasar desce o gradiente.");
+        seed.basic(ml, "Pergunta sem rede", "Resposta sem rede");
+    });
+    agenda.connected();
+    agenda.open_classes("ML");
+    agenda.add_rule("ML");
+    agenda.app.wait_text("#class-list", "ML T1");
+    agenda.google.drop_calendar(usize::MAX);
+
+    agenda.app.control('1');
+    agenda.app.wait("document.activeElement?.id === 'new-space'");
+    agenda.app.open_space("ML");
+    agenda.app.open_note("Gradiente");
+    agenda.app.escape();
+    agenda.app.wait("document.activeElement?.id === 'new-note'");
+    agenda.app.create_note("Escrita sem rede");
+    agenda.app.back_to_space();
+    agenda.app.wait_text("#notes", "Escrita sem rede");
+
+    press(&mut agenda.app, "Revisar (1)");
+    agenda.app.wait("document.activeElement?.id === 'reveal'");
+    agenda.app.key(" ", "Space", 32, " ");
+    agenda.app.wait("document.activeElement?.id === 'rate-good'");
+    agenda.app.key("3", "Digit3", 51, "3");
+    agenda
+        .app
+        .wait("document.querySelector('.rate') === null && document.getElementById('rate-good') === null");
+
+    open_search(&mut agenda.app);
+    ask(&mut agenda.app, "quasar");
+    agenda.app.wait_text("#search-results", "O quasar desce o gradiente.");
+
+    agenda.open_classes("ML");
+    agenda.update();
+    agenda.app.wait_text("#calendar-report", "agenda agora");
+    agenda.app.wait_text("#class-list", "ML T1");
+    agenda.app.screenshot("91-sem-internet");
     agenda.app.close();
 }
 

@@ -56,6 +56,14 @@ impl Assistant {
         }))
     }
 
+    pub fn brain<T>(&self, work: impl FnOnce(&BrainIndex<'_>) -> T) -> T {
+        work(&BrainIndex {
+            index: self.index.as_ref(),
+            library: Library::new(self.notes.as_ref(), self.books.as_ref()),
+            ids: self.ids.as_ref(),
+        })
+    }
+
     // Writes what a finished Sync covered and the brain lacks, then the vectors of whatever misses them.
     // `spaces` are every space, so that a change of model waits for all of them.
     pub fn index(&self, spaces: &[SpaceId], catch_up: bool, cancel: &CancelToken) -> Result<(), IndexingError> {

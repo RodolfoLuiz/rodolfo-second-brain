@@ -93,3 +93,19 @@ consulta de um evento excluído, e os eventos de dia inteiro e recorrentes.
 - Na agenda do Google nada foi criado nem alterado pelo app.
 - **Desconectar** tira o acesso em <https://myaccount.google.com/connections> (confira se o backup continuou
   conectado) e as aulas e notas continuam no app.
+
+## 7.4: o servidor MCP no Claude Code
+
+**O que falta.** O escopo pelo repositório foi testado com o binário real e um cliente de teste. Falta conferir com o
+Claude Code, sobretudo em que pasta ele inicia o servidor registrado para todos os projetos.
+
+**Passo a passo.**
+
+1. No app, abra um projeto e ligue a pasta de um repositório seu.
+2. Registre o servidor como em `docs/mcp.md`, sem `--space`.
+3. Abra o Claude Code em uma subpasta desse repositório e peça para listar os espaços do brain.
+
+**Como conferir.**
+
+- `/mcp` mostra o servidor conectado e a lista traz só o projeto ligado.
+- Em uma pasta sem repositório ligado, a resposta explica como configurar.

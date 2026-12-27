@@ -1,5 +1,6 @@
 use kernel::{NoteId, SpaceId};
 use notes::{NoteError, NoteRepositoryError};
+use reading::{BookRepositoryError, ReadingError};
 use spaces::SpaceError;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,6 +36,25 @@ pub fn note_code(error: &NoteError) -> &'static str {
         NoteError::Reach(_) => "reach",
         NoteError::Blob(_) => "blob",
         NoteError::Export(_) => "export",
+    }
+}
+
+pub fn reading_code(error: &ReadingError) -> &'static str {
+    match error {
+        ReadingError::SpaceNotFound => "space_not_found",
+        ReadingError::SpaceArchived => "space_archived",
+        ReadingError::NotAStudy => "not_a_study",
+        ReadingError::BookNotFound => "book_not_found",
+        ReadingError::AnnotationNotFound => "annotation_not_found",
+        ReadingError::NoteWouldBeLost => "note_would_be_lost",
+        ReadingError::EmptyQuote => "empty_quote",
+        ReadingError::QuoteTooLong => "quote_too_long",
+        ReadingError::Conflict => "conflict",
+        ReadingError::Epub(_) => "epub",
+        ReadingError::Repository(BookRepositoryError::Storage(_)) => "storage",
+        ReadingError::Repository(_) => "repository",
+        ReadingError::Studies(_) => "studies",
+        ReadingError::Blob(_) => "blob",
     }
 }
 

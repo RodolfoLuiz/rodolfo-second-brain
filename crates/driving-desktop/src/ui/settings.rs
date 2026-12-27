@@ -3,7 +3,7 @@ use dioxus::prelude::*;
 use super::controller::focus;
 use super::{Boot, Ctl};
 
-const SHORTCUTS: [(&str, &str); 10] = [
+const SHORTCUTS: [(&str, &str); 19] = [
     ("Ctrl+1 a Ctrl+5", "Estudos, Projetos, Revisão, Busca e Configurações"),
     ("Tab e Shift+Tab", "Ir para o próximo controle ou o anterior"),
     ("Enter ou Espaço", "Acionar o controle em foco"),
@@ -12,7 +12,19 @@ const SHORTCUTS: [(&str, &str); 10] = [
     ("Ctrl+E", "Alternar entre editar e visualizar"),
     ("Ctrl+S", "Salvar agora (o app também salva sozinho)"),
     ("Ctrl+Enter", "Seguir a ligação sob o cursor"),
-    ("Esc", "Fechar a localização ou voltar"),
+    ("Ctrl+L", "Livros do estudo atual"),
+    ("← → PageUp PageDown Espaço", "No livro: voltar e avançar a página"),
+    ("T, M, Ctrl+F", "No livro: sumário, marcações e busca"),
+    ("+ e -", "No livro: tamanho da letra"),
+    ("B", "No livro: marcar ou desmarcar a página"),
+    (
+        "1 a 4",
+        "Com um trecho selecionado: realçar em amarelo, verde, azul ou rosa",
+    ),
+    ("U", "Com um trecho selecionado: sublinhar"),
+    ("N", "Com um trecho selecionado: escrever uma nota"),
+    ("Delete", "Com uma marcação escolhida no texto: remover"),
+    ("Esc", "Fechar o que estiver aberto ou voltar"),
     ("F1", "Abrir esta tela"),
 ];
 

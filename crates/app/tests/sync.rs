@@ -9,7 +9,7 @@ use std::time::Duration;
 use adapter_llm::{ClaudeCode, ClaudeCodeConfig};
 use adapter_sqlite::SqliteSettings;
 use adapter_system::SystemClock;
-use app::SpaceStudies;
+use app::CardStudies;
 use cards::{
     CardContent, CardDraft, CardRepository, Cards, DraftInbox, DraftRepository, Drafting, DraftingPorts, Generation,
     Ports, Proposal, ProposalPorts, Proposals, Rating,
@@ -84,7 +84,7 @@ impl App {
     fn with<T>(&self, work: impl FnOnce(Synchronizer<'_>) -> T) -> T {
         let database = &self.world.database;
         let spaces = database.spaces();
-        let studies = SpaceStudies(Spaces::new(&spaces, self.world.ids.as_ref()));
+        let studies = CardStudies(Spaces::new(&spaces, self.world.ids.as_ref()));
         let (queue, inbox, origins) = (database.sync_queue(), database.drafts(), database.origins());
         let (notes, books) = (database.notes(), database.books());
         let settings = SqliteSettings::new(database.clone());
@@ -230,7 +230,7 @@ fn nota_alterada_com_cards_em_revisao() {
     let draft = app.drafts(ml).remove(0);
     let database = &app.world.database;
     let spaces = database.spaces();
-    let studies = SpaceStudies(Spaces::new(&spaces, app.world.ids.as_ref()));
+    let studies = CardStudies(Spaces::new(&spaces, app.world.ids.as_ref()));
     let (inbox, repository) = (database.drafts(), database.cards());
     let drafting = Drafting::new(DraftingPorts {
         drafts: &inbox,
@@ -427,7 +427,7 @@ fn mesma_proposta_por_caminhos_diferentes() {
     assert_eq!(by_tool["rejected"][0]["field"], "front");
     assert_eq!(app.drafts(ml), []);
     let spaces = app.world.database.spaces();
-    let studies = SpaceStudies(Spaces::new(&spaces, app.world.ids.as_ref()));
+    let studies = CardStudies(Spaces::new(&spaces, app.world.ids.as_ref()));
     let (inbox, origins) = (app.world.database.drafts(), app.world.database.origins());
     let proposals = Proposals::new(ProposalPorts {
         inbox: &inbox,

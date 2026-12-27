@@ -1,20 +1,4 @@
 {
-  "2.5": [
-    "epub-reader/Livro com script"
-  ],
-  "2.6": [
-    "epub-reader/Adicionar um livro",
-    "epub-reader/Arquivo inválido",
-    "epub-reader/Livro com DRM",
-    "epub-reader/Retomar a leitura"
-  ],
-  "2.7": [
-    "epub-reader/Anotações isoladas",
-    "epub-reader/Sublinhado persistente",
-    "epub-reader/Remover um sublinhado",
-    "epub-reader/Voltar ao trecho",
-    "epub-reader/Trecho não localizado"
-  ],
   "2.8": [
     "epub-reader/Remover livro sem marcações",
     "epub-reader/Remover livro com marcações",

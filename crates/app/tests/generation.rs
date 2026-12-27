@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use adapter_llm::{ClaudeCode, ClaudeCodeConfig};
 use adapter_sqlite::SqliteSettings;
 use adapter_system::SystemClock;
-use app::SpaceStudies;
+use app::CardStudies;
 use cards::{CardDraft, DraftInbox, DraftRepository};
 use kernel::{Sha256, SourceRef, SpaceId, SyncRunId};
 use serde_json::{Value, json};
@@ -93,7 +93,7 @@ impl Generation {
     fn with_worker<T>(&self, work: impl FnOnce(Worker<'_>) -> T) -> T {
         let database = &self.world.database;
         let spaces = database.spaces();
-        let studies = SpaceStudies(Spaces::new(&spaces, self.world.ids.as_ref()));
+        let studies = CardStudies(Spaces::new(&spaces, self.world.ids.as_ref()));
         let (queue, inbox, origins) = (database.sync_queue(), database.drafts(), database.origins());
         let settings = SqliteSettings::new(database.clone());
         work(Worker::new(WorkerPorts {

@@ -18,6 +18,28 @@ const withoutBundledFont: Plugin = {
   },
 };
 
+const FOLIATE = join(root, "vendor", "foliate-js");
+const UPSTREAM_SANDBOX = "setAttribute('sandbox', 'allow-same-origin allow-scripts')";
+const SECTION_SANDBOX = "setAttribute('sandbox', 'allow-same-origin')";
+const UNUSED = /^\.\/(comic-book|fb2|mobi|pdf|tts|vendor\/fflate)\.js$/;
+
+const foliate: Plugin = {
+  name: "foliate",
+  setup(builder) {
+    builder.onResolve({ filter: /^foliate\// }, ({ path }) => ({ path: join(FOLIATE, path.slice("foliate/".length)) }));
+    builder.onResolve({ filter: UNUSED }, ({ path }) => ({ path, namespace: "unused" }));
+    builder.onLoad({ filter: /.*/, namespace: "unused" }, () => ({ contents: "export {};", loader: "js" }));
+    builder.onResolve({ filter: /^\.\/vendor\/zip\.js$/ }, () =>
+      builder.resolve("@zip.js/zip.js/lib/zip-core.js", { resolveDir: root, kind: "import-statement" }),
+    );
+    builder.onLoad({ filter: /(paginator|fixed-layout)\.js$/ }, ({ path }) => {
+      const source = readFileSync(path, "utf8");
+      if (source.split(UPSTREAM_SANDBOX).length !== 2) throw new Error(`sandbox not found once in ${path}`);
+      return { contents: source.replace(UPSTREAM_SANDBOX, SECTION_SANDBOX), loader: "js" };
+    });
+  },
+};
+
 function lf(text: string): string {
   return text.replace(/\r\n?/g, "\n").trimEnd();
 }
@@ -46,29 +68,41 @@ function licenseNotices(inputs: string[]): string {
     const license = chooseLicense(name, manifest.license);
     return `${name} ${manifest.version}\nLicense: ${license}\n\n${texts.join("\n\n")}\n`;
   });
+  if (inputs.some((input) => input.startsWith("vendor/foliate-js/"))) {
+    const text = lf(readFileSync(join(FOLIATE, "LICENSE"), "utf8"));
+    notices.push(`foliate-js 78914aef4466eb960965702401634c2cb348e9b1\nLicense: MIT\n\n${text}\n`);
+  }
   return [...new Set(notices)].sort().join(`\n${"-".repeat(80)}\n\n`);
 }
 
 export async function bundle(outdir: string): Promise<void> {
-  const result = await build({
+  const shared = {
     absWorkingDir: root,
-    entryPoints: { editor: "src/main.ts" },
     outdir,
     bundle: true,
     minify: true,
     format: "iife",
-    globalName: "BrainEditor",
     target: "chrome120",
     charset: "utf8",
     legalComments: "none",
     metafile: true,
     logLevel: "warning",
-    plugins: [withoutBundledFont],
-  });
-  const inputs = Object.values(result.metafile.outputs).flatMap((output) =>
-    Object.entries(output.inputs)
-      .filter(([, input]) => input.bytesInOutput > 0)
-      .map(([path]) => path),
+  } as const;
+  const results = [
+    await build({
+      ...shared,
+      entryPoints: { editor: "src/main.ts" },
+      globalName: "BrainEditor",
+      plugins: [withoutBundledFont],
+    }),
+    await build({ ...shared, entryPoints: { reader: "src/reader/main.ts" }, plugins: [foliate] }),
+  ];
+  const inputs = results.flatMap((result) =>
+    Object.values(result.metafile.outputs).flatMap((output) =>
+      Object.entries(output.inputs)
+        .filter(([, input]) => input.bytesInOutput > 0)
+        .map(([path]) => path),
+    ),
   );
   writeFileSync(join(outdir, "THIRD_PARTY_LICENSES.txt"), licenseNotices(inputs));
 }

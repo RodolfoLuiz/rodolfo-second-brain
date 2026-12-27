@@ -3,9 +3,9 @@ use kernel::SpaceId;
 use spaces::{SpaceKind, Spaces};
 
 #[derive(Clone, Copy)]
-pub struct SpaceStudies<'a>(pub Spaces<'a>);
+pub struct CardStudies<'a>(pub Spaces<'a>);
 
-impl Studies for SpaceStudies<'_> {
+impl Studies for CardStudies<'_> {
     fn state(&self, space: SpaceId) -> Result<StudyState, StudiesError> {
         let found = self.0.list().map_err(unavailable)?;
         let found = found.into_iter().find(|one| one.id == space);

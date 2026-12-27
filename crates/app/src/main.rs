@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use adapter_system::{FileLog, Instance, request_focus};
 use app::{Layout, compose, home_folder, log_panics_without_their_message, webview_overrides};
+use driving_desktop::reader::serve::guards;
 use driving_desktop::window::{About, Launch, run};
 
 const LOG_BYTES: u64 = 1024 * 1024;
@@ -64,5 +65,12 @@ fn main() -> ExitCode {
         debugging_port: cfg!(debug_assertions) && std::env::var_os("BRAIN_TEST_DEBUG_PORT").is_some(),
         webview_folder: layout.webview,
         focus_requested: Rc::new(move || instance.take_focus_request()),
+        guards: guards(
+            std::env::var("BRAIN_TEST_READER_OFF").ok().as_deref(),
+            cfg!(debug_assertions),
+        ),
+        picked: std::env::var_os("BRAIN_TEST_PICK")
+            .filter(|_| cfg!(debug_assertions))
+            .map(Into::into),
     })
 }

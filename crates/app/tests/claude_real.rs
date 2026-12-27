@@ -14,7 +14,7 @@ use std::time::Duration;
 use adapter_llm::{ClaudeCode, ClaudeCodeConfig, locate};
 use adapter_sqlite::SqliteSettings;
 use adapter_system::SystemClock;
-use app::SpaceStudies;
+use app::CardStudies;
 use cards::{DraftInbox, DraftRepository};
 use kernel::{Sha256, SourceRef, SpaceId};
 use serde_json::Value;
@@ -187,7 +187,7 @@ impl Study {
         providers.register_cards(DEFAULT_PROVIDER, Arc::new(provider));
         let database = &self.world.database;
         let spaces = database.spaces();
-        let studies = SpaceStudies(Spaces::new(&spaces, self.world.ids.as_ref()));
+        let studies = CardStudies(Spaces::new(&spaces, self.world.ids.as_ref()));
         let (queue, inbox, origins) = (database.sync_queue(), database.drafts(), database.origins());
         let settings = SqliteSettings::new(database.clone());
         let worker = Worker::new(WorkerPorts {

@@ -13,7 +13,7 @@ use notes::{Notes, Ports};
 use spaces::Spaces;
 use sync::{RECEIPT_VARIABLE, TASK_VARIABLE, TaskEnvelope};
 
-use crate::{Layout, SpaceStudies, SpacesReach};
+use crate::{CardStudies, Layout, SpacesReach};
 
 const USAGE: &str =
     "uso: rodolfo-second-brain-mcp [--home <pasta>] --space <nome ou id> [--space ...] [--profile cards]";
@@ -43,7 +43,7 @@ impl Sessions for McpSessions {
         let blobs = FsBlobStore::new(self.layout.data.blobs());
         let spaces = Spaces::new(&spaces, self.ids.as_ref());
         let reach = SpacesReach(spaces);
-        let studies = SpaceStudies(spaces);
+        let studies = CardStudies(spaces);
         run(Session {
             spaces,
             notes: Notes::new(Ports {

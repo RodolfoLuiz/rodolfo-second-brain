@@ -1,0 +1,496 @@
+import { compare } from "foliate/epubcfi.js";
+import { Overlayer } from "foliate/overlayer.js";
+import "foliate/view.js";
+import type { TocItem, View } from "foliate/view.js";
+import type { Anchor, Mark, MarkAction, ReaderCommand, ReaderMessage, TocEntry } from "./messages.ts";
+import { sanitizeResource } from "./sanitize.ts";
+import { bookStyles } from "./styles.ts";
+import { bodyText, context, pageStart, rangeAt } from "./text.ts";
+import { createToolbar, SHORTCUTS } from "./toolbar.ts";
+
+const COLORS = { yellow: "#ffd400", green: "#3ccf5e", blue: "#48b9f5", pink: "#ff6fae" };
+const HOST_KEYS = new Set(["escape", "t", "m", "b", "+", "=", "-", "f1", "/"]);
+const HOST_CONTROL_KEYS = new Set(["1", "2", "3", "4", "5", "f", "p", "n", "s", "e"]);
+const MAX_HITS = 500;
+const MAX_TOC = 2000;
+const WHEEL_STEP = 40;
+const WHEEL_PAUSE = 200;
+
+type Command<T extends ReaderCommand["type"]> = Extract<ReaderCommand, { type: T }>;
+type Target = { kind: "selection"; anchor: Anchor; clear: () => void } | { kind: "mark"; id: string; cfi: string };
+
+export function startReader(view: Window): void {
+  const page = view.document;
+  const { hostOrigin = "", off = "" } = page.body.dataset;
+  const weakened = new Set(off.split(","));
+  const send = (message: ReaderMessage) => view.parent.postMessage(message, hostOrigin);
+
+  if (weakened.has("sandbox")) {
+    const set = Element.prototype.setAttribute;
+    HTMLIFrameElement.prototype.setAttribute = function (name: string, value: string) {
+      set.call(this, name, name === "sandbox" ? `allow-same-origin ${"allow-scripts"}` : value);
+    };
+  }
+
+  const gutter = (id: string, label: string, glyph: string, forward: boolean) => {
+    const button = page.createElement("button");
+    button.id = id;
+    button.type = "button";
+    button.className = "gutter";
+    button.setAttribute("aria-label", label);
+    button.title = label;
+    button.textContent = glyph;
+    button.addEventListener("click", () => turn(forward));
+    return button;
+  };
+  const stage = page.createElement("main");
+  stage.id = "stage";
+  page.body.append(
+    gutter("previous", "Página anterior", "‹", false),
+    stage,
+    gutter("next", "Próxima página", "›", true),
+  );
+  const toolbar = createToolbar(page, (action) => act(action));
+
+  let reader: View | null = null;
+  let bookId = "";
+  let readOnly = false;
+  let target: Target | null = null;
+  let marks = new Map<string, Mark>();
+  let userMoves = 0;
+  let search = 0;
+  let wheel = 0;
+  let turnedAt = 0;
+  let quiet = false;
+  let turns: Promise<unknown> = Promise.resolve();
+  let waiting = 0;
+  const documents = new Map<number, Promise<Document>>();
+
+  const hide = () => {
+    target = null;
+    toolbar.hide();
+  };
+
+  const act = (action: MarkAction) => {
+    const chosen = target;
+    if (!chosen || readOnly) return;
+    if (chosen.kind === "mark") {
+      send({ type: "markCommand", bookId, id: chosen.id, action });
+    } else {
+      if (action === "remove") return;
+      const style = action === "note" ? "yellow" : action;
+      send({ type: "mark", bookId, anchor: chosen.anchor, style, note: action === "note" });
+      chosen.clear();
+    }
+    hide();
+    reader?.renderer.getContents()[0]?.doc.getSelection()?.removeAllRanges();
+  };
+
+  const move = async (action: () => Promise<unknown>) => {
+    userMoves++;
+    try {
+      await action();
+    } finally {
+      userMoves--;
+    }
+  };
+
+  const paged = (action: (book: View) => Promise<unknown>) => {
+    hide();
+    const book = reader;
+    if (!book || waiting >= 2) return;
+    waiting++;
+    turns = turns
+      .then(() => move(() => action(book)))
+      .catch(() => undefined)
+      .finally(() => waiting--);
+  };
+
+  const turn = (forward: boolean) => paged((book) => (forward ? book.next() : book.prev()));
+
+  const around = (range: Range): DOMRect => {
+    const rect = range.getBoundingClientRect();
+    const frame = range.startContainer.ownerDocument?.defaultView?.frameElement?.getBoundingClientRect();
+    return new DOMRect(rect.left + (frame?.left ?? 0), rect.top + (frame?.top ?? 0), rect.width, rect.height);
+  };
+
+  const isShown = (range: Range): boolean => {
+    const bounds = stage.getBoundingClientRect();
+    return [...range.getClientRects()].some((rect) => {
+      const frame = range.startContainer.ownerDocument?.defaultView?.frameElement?.getBoundingClientRect();
+      const x = rect.left + (frame?.left ?? 0) + rect.width / 2;
+      return rect.width > 0 && x > bounds.left && x < bounds.right;
+    });
+  };
+
+  const documentOf = (book: View, index: number) => {
+    let found = documents.get(index);
+    if (!found) {
+      const create = book.book.sections[index]?.createDocument;
+      if (!create) return Promise.reject(new Error("no section"));
+      found = create();
+      documents.set(index, found);
+    }
+    return found;
+  };
+
+  const report = (reason: string) => {
+    const book = reader;
+    const location = book?.lastLocation;
+    const contents = book?.renderer.getContents()[0];
+    if (!book || !location || !contents) return;
+    const chapter = location.tocItem?.label?.trim() ?? "";
+    const start = pageStart(location.range, isShown);
+    const anchor: Anchor = start
+      ? { cfi: book.getCFI(contents.index, start), quote: start.toString(), ...context(start), chapter }
+      : { cfi: location.cfi, quote: "", before: "", after: "", chapter };
+    const bookmarks = [...marks.values()]
+      .filter((mark) => mark.style === "bookmark")
+      .filter((mark) => {
+        try {
+          const { index, anchor: resolve } = book.resolveCFI(mark.cfi);
+          if (index !== contents.index) return false;
+          const range = resolve(contents.doc);
+          const { range: page } = location;
+          return page.comparePoint(range.startContainer, range.startOffset) === 0;
+        } catch {
+          return false;
+        }
+      })
+      .map((mark) => mark.id);
+    const moved = userMoves > 0 || reason === "page" || reason === "snap" || reason === "scroll";
+    const fraction = Number.isFinite(location.fraction) ? Math.min(1, Math.max(0, location.fraction as number)) : 0;
+    send({ type: "relocated", bookId, page: anchor, fraction, moved, bookmarks });
+  };
+
+  const onKey = (event: KeyboardEvent) => {
+    const key = event.key.toLowerCase();
+    if (event.altKey) return;
+    if (event.ctrlKey || event.metaKey) {
+      if (!HOST_CONTROL_KEYS.has(key)) return;
+      event.preventDefault();
+      send({ type: "key", key, ctrl: true, shift: event.shiftKey });
+      return;
+    }
+    const pressed = (event.target as Element | null)?.localName === "button";
+    if (pressed && (key === " " || key === "enter")) return;
+    const action = SHORTCUTS[key];
+    if (toolbar.visible() && action) {
+      event.preventDefault();
+      act(action);
+      return;
+    }
+    if (toolbar.visible() && key === "escape") {
+      event.preventDefault();
+      hide();
+      reader?.renderer.getContents()[0]?.doc.getSelection()?.removeAllRanges();
+      return;
+    }
+    if (event.shiftKey && key.startsWith("arrow")) return;
+    if (key === "arrowright" || key === "arrowleft") {
+      event.preventDefault();
+      paged((book) => (key === "arrowright" ? book.goRight() : book.goLeft()));
+    } else if (key === "pagedown" || (key === " " && !event.shiftKey)) {
+      event.preventDefault();
+      turn(true);
+    } else if (key === "pageup" || (key === " " && event.shiftKey)) {
+      event.preventDefault();
+      turn(false);
+    } else if (HOST_KEYS.has(key)) {
+      event.preventDefault();
+      send({ type: "key", key, ctrl: false, shift: event.shiftKey });
+    }
+  };
+
+  const onWheel = (event: WheelEvent) => {
+    if (event.ctrlKey) return;
+    event.preventDefault();
+    wheel += Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
+    if (Math.abs(wheel) < WHEEL_STEP || event.timeStamp - turnedAt < WHEEL_PAUSE) return;
+    const forward = wheel > 0;
+    wheel = 0;
+    turnedAt = event.timeStamp;
+    turn(forward);
+  };
+
+  const onSelection = (doc: Document, index: number) => {
+    if (quiet) return;
+    const book = reader;
+    const selection = doc.getSelection();
+    const range = selection && !selection.isCollapsed && selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
+    if (!book || readOnly || !range || !range.toString().trim()) {
+      if (target?.kind === "selection") hide();
+      return;
+    }
+    const cfi = book.getCFI(index, range);
+    const existing = [...marks.values()].find((mark) => mark.cfi === cfi && mark.style !== "bookmark");
+    if (existing) {
+      target = { kind: "mark", id: existing.id, cfi };
+    } else {
+      const chapter = book.getProgressOf(index, range).tocItem?.label?.trim() ?? "";
+      const anchor = { cfi, quote: range.toString(), ...context(range), chapter };
+      target = { kind: "selection", anchor, clear: () => selection?.removeAllRanges() };
+    }
+    toolbar.show(around(range), target.kind === "mark");
+  };
+
+  const onLoad = (doc: Document, index: number) => {
+    let pending = 0;
+    let pressed = false;
+    const later = () => {
+      view.clearTimeout(pending);
+      pending = view.setTimeout(() => {
+        if (!pressed) onSelection(doc, index);
+      }, 120);
+    };
+    doc.addEventListener("selectionchange", later);
+    doc.addEventListener("pointerdown", () => {
+      pressed = true;
+      quiet = false;
+      hide();
+    });
+    doc.addEventListener("pointerup", () => {
+      pressed = false;
+      later();
+    });
+    doc.addEventListener("keydown", onKey);
+    doc.addEventListener("wheel", onWheel, { passive: false });
+    const link = (event: Event) => (event.target as Element | null)?.closest?.("a, area") ?? null;
+    doc.addEventListener("auxclick", (event) => {
+      if (link(event)) event.preventDefault();
+    });
+    doc.addEventListener(
+      "click",
+      (event) => {
+        const found = link(event);
+        if (!found) return;
+        event.preventDefault();
+        const outside = found.getAttributeNS("http://www.w3.org/1999/xlink", "href");
+        if (!found.hasAttribute("href") && outside?.startsWith("externo:")) {
+          send({ type: "external", bookId, url: outside.slice("externo:".length) });
+        }
+      },
+      true,
+    );
+  };
+
+  const addOverlay = (book: View, mark: Mark, remove = false) =>
+    mark.style === "bookmark"
+      ? Promise.resolve()
+      : book.addAnnotation({ value: mark.cfi }, remove).catch(() => undefined);
+
+  const draw = (rects: Iterable<DOMRect>, options: { mark: Mark }): SVGElement => {
+    const { mark } = options;
+    const group = page.createElementNS("http://www.w3.org/2000/svg", "g");
+    group.setAttribute("data-mark", mark.id);
+    group.setAttribute("data-style", mark.style);
+    const list = [...rects];
+    if (mark.style === "underline") group.append(Overlayer.underline(list, { color: "#0550ae", width: 2 }));
+    else if (mark.style !== "bookmark") group.append(Overlayer.highlight(list, { color: COLORS[mark.style] }));
+    const last = list.at(-1);
+    if (mark.note && last) {
+      const dot = page.createElementNS("http://www.w3.org/2000/svg", "circle");
+      dot.setAttribute("cx", String(last.right + 1));
+      dot.setAttribute("cy", String(last.top + 3));
+      dot.setAttribute("r", "3.5");
+      dot.setAttribute("fill", "#0550ae");
+      group.append(dot);
+    }
+    return group;
+  };
+
+  const contentsOf = (items: TocItem[], depth: number, out: TocEntry[]) => {
+    for (const item of items) {
+      if (out.length >= MAX_TOC) break;
+      const label = item.label?.trim();
+      if (label && item.href) out.push({ label: label.slice(0, 300), target: item.href, depth: Math.min(depth, 8) });
+      contentsOf(item.subitems ?? [], depth + 1, out);
+    }
+    return out;
+  };
+
+  const open = async (command: Command<"open">) => {
+    bookId = command.bookId;
+    readOnly = command.readOnly;
+    const response = await view.fetch(command.url);
+    if (!response.ok) throw new Error("book not served");
+    const file = new File([await response.blob()], "livro.epub", { type: "application/epub+zip" });
+    const book = document.createElement("foliate-view") as View;
+    stage.append(book);
+    reader = book;
+    book.addEventListener("load", ((event: CustomEvent<{ doc: Document; index: number }>) =>
+      onLoad(event.detail.doc, event.detail.index)) as EventListener);
+    book.addEventListener("create-overlay", () => {
+      for (const mark of marks.values()) void addOverlay(book, mark);
+    });
+    book.addEventListener("draw-annotation", ((
+      event: CustomEvent<{ draw: (f: typeof draw, o: { mark: Mark }) => void; annotation: { value: string } }>,
+    ) => {
+      const mark = [...marks.values()].find((m) => m.cfi === event.detail.annotation.value && m.style !== "bookmark");
+      if (mark) event.detail.draw(draw, { mark });
+    }) as EventListener);
+    book.addEventListener("show-annotation", ((event: CustomEvent<{ value: string; range: Range }>) => {
+      const mark = [...marks.values()].find((m) => m.cfi === event.detail.value && m.style !== "bookmark");
+      if (!mark || readOnly) return;
+      target = { kind: "mark", id: mark.id, cfi: mark.cfi };
+      toolbar.show(around(event.detail.range), true);
+    }) as EventListener);
+    book.addEventListener("external-link", ((event: CustomEvent<{ href_: string }>) => {
+      event.preventDefault();
+      send({ type: "external", bookId, url: event.detail.href_.replace(/^externo:/, "") });
+    }) as EventListener);
+    book.addEventListener("link", ((event: CustomEvent<{ href: string }>) => {
+      event.preventDefault();
+      void move(() => book.goTo(event.detail.href));
+    }) as EventListener);
+    await book.open(file);
+    if (!weakened.has("sanitize")) {
+      book.book.transformTarget.addEventListener("data", ((event: CustomEvent<{ data: unknown; type: string }>) => {
+        const detail = event.detail;
+        detail.data = Promise.resolve(detail.data).then((data) => sanitizeResource(data, String(detail.type)));
+      }) as EventListener);
+    }
+    const renderer = book.renderer;
+    renderer.setAttribute("max-column-count", "1");
+    renderer.setAttribute("max-inline-size", "720px");
+    renderer.setAttribute("margin", "28px");
+    renderer.setAttribute("gap", "5%");
+    renderer.setStyles(bookStyles(command.textSize));
+    renderer.addEventListener("relocate", ((event: CustomEvent<{ reason: string }>) =>
+      report(event.detail.reason)) as EventListener);
+    await book.init(
+      command.position ? { lastLocation: command.position, showTextStart: false } : { showTextStart: false },
+    );
+    send({ type: "opened", bookId, toc: contentsOf(book.book.toc ?? [], 0, []) });
+  };
+
+  const goTo = async (book: View, command: Command<"goTo">) => {
+    hide();
+    quiet = [...marks.values()].some((mark) => mark.cfi === command.target);
+    await move(async () => {
+      if (!command.select) {
+        await book.goTo(command.target);
+        return;
+      }
+      const resolved = book.resolveNavigation(command.target);
+      if (resolved) await book.renderer.goTo({ ...resolved, select: true });
+    });
+  };
+
+  const runSearch = async (book: View, command: Command<"search">) => {
+    const mine = ++search;
+    const current = () => mine === search && book === reader;
+    const { sequence } = command;
+    let total = 0;
+    let reported = 0;
+    for await (const result of book.search({ query: command.query })) {
+      if (!current()) return;
+      if (result === "done") break;
+      if ("progress" in result) {
+        const percent = Math.floor(result.progress * 100);
+        if (percent >= reported + 5) {
+          reported = percent;
+          send({ type: "searchProgress", bookId, sequence, percent });
+        }
+      } else {
+        const hits = result.subitems.slice(0, MAX_HITS - total).map(({ cfi, excerpt }) => ({
+          cfi,
+          before: excerpt.pre,
+          found: excerpt.match,
+          after: excerpt.post,
+        }));
+        total += hits.length;
+        send({ type: "searchResults", bookId, sequence, chapter: result.label.trim().slice(0, 300), hits });
+        if (total >= MAX_HITS) break;
+      }
+    }
+    if (current()) send({ type: "searchDone", bookId, sequence, truncated: total >= MAX_HITS });
+  };
+
+  const resolveText = async (book: View, cfi: string) => {
+    try {
+      const { index, anchor } = book.resolveCFI(cfi);
+      return anchor(await documentOf(book, index)).toString();
+    } catch {
+      return null;
+    }
+  };
+
+  const run = async (command: ReaderCommand) => {
+    if (command.type === "open") {
+      try {
+        await open(command);
+      } catch {
+        send({ type: "openFailed", bookId: command.bookId });
+      }
+      return;
+    }
+    const book = reader;
+    if (!book || command.bookId !== bookId) return;
+    switch (command.type) {
+      case "check": {
+        const checked = [];
+        for (const { id, cfi } of command.marks) checked.push({ id, text: await resolveText(book, cfi) });
+        send({ type: "checked", bookId, marks: checked });
+        break;
+      }
+      case "sectionTexts": {
+        const texts = [];
+        for (let index = 0; index < book.book.sections.length; index++) {
+          const found = await documentOf(book, index).catch(() => null);
+          texts.push(found ? bodyText(found).text : "");
+        }
+        send({ type: "sections", bookId, texts });
+        break;
+      }
+      case "locate": {
+        const found = await documentOf(book, command.section).catch(() => null);
+        const range = found ? rangeAt(found, command.start, command.end) : null;
+        const cfi = range ? book.getCFI(command.section, range) : null;
+        send({ type: "located", bookId, id: command.id, cfi });
+        break;
+      }
+      case "showMarks": {
+        for (const mark of marks.values()) await addOverlay(book, mark, true);
+        marks = new Map(command.marks.map((mark) => [mark.id, mark]));
+        for (const mark of marks.values()) await addOverlay(book, mark);
+        const ids = [...command.marks].sort((a, b) => compare(a.cfi, b.cfi)).map((mark) => mark.id);
+        send({ type: "ordered", bookId, ids });
+        report("marks");
+        break;
+      }
+      case "goTo":
+        await goTo(book, command);
+        break;
+      case "turn":
+        turn(command.forward);
+        break;
+      case "setTextSize":
+        hide();
+        book.renderer.setStyles(bookStyles(command.percent));
+        break;
+      case "search":
+        await runSearch(book, command);
+        break;
+      case "cancelSearch":
+        search++;
+        break;
+      case "clearSearch":
+        search++;
+        book.clearSearch();
+        break;
+      case "focus":
+        book.renderer.getContents()[0]?.doc.defaultView?.focus();
+        break;
+    }
+  };
+
+  view.addEventListener("message", (event: MessageEvent<ReaderCommand>) => {
+    if (event.source !== view.parent || event.origin !== hostOrigin) return;
+    void run(event.data);
+  });
+  page.addEventListener("keydown", onKey);
+  page.addEventListener("wheel", onWheel, { passive: false });
+  if (page.body.dataset.contextMenu === "off") view.addEventListener("contextmenu", (event) => event.preventDefault());
+  send({ type: "ready" });
+}

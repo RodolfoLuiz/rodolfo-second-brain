@@ -78,6 +78,15 @@ pub fn SpaceView(id: ReadSignal<SpaceId>) -> Element {
     let mut template = use_signal(String::new);
     let templates = ctl.services().notes().templates(id).unwrap_or_default();
     let notes = rows(ctl, id);
+    let books = match space.kind {
+        SpaceKind::Study => ctl
+            .services()
+            .library
+            .reading()
+            .shelf(id)
+            .map_or(0, |shelf| shelf.len()),
+        SpaceKind::Project => 0,
+    };
     let kind = match space.kind {
         SpaceKind::Study => "Estudo",
         SpaceKind::Project => "Projeto",
@@ -86,6 +95,16 @@ pub fn SpaceView(id: ReadSignal<SpaceId>) -> Element {
         div { class: "page",
             h1 { "{space.name.as_str()}" }
             p { class: "muted", "{kind}" }
+            if space.kind == SpaceKind::Study {
+                div { class: "row",
+                    button {
+                        id: "books",
+                        title: "Ctrl+L",
+                        onclick: move |_| ctl.request(Action::Go(Screen::Library(id))),
+                        "Livros ({books})"
+                    }
+                }
+            }
             if space.archived {
                 p { "Este espaço está arquivado. Reative-o para ver e editar o conteúdo." }
                 button {

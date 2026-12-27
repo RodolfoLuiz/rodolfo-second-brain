@@ -1,5 +1,6 @@
 use kernel::BlobError;
 use notes::{ExportError, NoteError, NoteRepositoryError, ReachError, TargetError};
+use reading::{BookRepositoryError, ReadingError, StudySpacesError};
 use spaces::{SpaceError, SpaceRepositoryError};
 
 pub fn sentence(text: &str) -> String {
@@ -32,6 +33,17 @@ pub fn space_message(error: &SpaceError) -> String {
         SpaceError::Repository(SpaceRepositoryError::Storage(_)) => {
             "Não foi possível acessar os espaços no banco de dados.".to_owned()
         }
+        other => sentence(&other.to_string()),
+    }
+}
+
+pub fn reading_message(error: &ReadingError) -> String {
+    match error {
+        ReadingError::Repository(BookRepositoryError::Storage(_)) => {
+            "Não foi possível acessar os livros no banco de dados.".to_owned()
+        }
+        ReadingError::Studies(StudySpacesError::Unavailable(_)) => "Não foi possível consultar o estudo.".to_owned(),
+        ReadingError::Blob(BlobError::Storage(_)) => "Não foi possível acessar o arquivo do livro.".to_owned(),
         other => sentence(&other.to_string()),
     }
 }

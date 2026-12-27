@@ -6,6 +6,7 @@ use notes::{ExportTarget, NoteRepository, Notes, Ports, SpaceReach};
 use spaces::{SpaceRepository, Spaces};
 
 use crate::journal::Journal;
+use crate::library::Library;
 
 pub struct Services {
     pub spaces: Arc<dyn SpaceRepository>,
@@ -17,6 +18,7 @@ pub struct Services {
     pub settings: Arc<dyn SettingStore>,
     pub export_target: fn(PathBuf) -> Box<dyn ExportTarget>,
     pub journal: Arc<dyn Journal>,
+    pub library: Library,
 }
 
 impl Services {

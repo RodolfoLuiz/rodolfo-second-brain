@@ -1,3 +1,4 @@
+use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
@@ -16,10 +17,19 @@ const TIMEOUT: Duration = Duration::from_secs(30);
 const CTRL: u32 = 2;
 const SHIFT: u32 = 8;
 
-// One window at a time: keyboard focus and process startup stay predictable.
-pub fn serial() -> MutexGuard<'static, ()> {
+pub fn window_lock() -> File {
+    let path = std::env::temp_dir().join("rodolfo-second-brain-window-tests.lock");
+    let options = OpenOptions::new().create(true).truncate(false).write(true).open(path);
+    options.expect("lock file")
+}
+
+// One window at a time on the whole machine, so no suite covers or unfocuses another's window.
+pub fn serial() -> (MutexGuard<'static, ()>, File) {
     static LOCK: Mutex<()> = Mutex::new(());
-    LOCK.lock().unwrap_or_else(PoisonError::into_inner)
+    let guard = LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    let file = window_lock();
+    file.lock().expect("window lock");
+    (guard, file)
 }
 
 pub fn wait_for<T>(what: &str, mut probe: impl FnMut() -> Option<T>) -> T {
@@ -91,6 +101,18 @@ impl Session {
     }
 
     pub fn call(&mut self, method: &str, params: Value) -> Value {
+        let reply = self.exchange(method, params);
+        assert!(reply["error"].is_null(), "{method}: {}", reply["error"]);
+        reply["result"].clone()
+    }
+
+    // For nodes that may vanish between two calls, while the page turns.
+    pub fn try_call(&mut self, method: &str, params: Value) -> Option<Value> {
+        let reply = self.exchange(method, params);
+        reply["error"].is_null().then(|| reply["result"].clone())
+    }
+
+    fn exchange(&mut self, method: &str, params: Value) -> Value {
         self.next += 1;
         let request = json!({ "id": self.next, "method": method, "params": params });
         self.socket.send(Message::text(request.to_string())).expect("send");
@@ -99,8 +121,7 @@ impl Session {
             let Message::Text(text) = message else { continue };
             let reply: Value = serde_json::from_str(&text).expect("json");
             if reply["id"] == json!(self.next) {
-                assert!(reply["error"].is_null(), "{method}: {}", reply["error"]);
-                return reply["result"].clone();
+                return reply;
             }
         }
     }
@@ -154,9 +175,13 @@ pub struct App {
 
 impl App {
     pub fn launch(home: &Home) -> Self {
+        Self::spawn(home, home.command())
+    }
+
+    pub fn spawn(home: &Home, mut command: Command) -> Self {
         let announced = home.path().join("webview").join("EBWebView").join("DevToolsActivePort");
         let _ = std::fs::remove_file(&announced);
-        let child = home.command().spawn().expect("app");
+        let child = command.spawn().expect("app");
         let port = wait_for("the debugging port", || {
             let text = std::fs::read_to_string(&announced).ok()?;
             text.lines().next()?.parse().ok()
@@ -169,6 +194,8 @@ impl App {
             frame: None,
         };
         app.wait("document.querySelector('.page, .note-head') !== null");
+        // The browser drops keys sent before the first paint.
+        app.wait("performance.getEntriesByType('paint').length > 0");
         app
     }
 
@@ -178,13 +205,26 @@ impl App {
         app
     }
 
+    pub fn target(&self, prefix: &str) -> Option<Session> {
+        session(self.port, prefix)
+    }
+
     pub fn pid(&self) -> u32 {
         self.child.id()
     }
 
     pub fn wait(&mut self, condition: &str) {
-        let page = &mut self.page;
-        wait_for(condition, || (page.eval(condition) == json!(true)).then_some(()));
+        let start = Instant::now();
+        while self.page.eval(condition) != json!(true) {
+            if start.elapsed() >= TIMEOUT {
+                let seen = self.page.eval(
+                    "[document.visibilityState, document.hasFocus(), document.activeElement?.outerHTML.slice(0, 120), \
+                     document.querySelector('main')?.innerText.slice(0, 400), document.getElementById('new-space')?.value]",
+                );
+                panic!("timed out waiting for {condition}; seen {seen}");
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
     }
 
     pub fn text(&mut self, selector: &str) -> String {
@@ -242,6 +282,26 @@ impl App {
 
     pub fn control_enter(&mut self) {
         self.dispatch("Enter", "Enter", 13, "", CTRL);
+    }
+
+    pub fn key(&mut self, key: &str, code: &str, virtual_key: u32, text: &str) {
+        self.dispatch(key, code, virtual_key, text, 0);
+    }
+
+    pub fn mouse(&mut self, kind: &str, x: f64, y: f64, held: u32) {
+        let button = if kind == "mouseMoved" && held == 0 {
+            "none"
+        } else {
+            "left"
+        };
+        let params = json!({ "type": kind, "x": x, "y": y, "button": button, "buttons": held, "clickCount": 1 });
+        self.page.call("Input.dispatchMouseEvent", params);
+    }
+
+    pub fn click(&mut self, x: f64, y: f64) {
+        self.mouse("mouseMoved", x, y, 0);
+        self.mouse("mousePressed", x, y, 1);
+        self.mouse("mouseReleased", x, y, 0);
     }
 
     pub fn type_text(&mut self, text: &str) {

@@ -295,3 +295,273 @@ kbd {
   border-radius: 3px;
   padding: 0 4px;
 }
+
+.shelf {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 16px;
+  list-style: none;
+  margin: 16px 0;
+  padding: 0;
+}
+
+.book {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  width: 100%;
+  height: 100%;
+  padding: 6px;
+  text-align: left;
+  border-color: transparent;
+}
+
+.cover {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  object-fit: contain;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.cover.blank {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 8px;
+  color: var(--muted);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.book-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.authors {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.import {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0 12px;
+  margin: 8px 0;
+}
+
+.refused span {
+  color: var(--danger);
+}
+
+.reader {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.reader-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.reader-title {
+  flex: 1;
+  min-width: 140px;
+}
+
+.reader-title h1,
+.reader-title p {
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.reader-title h1 {
+  font-size: 15px;
+}
+
+.reader-title p {
+  min-height: 18px;
+  font-size: 12px;
+}
+
+button[aria-expanded="true"],
+button[aria-pressed="true"] {
+  background: var(--selected);
+}
+
+.reader-note {
+  margin: 4px 12px;
+}
+
+.reader > .alert {
+  margin: 8px 12px;
+}
+
+.reader-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.reader-wait {
+  position: absolute;
+  inset: 24px 0 auto;
+  margin: 0;
+  text-align: center;
+  pointer-events: none;
+}
+
+.reader-body iframe {
+  min-width: 0;
+}
+
+.panel {
+  flex: none;
+  width: 290px;
+  overflow: auto;
+  padding: 0 12px 12px;
+  border-right: 1px solid var(--line);
+}
+
+.panel h2 {
+  margin-top: 12px;
+}
+
+.panel .grow {
+  min-width: 100px;
+}
+
+.panel ul {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+}
+
+.toc button {
+  width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+button[aria-current="true"] {
+  background: var(--selected);
+}
+
+.hit {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  text-align: left;
+  border-color: transparent;
+  overflow-wrap: anywhere;
+}
+
+.hit mark {
+  color: var(--text);
+  background: var(--mark-yellow);
+}
+
+.mark-item {
+  border-bottom: 1px solid var(--line);
+  padding: 6px 0;
+}
+
+.mark-item[aria-current="true"] {
+  border-left: 3px solid var(--accent);
+  padding-left: 8px;
+}
+
+.mark-item p {
+  margin: 4px 0;
+}
+
+.mark-kind {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.mark-kind span.muted {
+  font-weight: 400;
+}
+
+.chip {
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--muted);
+  border-radius: 2px;
+}
+
+.chip.yellow {
+  background: var(--mark-yellow);
+}
+
+.chip.green {
+  background: var(--mark-green);
+}
+
+.chip.blue {
+  background: var(--mark-blue);
+}
+
+.chip.pink {
+  background: var(--mark-pink);
+}
+
+.chip.underline {
+  border: 0;
+  border-bottom: 2px solid var(--accent);
+  border-radius: 0;
+}
+
+.chip.bookmark {
+  background-color: var(--accent);
+  border-radius: 0;
+}
+
+blockquote {
+  margin: 4px 0;
+  padding-left: 8px;
+  border-left: 2px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.mark-note {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.lost {
+  color: var(--danger);
+}
+
+textarea {
+  width: 100%;
+  font: inherit;
+  color: var(--text);
+  background: var(--background);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 6px;
+  resize: vertical;
+}
+
+.address {
+  overflow-wrap: anywhere;
+  font-family: Consolas, monospace;
+}

@@ -1,7 +1,9 @@
 pub mod draft;
 pub mod frame;
 pub mod journal;
+pub mod library;
 pub mod messages;
+pub mod reader;
 pub mod services;
 pub mod theme;
 pub mod ui;

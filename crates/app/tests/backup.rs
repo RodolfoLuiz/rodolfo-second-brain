@@ -212,7 +212,7 @@ fn seed(world: &World) {
     let sketch = put(b"figura que so o rascunho guarda");
     let id = |n: u32| format!("0190b8a4-7c2e-7f31-9a4b-{n:012}");
     let (ml, stats, project) = (id(1), id(2), id(3));
-    let (note, trashed, other) = (id(11), id(12), id(13));
+    let (note, trashed, other, built) = (id(11), id(12), id(13), id(14));
     let (basic, cloze) = (id(21), id(22));
     let sql = format!(
         "INSERT INTO space VALUES ('{ml}', 'study', 'ML', 'ml', 0);
@@ -227,6 +227,9 @@ fn seed(world: &World) {
          INSERT INTO note_tag VALUES ('{note}', '{ml}', 'prova', 'prova');
          INSERT INTO note_template VALUES ('{note}', '{ml}', 'Aula', 'aula', '# Aula');
          INSERT INTO attachment VALUES ('{note}', '{ml}', '{note}', '{image}', 'image/png', 'a.png', 1);
+         INSERT INTO note VALUES ('{built}', '{project}', 'Camadas', 'camadas', 'ports', 'user', 0, 1, 1, NULL, 1);
+         INSERT INTO project_note VALUES ('{built}', '{project}', 'done', 2, '{image}', 3);
+         INSERT INTO project_repo VALUES ('{built}', '{project}', 'C:\\exemplo\\um', 'https://example.org/um.git');
          INSERT INTO setting VALUES ('tema', 'claro');
          INSERT INTO book VALUES ('{book}', 8, 'Um', 'Autora', 'pt', '{cover}', 'image/png');
          INSERT INTO book VALUES ('{plain}', 10, NULL, '', NULL, NULL, NULL);

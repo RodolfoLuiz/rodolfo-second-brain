@@ -703,8 +703,7 @@ form.options p {
   border-top: 1px solid var(--line);
 }
 
-ul.list li.result {
-  display: block;
+.result {
   padding: 8px 0;
 }
 
@@ -725,4 +724,20 @@ ul.list li.result {
   align-items: center;
   gap: 8px;
   margin: 0;
+}
+
+#board h2,
+#repositories h2 {
+  font-size: 15px;
+  margin: 16px 0 4px;
+}
+
+.repo {
+  overflow-wrap: anywhere;
+  min-width: 200px;
+}
+
+.badge.broken {
+  border-color: var(--danger);
+  color: var(--danger);
 }

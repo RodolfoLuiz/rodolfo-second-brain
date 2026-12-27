@@ -13,6 +13,7 @@ dioxus.workspace = true
 dioxus-desktop.workspace = true
 kernel.workspace = true
 notes.workspace = true
+projects.workspace = true
 reading.workspace = true
 rfd.workspace = true
 serde.workspace = true

@@ -1,6 +1,7 @@
 use cards::{CardError, CardRepositoryError};
 use kernel::{CardId, NoteId, SpaceId};
 use notes::{NoteError, NoteRepositoryError};
+use projects::{ProjectError, ProjectRepositoryError};
 use reading::{BookRepositoryError, ReadingError};
 use spaces::SpaceError;
 use sync::SyncError;
@@ -16,6 +17,24 @@ pub enum Subject {
 // Only fixed words and identifiers reach the log: error messages may quote what the user wrote.
 pub trait Journal: Send + Sync {
     fn record(&self, operation: &'static str, subject: Subject, outcome: &'static str);
+}
+
+pub fn project_code(error: &ProjectError) -> &'static str {
+    match error {
+        ProjectError::NotFound => "not_found",
+        ProjectError::NotAProject => "not_a_project",
+        ProjectError::Archived => "space_archived",
+        ProjectError::NoteNotFound => "note_not_found",
+        ProjectError::EmptyLink => "empty_link",
+        ProjectError::RelativeFolder => "relative_folder",
+        ProjectError::InvalidRemote => "invalid_remote",
+        ProjectError::CredentialInRemote => "credential_in_remote",
+        ProjectError::AlreadyLinked => "already_linked",
+        ProjectError::LinkNotFound => "link_not_found",
+        ProjectError::Lookup(_) => "lookup",
+        ProjectError::Repository(ProjectRepositoryError::Storage(_)) => "storage",
+        ProjectError::Repository(_) => "repository",
+    }
 }
 
 pub fn note_code(error: &NoteError) -> &'static str {

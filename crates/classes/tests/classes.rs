@@ -25,7 +25,8 @@ impl ClassStudies for Studies {
 #[derive(Default)]
 struct Notebook {
     notes: Mutex<BTreeMap<NoteId, (SpaceId, String, NoteState)>>,
-    ids: SequentialIds,
+    // Creations still to fail, after or before the note is written.
+    failing: Mutex<Vec<bool>>,
 }
 
 impl Notebook {
@@ -44,11 +45,18 @@ impl Notebook {
 }
 
 impl ClassNotes for Notebook {
-    fn create(&self, study: SpaceId, title: &str) -> Result<NoteId, Lookup> {
-        let id = NoteId::from(self.ids.next_id());
+    fn create(&self, id: NoteId, study: SpaceId, title: &str) -> Result<(), Lookup> {
+        let failure = self.failing.lock().expect("failing").pop();
+        if failure == Some(false) {
+            return Err(Lookup::Notes);
+        }
         let mut notes = self.notes.lock().expect("notes");
+        assert!(!notes.contains_key(&id), "a note is created once");
         notes.insert(id, (study, title.to_owned(), NoteState::Live));
-        Ok(id)
+        match failure {
+            Some(true) => Err(Lookup::Notes),
+            _ => Ok(()),
+        }
     }
 
     fn state(&self, note: NoteId) -> Result<NoteState, Lookup> {
@@ -384,4 +392,105 @@ fn o_repositorio_em_memoria_cumpre_o_contrato() {
     let study = SpaceId::from(ids.next_id());
     let note = NoteId::from(ids.next_id());
     contract::classes::run(&InMemoryClasses::default(), study, note, &ids);
+}
+
+#[test]
+fn a_janela_avanca_com_o_tempo_e_as_aulas_novas_aparecem() {
+    let world = World::new();
+    let ml = world.study("ML");
+    world.sync(vec![occurrence("a", "ML T1", MONDAY)], &[]);
+    let start = datetime!(2026-03-10 12:00 UTC);
+    world.clock.advance(Duration::days(29));
+    world.sync(Vec::new(), &[]);
+    world.clock.advance(Duration::days(2));
+    let later = occurrence("b", "ML T15", start + Duration::days(100));
+
+    world.sync(vec![occurrence("a", "ML T1", MONDAY), later.clone()], &[]);
+    world.sync(Vec::new(), &[]);
+    world.clock.advance(Duration::days(101));
+    world.sync(vec![later], &[]);
+
+    let asked = world.calendar.asked();
+    let cursors: Vec<bool> = asked.iter().map(|one| one.cursor.is_some()).collect();
+    assert_eq!(cursors, [false, true, false, true, false]);
+    assert_eq!(asked[2].window.until, start + Duration::days(31 + classes::DAYS_AHEAD));
+    assert_eq!(asked[4].window.until, start + Duration::days(132 + classes::DAYS_AHEAD));
+    assert!(world.titles(ml).contains(&"ML T15".to_owned()));
+}
+
+#[test]
+fn a_releitura_completa_confirma_cada_aula_com_nota_antes_de_marcar_como_removida() {
+    let world = World::new();
+    let ml = world.study("ML");
+    let day = |days| MONDAY + Duration::days(days);
+    let all = ["movida", "apagada", "incerta", "solta"];
+    world.sync(
+        all.iter()
+            .map(|event| occurrence(event, &format!("ML {event}"), day(1)))
+            .collect(),
+        &[],
+    );
+    let noted: Vec<_> = world
+        .list(ml)
+        .into_iter()
+        .filter(|view| view.event.key.event != "solta")
+        .collect();
+    for view in noted {
+        world.classes().open_note(view.event.id).expect("note");
+    }
+    world
+        .calendar
+        .knows("movida", Ok(Some(occurrence("movida", "ML movida", day(200)))));
+    world.calendar.knows("incerta", Err(CalendarError::Unavailable));
+    world.calendar.answer(Err(CalendarError::CursorExpired));
+
+    world.sync(Vec::new(), &[]);
+
+    let mut found: Vec<(String, bool, OffsetDateTime)> = world
+        .list(ml)
+        .into_iter()
+        .map(|view| (view.event.key.event, view.event.removed, view.event.start))
+        .collect();
+    found.sort();
+    let expected = [
+        ("apagada", true, day(1)),
+        ("incerta", false, day(1)),
+        ("movida", false, day(200)),
+    ];
+    assert_eq!(
+        found,
+        expected.map(|(event, removed, start)| (event.to_owned(), removed, start))
+    );
+    let mut asked = world.calendar.looked_up();
+    asked.sort();
+    assert_eq!(
+        asked,
+        ["apagada", "incerta", "movida"],
+        "only classes with a note are looked up"
+    );
+}
+
+#[test]
+fn a_nova_tentativa_depois_de_uma_falha_nao_cria_outra_nota() {
+    for written in [true, false] {
+        let world = World::new();
+        let ml = world.study("ML");
+        world.sync(vec![occurrence("a", "ML T1", MONDAY)], &[]);
+        let class = world.list(ml)[0].event.id;
+        world.notes.failing.lock().expect("failing").push(written);
+        assert_eq!(world.classes().open_note(class), Err(ClassError::Lookup(Lookup::Notes)));
+        world.sync(Vec::new(), &["a"]);
+        world.sync(vec![occurrence("a", "ML T1", MONDAY)], &[]);
+        assert_eq!(
+            world.list(ml)[0].event.id,
+            class,
+            "a class that may have a note is kept"
+        );
+
+        let note = world.classes().open_note(class).expect("retried");
+
+        assert_eq!(world.notes.count(), 1, "written: {written}");
+        assert_eq!(world.classes().open_note(class), Ok(note));
+        assert_eq!(world.list(ml)[0].event.note.map(|held| held.note), Some(note));
+    }
 }

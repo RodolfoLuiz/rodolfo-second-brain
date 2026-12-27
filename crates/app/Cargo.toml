@@ -32,6 +32,7 @@ cards.workspace = true
 driving-mcp.workspace = true
 kernel.workspace = true
 notes.workspace = true
+projects.workspace = true
 reading.workspace = true
 spaces.workspace = true
 sync.workspace = true
@@ -40,7 +41,6 @@ time.workspace = true
 
 [dev-dependencies]
 classes.workspace = true
-projects.workspace = true
 app = { path = ".", features = ["fake-google"] }
 time = { workspace = true, features = ["macros"] }
 base64.workspace = true

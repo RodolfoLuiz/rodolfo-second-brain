@@ -6,9 +6,8 @@ mod support;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use adapter_sqlite::Database;
 use adapter_system::{DataRoot, FolderRepos, FsBlobStore, UuidV7Generator};
-use app::{SpacesReach, open_data};
+use app::{LiveProjectNotes, SpacesReach, open_data};
 use kernel::{Clock, IdGenerator, NoteId, SpaceId};
 use notes::{NoteDraft, Notes, Ports as NotePorts};
 use projects::{
@@ -42,20 +41,6 @@ impl RepoLocator for NoFolders {
     }
 }
 
-struct Live(Database);
-
-impl ProjectNotes for Live {
-    fn live(&self, space: SpaceId) -> Result<Vec<NoteId>, Lookup> {
-        let repository = self.0.notes();
-        let notes = notes::NoteRepository::in_space(&repository, space).map_err(|_| Lookup::Notes)?;
-        Ok(notes
-            .iter()
-            .filter(|note| !note.is_trashed())
-            .map(|note| note.id)
-            .collect())
-    }
-}
-
 #[test]
 fn concluir_um_item() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -80,7 +65,8 @@ fn concluir_um_item() {
         tags: &["leitor"],
     };
     let note = notes.create(project, draft).expect("note");
-    let (items, live) = (InMemoryProjects::default(), Live(database.clone()));
+    let items = InMemoryProjects::default();
+    let live = LiveProjectNotes(Arc::new(database.notes()));
     let projects = Projects::new(Ports {
         repository: &items,
         spaces: &Active,

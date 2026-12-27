@@ -13,6 +13,7 @@ pub fn run(repository: &dyn ClassRepository, study: SpaceId, note: NoteId, ids: 
     let calendar = SelectedCalendar {
         id: "aulas".to_owned(),
         cursor: None,
+        until: None,
     };
     assert_eq!(repository.replace_calendars(std::slice::from_ref(&calendar)), Ok(()));
 
@@ -29,16 +30,19 @@ pub fn run(repository: &dyn ClassRepository, study: SpaceId, note: NoteId, ids: 
         removed: false,
         chosen: None,
         note: None,
+        reserved: None,
     };
     let first = ClassEvent {
         chosen: Some(study),
         note: Some(ClassNote { note, study }),
         removed: true,
+        reserved: Some(ClassNote { note, study }),
         ..event("um")
     };
     let second = event("dois");
     let cursor = SelectedCalendar {
         cursor: Some("c1".to_owned()),
+        until: Some(datetime!(2026-06-08 13:00 UTC)),
         ..calendar
     };
     let saved = [first.clone(), second.clone()];

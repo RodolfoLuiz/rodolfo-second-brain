@@ -1,6 +1,7 @@
 use cards::{CardError, CardRepositoryError, DraftRepositoryError, StudiesError};
 use kernel::BlobError;
 use notes::{ExportError, NoteError, NoteRepositoryError, ReachError, TargetError};
+use projects::{ProjectError, ProjectRepositoryError};
 use reading::{BookRepositoryError, Color, Mark, ReadingError, StudySpacesError};
 use spaces::{SpaceError, SpaceRepositoryError};
 use sync::{Failure, QueueError, SyncError};
@@ -51,6 +52,15 @@ pub fn space_message(error: &SpaceError) -> String {
     match error {
         SpaceError::Repository(SpaceRepositoryError::Storage(_)) => {
             "Não foi possível acessar os espaços no banco de dados.".to_owned()
+        }
+        other => sentence(&other.to_string()),
+    }
+}
+
+pub fn project_message(error: &ProjectError) -> String {
+    match error {
+        ProjectError::Repository(ProjectRepositoryError::Storage(_)) | ProjectError::Lookup(_) => {
+            "Não foi possível acessar o projeto no banco de dados.".to_owned()
         }
         other => sentence(&other.to_string()),
     }

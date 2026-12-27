@@ -9,6 +9,7 @@ mod llm;
 mod model;
 mod note;
 mod origin;
+mod projects;
 mod reading;
 mod review;
 mod search;

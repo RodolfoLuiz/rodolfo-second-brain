@@ -12,6 +12,7 @@ mod injection;
 mod llm;
 mod notes;
 mod origins;
+mod projects;
 mod reader;
 mod reading;
 mod search;

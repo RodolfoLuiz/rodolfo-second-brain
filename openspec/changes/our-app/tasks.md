@@ -99,13 +99,13 @@ Já se sabe que dependem do usuário: 4.6 e 8.3 (credenciais do Google), 6.10 (p
 ## 7. Projetos e repositórios
 
 - [x] 7.1 Implementar o contexto `projects`: tipos de nota, conclusão com data, ligações com repositórios e estado em relação ao brain (`projects`). Verificar: testes dos cenários de domínio.
-- [ ] 7.2 Criar a migração 008 e a localização de repositórios por pasta, com subpastas e worktrees, sem escrever neles. Verificar: repositórios temporários ficam idênticos antes e depois.
+- [x] 7.2 Criar a migração 008 e a localização de repositórios por pasta, com subpastas e worktrees, sem escrever neles. Verificar: repositórios temporários ficam idênticos antes e depois.
 - [ ] 7.3 Implementar as telas de projeto e a gravação no brain do projeto inteiro ou de notas escolhidas. Verificar: nota não escolhida fica fora da busca e nenhum rascunho de card é criado.
 - [ ] 7.4 Implementar o escopo por repositório no `rodolfo-second-brain-mcp` e documentar a configuração em `docs/mcp.md`. Verificar: iniciar em uma subpasta encontra o projeto; repositório em dois projetos exige indicar um.
 
 ## 8. Google Calendar
 
-- [ ] 8.1 Implementar o contexto `classes`: regras por título, ocorrências recorrentes, conflito entre estudos e preservação de notas (`calendar-classes`). Verificar: testes dos cenários com relógio falso.
+- [x] 8.1 Implementar o contexto `classes`: regras por título, ocorrências recorrentes, conflito entre estudos e preservação de notas (`calendar-classes`). Verificar: testes dos cenários com relógio falso.
 - [ ] 8.2 Implementar a migração 009 e o `CalendarSource` com `calendar.readonly`, atualização incremental e dados locais. Verificar: servidor falso com remarcação, exclusão, recorrência, expiração e queda de rede; nenhuma chamada de escrita existe no adaptador.
 - [ ] 8.3 Implementar as telas de conexão, regras e aulas. Verificar: criar nota da aula, reabrir a mesma nota e, com autorização do usuário, conferir com a agenda real.
 
@@ -120,11 +120,12 @@ Já se sabe que dependem do usuário: 4.6 e 8.3 (credenciais do Google), 6.10 (p
 ## 10. Substituição do Obsidian e do Anki
 
 - [ ] 10.1 Resolver com o usuário a revisão de francês sem computador prevista em `D:\dev\projects\aprendizados\roadmap\2027\WRITER_RULES.md`. Verificar: decisão registrada em `docs/decisoes/0005-frances.md`.
-- [ ] 10.2 Preparar em `docs/skill-aula/SKILL.md` uma versão de `C:\Users\rodol\.agents\skills\aula\SKILL.md` e, só com o ok do usuário, substituir a original após guardar cópia. Atualizar as fases 0, 4 e 5, a descrição e a lista de arquivos para usar o `rodolfo-second-brain-mcp`, mantendo a regra de nunca editar notas do usuário. Verificar: nenhuma menção a Obsidian, Anki ou `TARGET DECK` permanece.
+- [ ] 10.2 Preparar em `docs/skill-aula/SKILL.md` uma versão de `C:\Users\rodol\.agents\skills\aula\SKILL.md` e, só com o ok do usuário, substituir a original após guardar cópia. Atualizar as fases 0, 4 e 5, a descrição e a lista de arquivos para usar o `rodolfo-second-brain-mcp`, mantendo a regra de nunca editar notas do usuário. Verificar: nenhuma menção a Obsidian, Anki ou `TARGET DECK` permanece. **[PENDENTE: versão preparada em `docs/skill-aula/SKILL.md`; falta a revisão do usuário e o ok dele para substituir a original]**
 - [ ] 10.3 Atualizar `D:\dev\projects\aprendizados\AGENTS.md` e listar para o usuário os textos do roadmap e do Calendar que citam Obsidian ou Anki, sem alterar a agenda. Verificar: lista entregue e mudanças do `AGENTS.md` revisadas pelo usuário.
 - [ ] 10.4 Executar uma aula real do início ao fim com a skill atualizada. Verificar: nota no estudo certo, rascunhos aprovados e cards na fila.
 - [ ] 10.5 Rodar todos os testes, o script de cenários sem exceções e uma restauração de backup após duas semanas de uso. Verificar: tudo passa e o usuário confirma que o app atende ao uso diário.
 - [ ] 10.6 Listar programas e pastas a remover, com o conteúdo de cada uma, perguntar se o usuário quer guardar uma cópia dos dados do Anki e, só após confirmação explícita, desinstalar Obsidian e Anki. Verificar: os dois não constam mais nos programas instalados e nada fora da lista confirmada foi removido.
+- [ ] 10.7 Limpar o que os agentes geraram durante a implementação, depois de todas as outras tarefas (pedido do usuário). Dentro do repositório: worktrees de `.agent-tmp`, branches temporárias já juntadas à `main`, `target/agente-*`, `target/experimentar` e o modelo de medição. Fora dele: pastas temporárias dos testes, capturas e sobras de execuções de teste, e o cache de build `ort.pyke.io`. Corrigir antes a causa: os testes não podem deixar pastas temporárias para trás. Listar tudo com tamanho e conteúdo, separar o que não foi criado pelos agentes e só apagar com o ok do usuário; preservar os dados reais do app, os backups, o modelo em uso e trabalho não comitado. Verificar: a suíte completa não aumenta o número de pastas temporárias, o app compila e abre a partir de um clone limpo, e a lista final mostra o que foi apagado e o espaço liberado.
 
 ## Workflow follow-up
 

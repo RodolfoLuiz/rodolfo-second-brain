@@ -101,11 +101,16 @@ impl<'a> Notes<'a> {
     }
 
     pub fn create(&self, space: SpaceId, draft: NoteDraft<'_>) -> Result<Note, NoteError> {
-        self.insert(space, draft, Author::User)
+        self.insert(NoteId::from(self.ports.ids.next_id()), space, draft, Author::User)
+    }
+
+    // For a caller that has to record the identifier before the note exists.
+    pub fn create_with_id(&self, id: NoteId, space: SpaceId, draft: NoteDraft<'_>) -> Result<Note, NoteError> {
+        self.insert(id, space, draft, Author::User)
     }
 
     pub fn create_by_tool(&self, space: SpaceId, draft: NoteDraft<'_>) -> Result<Note, NoteError> {
-        self.insert(space, draft, Author::Tool)
+        self.insert(NoteId::from(self.ports.ids.next_id()), space, draft, Author::Tool)
     }
 
     pub fn open(&self, id: NoteId) -> Result<Note, NoteError> {
@@ -177,11 +182,11 @@ impl<'a> Notes<'a> {
             .unwrap_or(now))
     }
 
-    fn insert(&self, space: SpaceId, draft: NoteDraft<'_>, author: Author) -> Result<Note, NoteError> {
+    fn insert(&self, id: NoteId, space: SpaceId, draft: NoteDraft<'_>, author: Author) -> Result<Note, NoteError> {
         let reach = self.active_reach(space)?;
         let now = self.now()?;
         let note = Note {
-            id: NoteId::from(self.ports.ids.next_id()),
+            id,
             space,
             title: Title::new(draft.title)?,
             body: Text::new(draft.body),

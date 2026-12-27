@@ -103,6 +103,8 @@ fn migracoes_criam_as_tabelas_estritas_do_design() {
             "note_link",
             "note_tag",
             "note_template",
+            "project_note",
+            "project_repo",
             "review_log",
             "setting",
             "space",
@@ -115,7 +117,7 @@ fn migracoes_criam_as_tabelas_estritas_do_design() {
     );
     assert_eq!(
         fixture.strings("SELECT CAST(user_version AS TEXT) FROM pragma_user_version"),
-        ["7"]
+        ["8"]
     );
 }
 
@@ -141,6 +143,8 @@ fn toda_tabela_de_conteudo_exige_space_id() {
         "note_link",
         "note_tag",
         "note_template",
+        "project_note",
+        "project_repo",
         "review_log",
         "study_book",
         "study_option",

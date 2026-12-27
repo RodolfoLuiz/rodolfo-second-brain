@@ -3,7 +3,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use classes::{
     Calendar, CalendarError, CalendarSource, ClassEvent, ClassRepository, ClassRepositoryError, ClassRule, Delta,
-    SelectedCalendar, Window,
+    Occurrence, SelectedCalendar, Window,
 };
 use kernel::ClassId;
 
@@ -67,7 +67,7 @@ impl ClassRepository for InMemoryClasses {
         }
         if let Some(cursor) = cursor {
             for held in state.calendars.iter_mut().filter(|held| held.id == cursor.id) {
-                held.cursor.clone_from(&cursor.cursor);
+                held.clone_from(cursor);
             }
         }
         Ok(())
@@ -86,6 +86,8 @@ pub struct Asked {
 pub struct FakeCalendar {
     answers: Mutex<VecDeque<Result<Delta, CalendarError>>>,
     asked: Mutex<Vec<Asked>>,
+    events: Mutex<BTreeMap<String, Result<Option<Occurrence>, CalendarError>>>,
+    looked_up: Mutex<Vec<String>>,
 }
 
 impl FakeCalendar {
@@ -94,6 +96,16 @@ impl FakeCalendar {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push_back(answer);
+    }
+
+    // What a single lookup of this event answers; unknown events do not exist.
+    pub fn knows(&self, event: &str, answer: Result<Option<Occurrence>, CalendarError>) {
+        let mut events = self.events.lock().unwrap_or_else(PoisonError::into_inner);
+        events.insert(event.to_owned(), answer);
+    }
+
+    pub fn looked_up(&self) -> Vec<String> {
+        self.looked_up.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
     pub fn asked(&self) -> Vec<Asked> {
@@ -107,6 +119,15 @@ impl CalendarSource for FakeCalendar {
             id: "aulas".to_owned(),
             name: "Aulas".to_owned(),
         }])
+    }
+
+    fn event(&self, _calendar: &str, event: &str) -> Result<Option<Occurrence>, CalendarError> {
+        self.looked_up
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(event.to_owned());
+        let events = self.events.lock().unwrap_or_else(PoisonError::into_inner);
+        events.get(event).cloned().unwrap_or(Ok(None))
     }
 
     fn changes(&self, calendar: &str, window: Window, cursor: Option<&str>) -> Result<Delta, CalendarError> {

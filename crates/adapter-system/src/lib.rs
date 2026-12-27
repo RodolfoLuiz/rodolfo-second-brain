@@ -7,6 +7,7 @@ mod export;
 mod ids;
 mod instance;
 mod log;
+mod open_folder;
 mod repo_locator;
 
 pub use backup_folder::{BACKUP_DIRECTORY, FolderStore};
@@ -18,4 +19,5 @@ pub use export::FolderTarget;
 pub use ids::UuidV7Generator;
 pub use instance::{Instance, request_focus};
 pub use log::FileLog;
+pub use open_folder::{folder_command, open_folder};
 pub use repo_locator::FolderRepos;

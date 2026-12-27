@@ -44,14 +44,14 @@ impl RealNotes {
 }
 
 impl ClassNotes for RealNotes {
-    fn create(&self, study: SpaceId, title: &str) -> Result<NoteId, Lookup> {
+    fn create(&self, id: NoteId, study: SpaceId, title: &str) -> Result<(), Lookup> {
         let draft = NoteDraft {
             title,
             body: "",
             tags: &[],
         };
-        let note = self.with(|notes| notes.create(study, draft));
-        note.map(|note| note.id).map_err(|_| Lookup::Notes)
+        let note = self.with(|notes| notes.create_with_id(id, study, draft));
+        note.map(drop).map_err(|_| Lookup::Notes)
     }
 
     fn state(&self, note: NoteId) -> Result<NoteState, Lookup> {

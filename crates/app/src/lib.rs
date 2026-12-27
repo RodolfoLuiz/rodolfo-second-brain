@@ -5,6 +5,7 @@ mod data;
 mod google_setup;
 mod mcp;
 mod model;
+mod projects;
 mod reach;
 mod studies;
 #[cfg(debug_assertions)]
@@ -14,6 +15,7 @@ pub use backup::{BackupCenter, BackupParts, GoogleSetup, Waits};
 pub use compose::{Layout, compose, home_folder, log_panics_without_their_message, webview_overrides};
 pub use data::{DataError, open_data};
 pub use mcp::{Mcp, compose_mcp};
+pub use projects::{LiveProjectNotes, SpacesProjects};
 pub use reach::{ReadingStudies, SpacesReach};
 pub use studies::CardStudies;
 

@@ -11,6 +11,7 @@ brain.workspace = true
 cards.workspace = true
 kernel.workspace = true
 notes.workspace = true
+projects.workspace = true
 reading.workspace = true
 rusqlite.workspace = true
 rusqlite_migration.workspace = true

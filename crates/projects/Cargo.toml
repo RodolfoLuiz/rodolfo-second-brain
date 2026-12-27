@@ -1,0 +1,18 @@
+[package]
+name = "projects"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+kernel.workspace = true
+thiserror.workspace = true
+time.workspace = true
+
+[dev-dependencies]
+testkit.workspace = true
+time = { workspace = true, features = ["macros"] }
+
+[lints]
+workspace = true

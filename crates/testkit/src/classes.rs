@@ -1,0 +1,126 @@
+use std::collections::{BTreeMap, VecDeque};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use classes::{
+    Calendar, CalendarError, CalendarSource, ClassEvent, ClassRepository, ClassRepositoryError, ClassRule, Delta,
+    SelectedCalendar, Window,
+};
+use kernel::ClassId;
+
+#[derive(Default)]
+struct State {
+    rules: Vec<ClassRule>,
+    calendars: Vec<SelectedCalendar>,
+    events: BTreeMap<ClassId, ClassEvent>,
+}
+
+#[derive(Default)]
+pub struct InMemoryClasses {
+    state: Mutex<State>,
+}
+
+impl InMemoryClasses {
+    fn lock(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl ClassRepository for InMemoryClasses {
+    fn rules(&self) -> Result<Vec<ClassRule>, ClassRepositoryError> {
+        Ok(self.lock().rules.clone())
+    }
+
+    fn replace_rules(&self, rules: &[ClassRule]) -> Result<(), ClassRepositoryError> {
+        self.lock().rules = rules.to_vec();
+        Ok(())
+    }
+
+    fn calendars(&self) -> Result<Vec<SelectedCalendar>, ClassRepositoryError> {
+        Ok(self.lock().calendars.clone())
+    }
+
+    fn replace_calendars(&self, calendars: &[SelectedCalendar]) -> Result<(), ClassRepositoryError> {
+        self.lock().calendars = calendars.to_vec();
+        Ok(())
+    }
+
+    fn event(&self, id: ClassId) -> Result<Option<ClassEvent>, ClassRepositoryError> {
+        Ok(self.lock().events.get(&id).cloned())
+    }
+
+    fn events(&self) -> Result<Vec<ClassEvent>, ClassRepositoryError> {
+        Ok(self.lock().events.values().cloned().collect())
+    }
+
+    fn apply(
+        &self,
+        saved: &[ClassEvent],
+        deleted: &[ClassId],
+        cursor: Option<&SelectedCalendar>,
+    ) -> Result<(), ClassRepositoryError> {
+        let mut state = self.lock();
+        for event in saved {
+            state.events.insert(event.id, event.clone());
+        }
+        for id in deleted {
+            state.events.remove(id);
+        }
+        if let Some(cursor) = cursor {
+            for held in state.calendars.iter_mut().filter(|held| held.id == cursor.id) {
+                held.cursor.clone_from(&cursor.cursor);
+            }
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Asked {
+    pub calendar: String,
+    pub window: Window,
+    pub cursor: Option<String>,
+}
+
+// Answers in the order they were scripted; with nothing scripted, nothing changed.
+#[derive(Default)]
+pub struct FakeCalendar {
+    answers: Mutex<VecDeque<Result<Delta, CalendarError>>>,
+    asked: Mutex<Vec<Asked>>,
+}
+
+impl FakeCalendar {
+    pub fn answer(&self, answer: Result<Delta, CalendarError>) {
+        self.answers
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push_back(answer);
+    }
+
+    pub fn asked(&self) -> Vec<Asked> {
+        self.asked.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+}
+
+impl CalendarSource for FakeCalendar {
+    fn calendars(&self) -> Result<Vec<Calendar>, CalendarError> {
+        Ok(vec![Calendar {
+            id: "aulas".to_owned(),
+            name: "Aulas".to_owned(),
+        }])
+    }
+
+    fn changes(&self, calendar: &str, window: Window, cursor: Option<&str>) -> Result<Delta, CalendarError> {
+        self.asked.lock().unwrap_or_else(PoisonError::into_inner).push(Asked {
+            calendar: calendar.to_owned(),
+            window,
+            cursor: cursor.map(str::to_owned),
+        });
+        let mut answers = self.answers.lock().unwrap_or_else(PoisonError::into_inner);
+        answers.pop_front().unwrap_or_else(|| {
+            Ok(Delta {
+                cursor: cursor.map(str::to_owned),
+                ..Delta::default()
+            })
+        })
+    }
+}

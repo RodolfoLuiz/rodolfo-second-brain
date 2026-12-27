@@ -1,11 +1,14 @@
 use std::fs;
 use std::io::{Read, Write};
 use std::net::TcpStream;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command};
 
 use serde_json::json;
 use testkit::FakeGoogle;
 
 use crate::harness::{App, Home, serial, wait_for};
+use crate::reading::open_library;
 
 pub fn open_backup(app: &mut App) {
     app.control('5');
@@ -185,5 +188,94 @@ fn google_pela_tela_conectar_enviar_e_desconectar() {
         !logs.contains("segredo-ficticio-123") && logs.contains("google.disconnect not_revoked"),
         "{logs}"
     );
+    app.close();
+}
+
+// A named pipe with nothing written keeps the import reading until the test lets go.
+struct HeldFile {
+    server: Child,
+    path: String,
+    release: PathBuf,
+}
+
+impl HeldFile {
+    fn new(folder: &Path) -> Self {
+        let name = format!("rsb-test-{}", std::process::id());
+        let (ready, release) = (folder.join("pipe-ready"), folder.join("pipe-release"));
+        let script = format!(
+            "$p = New-Object System.IO.Pipes.NamedPipeServerStream('{name}', 'Out'); \
+             New-Item -ItemType File -Path '{}' | Out-Null; $p.WaitForConnection(); \
+             while (-not (Test-Path '{}')) {{ Start-Sleep -Milliseconds 50 }}; $p.Dispose()",
+            ready.display(),
+            release.display()
+        );
+        let server = Command::new("powershell")
+            .args(["-NoProfile", "-Command", &script])
+            .spawn()
+            .expect("pipe server");
+        wait_for("the pipe", || ready.exists().then_some(()));
+        Self {
+            server,
+            path: format!(r"\\.\pipe\{name}"),
+            release,
+        }
+    }
+
+    fn release(&mut self) {
+        fs::write(&self.release, "").expect("release");
+        self.server.wait().expect("pipe server");
+    }
+}
+
+impl Drop for HeldFile {
+    fn drop(&mut self) {
+        let _ = self.server.kill();
+        let _ = self.server.wait();
+    }
+}
+
+#[test]
+fn restaurar_espera_a_importacao_de_livros_terminar() {
+    let _serial = serial();
+    let home = Home::new();
+    let chosen = tempfile::tempdir().expect("chosen");
+    let mut held = HeldFile::new(home.path());
+    let picks = home.path().join("pick.txt");
+    fs::write(&picks, &held.path).expect("picks");
+    let mut command = home.command();
+    command.env("BRAIN_TEST_PICK", &picks);
+    let mut app = App::spawn(&home, command);
+    app.wait("document.activeElement?.tagName === 'INPUT'");
+    study_with_note(&mut app, "Antes do backup");
+    open_backup(&mut app);
+    fill(&mut app, "backup-folder", &chosen.path().display().to_string());
+    press(&mut app, "Fazer backup agora");
+    app.wait_text("#backup-report", "Backup concluído em");
+    app.control('1');
+    app.wait("document.getElementById('spaces') !== null");
+    app.open_space("Estatística");
+    app.create_note("Depois do backup");
+    open_library(&mut app, "Estatística");
+    app.wait("document.getElementById('add-books') !== null");
+    app.page.eval("document.getElementById('add-books').click()");
+    app.wait("document.getElementById('add-books').disabled");
+
+    open_backup(&mut app);
+    press(&mut app, "Ver backups da pasta");
+    app.wait("document.querySelector('.list button') !== null");
+    app.page.eval("document.querySelector('.list button').click()");
+    app.wait("document.getElementById('restore-now') !== null");
+    app.page.eval("document.getElementById('restore-now').click()");
+
+    app.wait_text("main", "espere terminar");
+    app.wait("document.getElementById('confirm-restore') === null");
+    assert!(!home.logs().contains("backup.restore"), "{}", home.logs());
+    assert_eq!(titles(&home), "Antes do backup,Depois do backup");
+    assert!(!home.path().join("previous").exists());
+
+    held.release();
+    wait_for("the import to end", || {
+        home.logs().contains("book.import").then_some(())
+    });
     app.close();
 }

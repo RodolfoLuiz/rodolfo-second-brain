@@ -20,6 +20,7 @@ brain = { path = "crates/brain" }
 base64 = { version = "=0.23.1", default-features = false, features = ["alloc"] }
 cargo_metadata = "=0.23.1"
 cards = { path = "crates/cards" }
+classes = { path = "crates/classes" }
 dioxus = { version = "=0.7.10", default-features = false, features = ["document", "html", "launch", "lib", "signals", "hooks", "macro", "mounted"] }
 dioxus-desktop = { version = "=0.7.10", default-features = false, features = ["devtools", "tokio_runtime"] }
 driving-desktop = { path = "crates/driving-desktop" }
@@ -32,6 +33,7 @@ keyring-core = "=1.1.1"
 log = "=0.4.35"
 notes = { path = "crates/notes" }
 reading = { path = "crates/reading" }
+projects = { path = "crates/projects" }
 quick-xml = "=0.43.0"
 spaces = { path = "crates/spaces" }
 sync = { path = "crates/sync" }

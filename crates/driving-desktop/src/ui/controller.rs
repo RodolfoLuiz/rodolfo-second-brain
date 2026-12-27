@@ -16,6 +16,7 @@ use sync::ProviderStatus;
 use super::backup::Reverting;
 use super::cards::CardForm;
 use super::drafts::{DraftForm, Preview};
+use super::evaluation::EvaluationState;
 use super::reading::{Reader, SharedAccess};
 use super::review::Session;
 use super::search::SearchState;
@@ -51,6 +52,7 @@ pub enum Screen {
     Search,
     // Of the item in `related`.
     Relations,
+    Evaluation,
     Settings,
     Backup,
     Space(SpaceId),
@@ -110,6 +112,7 @@ pub struct Ctl {
     pub(super) sync: Signal<SyncState>,
     pub(super) search: Signal<SearchState>,
     pub(super) related: Signal<Option<Item>>,
+    pub(super) evaluation: Signal<EvaluationState>,
     pub(super) draft_form: Signal<DraftForm>,
     pub(super) preview: Signal<Option<Preview>>,
     pub(super) jump: Signal<Option<String>>,
@@ -158,6 +161,7 @@ impl Ctl {
             sync: Signal::new(SyncState::default()),
             search: Signal::new(SearchState::default()),
             related: Signal::new(None),
+            evaluation: Signal::new(EvaluationState::default()),
             draft_form: Signal::new(DraftForm::default()),
             preview: Signal::new(None),
             jump: Signal::new(None),
@@ -433,6 +437,8 @@ impl Ctl {
                     }
                 } else if let Screen::Book(space, _) = self.screen() {
                     self.request(Action::Go(Screen::Library(space)));
+                } else if self.screen() == Screen::Evaluation {
+                    self.request(Action::Go(Screen::Search));
                 } else if self.screen() == Screen::Relations {
                     self.leave_relations();
                 } else if let Screen::Library(space) = self.screen() {
@@ -786,6 +792,7 @@ impl Ctl {
             }
             Screen::Backup => self.module.set(Screen::Settings),
             Screen::Relations => {}
+            Screen::Evaluation => self.module.set(Screen::Search),
             module => self.module.set(module),
         }
         if let Screen::Cards(space) = screen {

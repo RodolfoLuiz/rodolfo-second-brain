@@ -649,3 +649,31 @@ fn sem_provedor_o_sync_ainda_grava_na_busca_e_a_exclusao_definitiva_apaga() {
     });
     app.close();
 }
+
+#[test]
+fn rascunhos_parecidos_no_sentido_sao_sinalizados() {
+    let _serial = serial();
+    let home = Home::new();
+    let double = tempfile::tempdir().expect("double");
+    std::fs::write(double.path().join("installed"), "zees").expect("installed");
+    {
+        let seed = Seed::days_ago(&home, 0);
+        let ml = seed.study("ML");
+        seed.note(ml, "Capitais", "Paris.");
+        seed.propose(ml, "Qual a capital da França?", "Capitais");
+        seed.propose(ml, "Que cidade governa o país do Louvre?", "Capitais");
+        seed.propose(ml, "zzzzzzzz?", "Capitais");
+    }
+    let mut command = home.command();
+    command.env("BRAIN_TEST_EMBEDDER", double.path());
+    let mut app = App::spawn(&home, command);
+    app.wait("!!document.querySelector('nav')");
+    open_sync(&mut app, "ML");
+    drafts_screen(&mut app, "ML");
+
+    app.wait(
+        "[...document.querySelectorAll('li.draft')].filter(e => e.innerText.includes('Muito parecido')).length === 2",
+    );
+    app.wait("document.querySelectorAll('li.draft').length === 3");
+    app.close();
+}

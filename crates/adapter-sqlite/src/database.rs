@@ -7,8 +7,8 @@ use rusqlite::{Connection, MAIN_DB, OpenFlags};
 use rusqlite_migration::{M, Migrations};
 
 use crate::{
-    SqliteBackupLog, SqliteBooks, SqliteBrain, SqliteCards, SqliteDrafts, SqliteNotes, SqliteOrigins, SqliteProjects,
-    SqliteSpaces, SqliteSync, extension,
+    SqliteBackupLog, SqliteBooks, SqliteBrain, SqliteCards, SqliteDrafts, SqliteEvaluation, SqliteNotes, SqliteOrigins,
+    SqliteProjects, SqliteSpaces, SqliteSync, extension,
 };
 
 #[cfg(test)]
@@ -242,6 +242,10 @@ impl Database {
 
     pub fn brain(&self) -> SqliteBrain {
         SqliteBrain::new(self.clone())
+    }
+
+    pub fn evaluation(&self) -> SqliteEvaluation {
+        SqliteEvaluation::new(self.clone())
     }
 
     pub fn books(&self) -> SqliteBooks {

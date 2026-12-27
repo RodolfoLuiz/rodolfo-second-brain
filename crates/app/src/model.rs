@@ -78,7 +78,11 @@ impl LocalModel {
 
 impl LocalModel {
     pub(crate) fn embedder(&self) -> LocalEmbedder {
-        let embedder = LocalEmbedder::new(Arc::clone(&self.store), Device::DirectMl);
+        self.embedder_on(Device::DirectMl)
+    }
+
+    pub(crate) fn embedder_on(&self, device: Device) -> LocalEmbedder {
+        let embedder = LocalEmbedder::new(Arc::clone(&self.store), device);
         self.previous
             .iter()
             .cloned()

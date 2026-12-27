@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use brain::{ChunkIndex, Embedder, IndexError};
-use cards::{DraftRepository, Drafting, DraftingPorts, Studies};
+use cards::{DraftRepository, Drafting, DraftingPorts, Meaning, Studies};
 use kernel::{Clock, IdGenerator, SettingStore, SpaceId, SyncRunId};
 use notes::NoteRepository;
 use reading::BookRepository;
@@ -24,6 +24,7 @@ pub struct Assistant {
     pub index: Arc<dyn ChunkIndex>,
     pub embedder: Arc<dyn Embedder>,
     pub model_lease: Arc<ModelLease>,
+    pub meaning: Arc<dyn Meaning>,
     pub providers: Arc<Providers>,
     pub provider_check: Arc<dyn ProviderCheck>,
     pub settings: Arc<dyn SettingStore>,
@@ -53,6 +54,7 @@ impl Assistant {
             settings: self.settings.as_ref(),
             clock: self.clock.as_ref(),
             ids: self.ids.as_ref(),
+            meaning: Some(self.meaning.as_ref()),
         }))
     }
 
@@ -88,6 +90,7 @@ impl Assistant {
             studies: self.studies.as_ref(),
             clock: self.clock.as_ref(),
             ids: self.ids.as_ref(),
+            meaning: Some(self.meaning.as_ref()),
         })
     }
 

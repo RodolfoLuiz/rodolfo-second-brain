@@ -15,6 +15,7 @@ projects.workspace = true
 reading.workspace = true
 rusqlite.workspace = true
 rusqlite_migration.workspace = true
+serde_json.workspace = true
 spaces.workspace = true
 sqlite-vec.workspace = true
 sync.workspace = true

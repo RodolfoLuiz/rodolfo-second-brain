@@ -29,7 +29,7 @@ fn record(home: &Home, space: SpaceId, sources: &[SourceRef]) {
     brain.record(space, sources).expect("recorded");
 }
 
-fn written(home: &Home, seed: &Seed, space: SpaceId, title: &str, body: &str) -> SourceRef {
+pub fn written(home: &Home, seed: &Seed, space: SpaceId, title: &str, body: &str) -> SourceRef {
     let source = SourceRef::note(seed.note(space, title, body));
     record(home, space, std::slice::from_ref(&source));
     source

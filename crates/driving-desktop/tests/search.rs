@@ -1,10 +1,11 @@
 #![cfg(test)]
 
+use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use brain::{EmbedError, Embedder, Model, ModelName};
-use driving_desktop::search::{MODEL_KEPT, ModelLease};
+use driving_desktop::search::{IdleModel, MODEL_KEPT, ModelLease};
 use sync::CancelToken;
 
 #[derive(Default)]
@@ -79,4 +80,27 @@ fn indexing_with_another_model_gives_way_to_a_question_and_the_same_model_does_n
     assert_eq!(other, Err(EmbedError::Missing), "cancelled while giving way");
     assert!(started.elapsed() >= Duration::from_millis(300));
     stop.join().expect("cancel");
+}
+
+#[test]
+fn a_model_nobody_asks_for_five_minutes_is_released_once() {
+    let counting = Arc::new(Counting::default());
+    let idle = IdleModel::new(counting.clone());
+    // A clock of our own: the time is told to it, never waited for.
+    let start = Instant::now();
+    idle.release_if_idle(start + MODEL_KEPT * 2);
+    assert_eq!(counting.0.load(Ordering::SeqCst), 0, "nothing was ever loaded");
+
+    idle.lease
+        .asking(idle.embedder.as_ref())
+        .embed(&model("m"), &[])
+        .expect("asked");
+    let asked = Instant::now();
+
+    idle.release_if_idle(start + MODEL_KEPT - Duration::from_secs(1));
+    assert_eq!(counting.0.load(Ordering::SeqCst), 0);
+    idle.release_if_idle(asked + MODEL_KEPT);
+    assert_eq!(counting.0.load(Ordering::SeqCst), 1);
+    idle.release_if_idle(asked + MODEL_KEPT * 2);
+    assert_eq!(counting.0.load(Ordering::SeqCst), 1);
 }

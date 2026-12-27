@@ -2,7 +2,8 @@ use std::collections::HashSet;
 
 use kernel::{CardId, Clock, DraftId, IdGenerator, SpaceId};
 
-use crate::proposal::Index;
+use crate::ports::Meaning;
+use crate::proposal::{Index, prepare};
 use crate::service::now;
 use crate::{
     Card, CardContent, CardDraft, CardError, DraftInbox, DraftRepository, Field, Generation, Guidelines, MAX_BATCH,
@@ -17,6 +18,7 @@ pub struct ProposalPorts<'a> {
     pub origins: &'a dyn Origins,
     pub clock: &'a dyn Clock,
     pub ids: &'a dyn IdGenerator,
+    pub meaning: Option<&'a dyn Meaning>,
 }
 
 #[derive(Clone, Copy)]
@@ -55,7 +57,14 @@ impl<'a> Proposals<'a> {
                 }
             }
         }
+        if self.ports.meaning.is_some() {
+            // Outside the write of the drafts: computing takes time.
+            let shelf = self.ports.inbox.shelf(space)?;
+            let proposed = proposals.iter().take(MAX_BATCH).map(|one| &one.content);
+            prepare(self.ports.meaning, &shelf, proposed);
+        }
         Ok(Screening {
+            meaning: self.ports.meaning,
             space,
             generation,
             proposals,
@@ -73,7 +82,10 @@ impl<'a> Proposals<'a> {
 
     pub fn similar(&self, space: SpaceId, content: &CardContent) -> Result<Vec<Similar>, CardError> {
         readable(self.ports.studies, space)?;
-        Ok(Index::of(&self.ports.inbox.shelf(space)?).similar(content, None))
+        let shelf = self.ports.inbox.shelf(space)?;
+        let meaning = self.ports.meaning;
+        prepare(meaning, &shelf, std::iter::once(content));
+        Ok(Index::of(&shelf, meaning).similar(content, meaning, None))
     }
 
     pub fn similar_contents(
@@ -83,7 +95,9 @@ impl<'a> Proposals<'a> {
     ) -> Result<Vec<(Similar, CardContent)>, CardError> {
         readable(self.ports.studies, space)?;
         let shelf = self.ports.inbox.shelf(space)?;
-        let found = Index::of(&shelf).similar(content, None);
+        let meaning = self.ports.meaning;
+        prepare(meaning, &shelf, std::iter::once(content));
+        let found = Index::of(&shelf, meaning).similar(content, meaning, None);
         let text = |target| match target {
             Target::Card(id) => shelf.cards.iter().find(|card| card.id == id).map(|card| &card.content),
             Target::Draft(id) => shelf
@@ -105,6 +119,7 @@ pub struct DraftingPorts<'a> {
     pub studies: &'a dyn Studies,
     pub clock: &'a dyn Clock,
     pub ids: &'a dyn IdGenerator,
+    pub meaning: Option<&'a dyn Meaning>,
 }
 
 #[derive(Clone, Copy)]
@@ -122,11 +137,20 @@ impl<'a> Drafting<'a> {
         Ok(self.ports.drafts.drafts(space)?)
     }
 
+    // Computes what closeness by meaning needs; `similar_to` only looks it up.
+    pub fn prepare_similar(&self, space: SpaceId) -> Result<(), CardError> {
+        readable(self.ports.studies, space)?;
+        let shelf = self.ports.drafts.shelf(space)?;
+        prepare(self.ports.meaning, &shelf, std::iter::empty());
+        Ok(())
+    }
+
     pub fn similar_to(&self, space: SpaceId, id: DraftId) -> Result<Vec<Similar>, CardError> {
         readable(self.ports.studies, space)?;
         let draft = self.held(space, id)?;
         let shelf = self.ports.drafts.shelf(space)?;
-        Ok(Index::of(&shelf).similar(draft.content(), Some(Target::Draft(id))))
+        let meaning = self.ports.meaning;
+        Ok(Index::of(&shelf, meaning).similar(draft.content(), meaning, Some(Target::Draft(id))))
     }
 
     pub fn edit(
@@ -155,7 +179,7 @@ impl<'a> Drafting<'a> {
             cards: self.ports.drafts.shelf(space)?.cards,
             drafts: Vec::new(),
         };
-        if Index::of(&shelf).holds(draft.content()) {
+        if Index::of(&shelf, None).holds(draft.content()) {
             return Err(CardError::Rejected(Rejection {
                 reason: Reason::Duplicate,
                 field: Field::Card,

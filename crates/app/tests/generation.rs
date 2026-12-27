@@ -106,6 +106,7 @@ impl Generation {
             config: LlmConfig::new(&settings),
             clock: &SystemClock,
             ids: self.world.ids.as_ref(),
+            meaning: None,
         }))
     }
 

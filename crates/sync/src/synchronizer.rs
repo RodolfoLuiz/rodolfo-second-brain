@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use cards::{CardError, DraftInbox, Origins, Studies, StudyState};
+use cards::{CardError, DraftInbox, Meaning, Origins, Studies, StudyState};
 use kernel::{Clock, IdGenerator, SettingStore, Sha256, SourceRef, SpaceId, SyncRunId};
 
 use crate::library::Library;
@@ -100,6 +100,7 @@ pub struct SyncPorts<'a> {
     pub settings: &'a dyn SettingStore,
     pub clock: &'a dyn Clock,
     pub ids: &'a dyn IdGenerator,
+    pub meaning: Option<&'a dyn Meaning>,
 }
 
 #[derive(Clone, Copy)]
@@ -308,6 +309,7 @@ impl<'a> Synchronizer<'a> {
             config: self.ports.config,
             clock: self.ports.clock,
             ids: self.ports.ids,
+            meaning: self.ports.meaning,
         })
     }
 }

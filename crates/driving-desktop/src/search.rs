@@ -1,7 +1,8 @@
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use brain::{EmbedError, Embedder, Found, IndexError, Model, ModelName, QueryVector, Search};
+pub use brain::Without;
+use brain::{EmbedError, Embedder, Found, IndexError, Model, ModelName, Search, by_meaning};
 use spaces::SearchScope;
 use sync::CancelToken;
 
@@ -45,12 +46,63 @@ impl ModelLease {
         expired
     }
 
+    // The embedder of whoever answers questions: each one asked keeps the model.
+    pub fn asking<'a>(&'a self, embedder: &'a dyn Embedder) -> Asking<'a> {
+        Asking { lease: self, embedder }
+    }
+
     pub fn sparing<'a>(&'a self, embedder: &'a dyn Embedder, cancel: &'a CancelToken) -> Sparing<'a> {
         Sparing {
             lease: self,
             embedder,
             cancel,
         }
+    }
+}
+
+// A model that lives beside whoever asks now and then, and gives its memory back once left alone.
+pub struct IdleModel {
+    pub embedder: Arc<dyn Embedder>,
+    pub lease: Arc<ModelLease>,
+}
+
+impl IdleModel {
+    pub fn new(embedder: Arc<dyn Embedder>) -> Self {
+        Self {
+            embedder,
+            lease: Arc::default(),
+        }
+    }
+
+    // Called now and then with the time.
+    pub fn release_if_idle(&self, now: Instant) {
+        if self.lease.expired(now) {
+            self.embedder.release();
+        }
+    }
+}
+
+pub struct Asking<'a> {
+    lease: &'a ModelLease,
+    embedder: &'a dyn Embedder,
+}
+
+impl Embedder for Asking<'_> {
+    fn installed(&self) -> Option<Model> {
+        self.embedder.installed()
+    }
+
+    fn embed(&self, model: &Model, texts: &[String]) -> Result<Vec<Vec<f32>>, EmbedError> {
+        self.lease.ask(Instant::now(), &model.name);
+        self.embedder.embed(model, texts)
+    }
+
+    fn release(&self) {
+        self.embedder.release();
+    }
+
+    fn retire(&self, kept: &Model) {
+        self.embedder.retire(kept);
     }
 }
 
@@ -86,55 +138,23 @@ impl Embedder for Sparing<'_> {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Without {
-    Model,
-    Index,
-    // The files of the model the index was built with are gone, and the new one has not finished.
-    PreviousModel,
-    Failure,
-}
-
 impl Assistant {
     pub fn find_words(&self, scope: &SearchScope, question: &str) -> Result<Vec<Found>, IndexError> {
         Search::new(self.index.as_ref()).run(scope, question, None)
     }
 
     pub fn find_meaning(&self, scope: &SearchScope, question: &str) -> Result<Result<Vec<Found>, Without>, IndexError> {
-        let Some(mut model) = self.index.active_model()? else {
-            return Ok(Err(self
-                .embedder
-                .installed()
-                .map_or(Without::Model, |_| Without::Index)));
-        };
-        loop {
-            self.model_lease.ask(Instant::now(), &model.name);
-            let vectors = match self.embedder.embed(&model, &[question.to_owned()]) {
-                Ok(vectors) => vectors,
-                Err(EmbedError::Missing) => {
-                    // The index may have moved to the new model since it was read.
-                    let now = self.index.active_model()?;
-                    if let Some(changed) = now.filter(|now| *now != model) {
-                        model = changed;
-                        continue;
-                    }
-                    let other = self.embedder.installed().is_some_and(|installed| installed != model);
-                    return Ok(Err(if other { Without::PreviousModel } else { Without::Model }));
-                }
-                Err(_) => return Ok(Err(Without::Failure)),
-            };
-            let Some(values) = vectors.first() else {
-                return Ok(Err(Without::Failure));
-            };
-            let vector = QueryVector {
-                model: &model.name,
-                values,
-            };
-            return match Search::new(self.index.as_ref()).run(scope, question, Some(vector)) {
-                Err(IndexError::InvalidVector) => Ok(Err(Without::Failure)),
-                found => found.map(Ok),
-            };
-        }
+        self.find_meaning_of(scope, question, question)
+    }
+
+    pub(crate) fn find_meaning_of(
+        &self,
+        scope: &SearchScope,
+        question: &str,
+        words: &str,
+    ) -> Result<Result<Vec<Found>, Without>, IndexError> {
+        let embedder = self.model_lease.asking(self.embedder.as_ref());
+        by_meaning(self.index.as_ref(), &embedder, scope, question, words)
     }
 
     pub fn warm_up(&self) {

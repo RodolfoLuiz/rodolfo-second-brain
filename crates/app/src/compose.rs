@@ -206,6 +206,7 @@ pub fn compose(layout: &Layout, log: FileLog) -> Result<Services, StartupFailure
         scheduler: Arc::new(FsrsScheduler),
         spaces: Arc::new(database.spaces()),
         graph: Arc::new(database.brain()),
+        questions: Arc::new(database.evaluation()),
         notes: Arc::new(database.notes()),
         reach: Arc::new(OwnedReach {
             spaces: database.spaces(),

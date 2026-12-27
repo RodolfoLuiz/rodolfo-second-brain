@@ -148,6 +148,7 @@ impl Seed {
             origins: &origins,
             clock: self.clock.as_ref(),
             ids: self.ids.as_ref(),
+            meaning: None,
         };
         let done = cards::Proposals::new(ports)
             .submit(space, cards::Generation::Tool, vec![proposal])

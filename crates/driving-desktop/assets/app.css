@@ -741,3 +741,14 @@ form.options p {
   border-color: var(--danger);
   color: var(--danger);
 }
+
+.report {
+  border-collapse: collapse;
+}
+
+.report th,
+.report td {
+  border-bottom: 1px solid var(--line);
+  padding: 4px 10px;
+  text-align: left;
+}

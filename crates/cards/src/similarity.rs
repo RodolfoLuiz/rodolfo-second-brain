@@ -1,4 +1,6 @@
 pub const SIMILAR: f32 = 0.6;
+// Cosine of BGE-M3: paraphrases and questions differing in one term overlap around it, so it only flags.
+pub const SIMILAR_MEANING: f32 = 0.83;
 const COMPARED_CHARS: usize = 600;
 
 fn invisible(c: char) -> bool {

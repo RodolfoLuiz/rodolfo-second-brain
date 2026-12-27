@@ -5,6 +5,7 @@ mod archive;
 mod backup;
 mod books;
 mod cards;
+mod evaluation;
 mod harness;
 mod hostile;
 mod indexing;

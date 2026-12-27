@@ -4,6 +4,7 @@ mod book;
 mod cards;
 mod controller;
 mod drafts;
+mod evaluation;
 mod lists;
 mod llm;
 mod model;
@@ -139,6 +140,7 @@ fn Shell(services: controller::Handle) -> Element {
                     Screen::Review => rsx! { review::ReviewHome {} },
                     Screen::Search => rsx! { search::SearchView {} },
                     Screen::Relations => rsx! { relations::RelationsView {} },
+                    Screen::Evaluation => rsx! { evaluation::EvaluationView {} },
                     Screen::Settings => rsx! { settings::Settings {} },
                     Screen::Backup => rsx! { backup::Backup {} },
                     Screen::Space(id) => rsx! { space::SpaceView { key: "{id}", id } },

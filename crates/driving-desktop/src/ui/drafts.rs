@@ -1,7 +1,9 @@
 use cards::{CardContent, CardDraft, Shelf, Target};
+use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
 use kernel::{DraftId, SpaceId};
 
+use super::background::off;
 use super::cards::{CardFields, DiscardChanges, Fields, summary};
 use super::controller::focus;
 use super::origin::{OriginLine, origin};
@@ -43,7 +45,17 @@ impl DraftForm {
 }
 
 impl Ctl {
+    // What is alike in meaning is computed away from the screen, which then draws again.
+    fn compare_drafts(self, space: SpaceId) {
+        let assistant = self.services().assistant.clone();
+        spawn_forever(async move {
+            off(move || assistant.drafting().prepare_similar(space)).await;
+            self.changed();
+        });
+    }
+
     pub(super) fn open_drafts(mut self, space: SpaceId) {
+        self.compare_drafts(space);
         let mut form = self.draft_form.write();
         if form.space != Some(space) {
             *form = DraftForm {

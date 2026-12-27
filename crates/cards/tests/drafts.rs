@@ -2,18 +2,39 @@
 
 mod common;
 
+use std::collections::HashSet;
+use std::sync::Mutex;
 use std::time::{Duration as Took, Instant};
 
 use cards::{
     CardContent, CardDraft, CardError, CardRepository, DraftState, Drafting, DraftingPorts, Field, Generation,
-    MAX_ANSWER_CHARS, MAX_PER_EXCERPT, MAX_QUESTION_CHARS, Outcome, Proposal, ProposalPorts, Proposals, Reason,
-    Rejection, SIMILAR, Scope, Submission, Target, check_draft, normalize,
+    MAX_ANSWER_CHARS, MAX_PER_EXCERPT, MAX_QUESTION_CHARS, Meaning, Outcome, Proposal, ProposalPorts, Proposals,
+    Reason, Rejection, SIMILAR, Scope, Submission, Target, check_draft, normalize,
 };
 use common::{World, ok};
 use kernel::{ClassId, IdGenerator, NoteId, RepoId, Sha256, SourceRef, SpaceId};
 use testkit::{InMemoryDrafts, InMemoryOrigins};
 
+// The vector of a question is its angle, in degrees, written after the last colon.
+#[derive(Default)]
+struct Angles {
+    prepared: Mutex<HashSet<String>>,
+}
+
+impl Meaning for Angles {
+    fn prepare(&self, texts: &[String]) {
+        self.prepared.lock().expect("prepared").extend(texts.iter().cloned());
+    }
+
+    fn vector(&self, text: &str) -> Option<Vec<f32>> {
+        let ready = self.prepared.lock().expect("prepared").contains(text);
+        let degrees: f32 = text.rsplit(':').next()?.trim().parse().ok()?;
+        ready.then(|| vec![degrees.to_radians().cos(), degrees.to_radians().sin()])
+    }
+}
+
 struct Desk {
+    angles: Option<Angles>,
     world: World,
     drafts: InMemoryDrafts,
     origins: InMemoryOrigins,
@@ -24,6 +45,7 @@ impl Desk {
         let world = World::new();
         let drafts = InMemoryDrafts::new(world.repository.clone());
         Self {
+            angles: None,
             world,
             drafts,
             origins: InMemoryOrigins::default(),
@@ -48,6 +70,7 @@ impl Desk {
             origins: &self.origins,
             clock: &self.world.clock,
             ids: &self.world.ids,
+            meaning: self.angles.as_ref().map(|angles| angles as &dyn Meaning),
         })
     }
 
@@ -57,6 +80,7 @@ impl Desk {
             studies: &self.world.spaces,
             clock: &self.world.clock,
             ids: &self.world.ids,
+            meaning: self.angles.as_ref().map(|angles| angles as &dyn Meaning),
         })
     }
 
@@ -675,4 +699,37 @@ fn erros_e_debug_nao_mostram_conteudo() {
     );
 
     assert!(!shown.contains("SEGREDO"), "{shown}");
+}
+
+#[test]
+fn a_question_close_in_meaning_is_flagged_though_no_word_of_it_repeats() {
+    let mut desk = Desk::new();
+    desk.angles = Some(Angles::default());
+    let (ml, note) = desk.study("ML");
+    let first = desk.one(ml, &note, "Capital francesa? :0");
+
+    // cos 33° = 0,839 and cos 35° = 0,819, around the threshold of 0,83.
+    let close = desk.submit(ml, vec![basic(&note, "Sede do governo gaulês? :33")]);
+    assert_eq!(close.rejected, []);
+    let flagged: Vec<Target> = close.accepted[0].similar.iter().map(|similar| similar.target).collect();
+    assert_eq!(flagged, [Target::Draft(first.id())]);
+    let second = close.accepted[0].draft.id();
+
+    let far = desk.submit(ml, vec![basic(&note, "Onde fica o Louvre hoje? :-35")]);
+    assert_eq!(far.accepted[0].similar, []);
+
+    let found = ok(desk
+        .proposals()
+        .similar_contents(ml, &content("Qual cidade manda lá? :10", "x")));
+    let found: Vec<Target> = found.iter().map(|(similar, _)| similar.target).collect();
+    assert_eq!(found, [Target::Draft(first.id()), Target::Draft(second)]);
+
+    // Looking up never computes: what was not prepared is compared by words only.
+    let restarted = Angles::default();
+    desk.angles = Some(restarted);
+    assert_eq!(ok(desk.drafting().similar_to(ml, second)), []);
+    ok(desk.drafting().prepare_similar(ml));
+    let flagged = ok(desk.drafting().similar_to(ml, second));
+    let flagged: Vec<Target> = flagged.iter().map(|similar| similar.target).collect();
+    assert_eq!(flagged, [Target::Draft(first.id())]);
 }

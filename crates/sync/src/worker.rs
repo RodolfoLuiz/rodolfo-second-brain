@@ -1,8 +1,8 @@
 use std::time::Duration;
 
 use cards::{
-    CardContent, CardError, DraftInbox, Generation, Origins, Proposal, ProposalPorts, Proposals, Studies, StudyState,
-    Submission,
+    CardContent, CardError, DraftInbox, Generation, Meaning, Origins, Proposal, ProposalPorts, Proposals, Studies,
+    StudyState, Submission,
 };
 use kernel::{Clock, IdGenerator, JobId, SettingError, SpaceId, SyncItemId, SyncRunId};
 
@@ -64,6 +64,7 @@ pub struct WorkerPorts<'a> {
     pub config: LlmConfig<'a>,
     pub clock: &'a dyn Clock,
     pub ids: &'a dyn IdGenerator,
+    pub meaning: Option<&'a dyn Meaning>,
 }
 
 #[derive(Clone, Copy)]
@@ -224,6 +225,7 @@ impl<'a> Worker<'a> {
             origins: self.ports.origins,
             clock: self.ports.clock,
             ids: self.ports.ids,
+            meaning: self.ports.meaning,
         })
     }
 

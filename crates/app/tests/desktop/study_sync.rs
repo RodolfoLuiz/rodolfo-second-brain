@@ -506,3 +506,78 @@ fn as_telas_de_geracao_e_rascunhos_cabem_na_janela_minima() {
     app.screenshot("59-configuracoes-minima");
     app.close();
 }
+
+fn preview_has(app: &mut App, condition: &str) {
+    app.wait_frame(&format!(
+        "(card => !!(card && ({condition})))(document.getElementById('card'))"
+    ));
+}
+
+#[test]
+fn o_rascunho_em_foco_aparece_como_na_revisao() {
+    let _serial = serial();
+    let home = seeded(&["ML"]);
+    let image = {
+        let seed = Seed::days_ago(&home, 0);
+        seed.image_note(seed.space_named("ML"), 0)
+    };
+    let front = format!("Quanto é $a^2$? ![figura](attachment:{image})\n\n```python\nprint(1)\n```");
+    let fake = Fake::ready();
+    fake.proposes(&[(
+        "propose_cards",
+        json!({ "cards": [
+            { "type": "basic", "front": front, "back": "primeira resposta" },
+            { "type": "cloze", "text": "O {{c1::gradiente}} aponta a {{c2::subida}}." },
+        ] }),
+    )]);
+    let mut app = fake.launch(&home);
+    open_sync(&mut app, "ML");
+    generate(&mut app);
+    app.wait_text("#sync-result", "aguardando aprovação: 2");
+    drafts_screen(&mut app, "ML");
+    app.wait("document.activeElement?.classList.contains('approve')");
+
+    preview_has(
+        &mut app,
+        "card?.querySelector('math') && card.querySelector('pre code')",
+    );
+    preview_has(
+        &mut app,
+        "[...card.querySelectorAll('img')].map(i => i.complete && i.naturalWidth).join() === '1'",
+    );
+    preview_has(
+        &mut app,
+        "card.innerText.includes('primeira resposta') && card.querySelector('hr')",
+    );
+    assert_eq!(
+        app.page.eval("document.querySelector('main img, main math')"),
+        Value::Null
+    );
+    app.screenshot("62-previa-do-rascunho");
+
+    app.tab_to("Aprovar: O {{c1::gradiente}} aponta a {{c2::subida}}.");
+    preview_has(
+        &mut app,
+        "card.innerText.includes('O [...] aponta a subida.') && card.innerText.includes('aponta a [...].') \
+         && card.innerText.includes('O gradiente aponta a subida.')",
+    );
+    app.screenshot("63-previa-de-lacuna");
+
+    press(&mut app, "Editar: O {{c1::gradiente}} aponta a {{c2::subida}}.");
+    replace_field(&mut app, "card-text", "A {{c1::perda}} diminui.");
+    preview_has(&mut app, "card.innerText.includes('A [...] diminui.')");
+    app.control_enter();
+    app.wait_text("#draft-count", "Aguardando aprovação: 1");
+    preview_has(&mut app, "card.innerText.includes('primeira resposta')");
+
+    app.wait("document.activeElement?.classList.contains('approve')");
+    app.enter();
+    app.wait_text("#draft-count", "Aguardando aprovação: 0");
+    app.wait("document.getElementById('editor-frame').hidden");
+    app.control('1');
+    app.open_space("ML");
+    app.create_note("Depois");
+    app.type_text("O editor volta.");
+    app.wait_saved();
+    app.close();
+}

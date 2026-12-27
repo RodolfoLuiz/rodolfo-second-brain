@@ -19,7 +19,9 @@ mod study_day;
 pub use card::{Card, Face, UnitId};
 pub use content::{CardContent, Prompt};
 pub use draft::{CardDraft, Decided, DraftRecord, DraftState, Ticket};
-pub use draft_repository::{DraftInbox, DraftRepository, DraftRepositoryError, Origins, OriginsError, Shelf};
+pub use draft_repository::{
+    CardImages, CardImagesError, DraftInbox, DraftRepository, DraftRepositoryError, Origins, OriginsError, Shelf,
+};
 pub use drafting::{Drafting, DraftingPorts, ProposalPorts, Proposals};
 pub use error::CardError;
 pub use log::{Answer, CardState, Due, Entry, LogEntry};

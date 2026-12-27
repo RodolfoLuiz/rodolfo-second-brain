@@ -54,6 +54,9 @@ pub enum HostMessage {
         question: String,
         answer: Option<String>,
     },
+    ShowDraft {
+        sides: Vec<String>,
+    },
     HideCard,
 }
 

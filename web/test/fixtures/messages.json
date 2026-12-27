@@ -22,6 +22,7 @@
     { "type": "setTextSize", "pixels": 16 },
     { "type": "showCard", "question": "Quanto é $1+1$?", "answer": null },
     { "type": "showCard", "question": "Quanto é $1+1$?", "answer": "2" },
+    { "type": "showDraft", "sides": ["Quanto é $1+1$?", "2"] },
     { "type": "hideCard" }
   ],
   "frame": [

@@ -208,6 +208,8 @@ fn seed(world: &World) {
     let blobs = FsBlobStore::new(world.data().blobs());
     let put = |bytes: &[u8]| blobs.put(bytes).expect("blob");
     let (image, book, cover, plain) = (put(b"imagem"), put(b"livro um"), put(b"capa"), put(b"livro dois"));
+    let figure = put(b"figura que so o card guarda");
+    let sketch = put(b"figura que so o rascunho guarda");
     let id = |n: u32| format!("0190b8a4-7c2e-7f31-9a4b-{n:012}");
     let (ml, stats, project) = (id(1), id(2), id(3));
     let (note, trashed, other) = (id(11), id(12), id(13));
@@ -234,7 +236,10 @@ fn seed(world: &World) {
              ('{note}', '{ml}', '{book}', 'highlight', 'green', 'epubcfi(/6/6)', 'trecho', 'a', 'b', 'c', 'nota', 1, 2, 2);
          INSERT INTO annotation VALUES
              ('{other}', '{ml}', '{book}', 'bookmark', NULL, 'epubcfi(/6/8)', '', '', '', '', NULL, 1, 1, 1);
-         INSERT INTO card VALUES ('{basic}', '{ml}', 'basic', 'pergunta', 'resposta', 'note:{note}', 0, 1, 1, NULL, 1);
+         INSERT INTO attachment VALUES ('{basic}', '{ml}', '{note}', '{figure}', 'image/png', 'f.png', 1);
+         INSERT INTO card VALUES ('{basic}', '{ml}', 'basic', 'pergunta ![f](attachment:{figure})', 'resposta',
+             'note:{note}', 0, 1, 1, NULL, 1);
+         DELETE FROM attachment WHERE id = '{basic}';
          INSERT INTO card VALUES ('{cloze}', '{ml}', 'cloze', '{{{{c1::x}}}}', NULL, NULL, 1, 1, 1, 9, 2);
          INSERT INTO memory_model VALUES ('padrao', 'fsrs-7', '1,2,3', 1);
          INSERT INTO study_option VALUES ('{ml}', 0.9, 20, 600);
@@ -253,7 +258,13 @@ fn seed(world: &World) {
          INSERT INTO card_draft VALUES
              ('{note}', '{ml}', 'proposed', 'basic', 'p', 'r', 'cloze', '{{{{c1::y}}}}', NULL, 'note:{note}',
               '{image}', '{note}', '{note}', 1, NULL, 1, 2, 1);
-         UPDATE job SET state = 'done', lease_until = NULL WHERE id = '{note}';"
+         UPDATE job SET state = 'done', lease_until = NULL WHERE id = '{note}';
+         INSERT INTO attachment VALUES ('{cloze}', '{ml}', '{note}', '{sketch}', 'image/png', 's.png', 1);
+         INSERT INTO card_draft (id, space_id, state, kind, front, back, proposed_kind, proposed_front,
+             proposed_back, source, created_at, updated_at, revision)
+         VALUES ('{other}', '{ml}', 'proposed', 'basic', '![s](attachment:{sketch})', 'r', 'basic', 'p', 'r',
+             'note:{note}', 1, 1, 1);
+         DELETE FROM attachment WHERE id = '{cloze}';"
     );
     world.sql().execute_batch(&sql).expect("seed");
     seed_brain(world, &ml, &note, &image.to_string());
@@ -359,7 +370,7 @@ fn ida_e_volta_com_todos_os_tipos_de_conteudo() {
             "a tabela {table} ficou fora da ida e volta; inclua-a em seed"
         );
     }
-    assert_eq!(expected.blobs.len(), 4);
+    assert_eq!(expected.blobs.len(), 6);
     let new_computer = world();
 
     let restored = restore(&new_computer.data(), &origin.folder, id).expect("restore");

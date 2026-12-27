@@ -144,7 +144,8 @@ fn Shell(services: controller::Handle) -> Element {
                     title: "Editor da nota",
                     "sandbox": "allow-scripts allow-same-origin",
                     hidden: !matches!(screen, Screen::Note(_))
-                        && !(matches!(screen, Screen::Session(_)) && ctl.card_is_shown()),
+                        && !(matches!(screen, Screen::Session(_)) && ctl.card_is_shown())
+                        && !(matches!(screen, Screen::Drafts(_)) && ctl.has_preview()),
                     onmounted: move |_| ctl.connect(),
                 }
                 if matches!(screen, Screen::Note(_)) {

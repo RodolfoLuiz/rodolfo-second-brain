@@ -6,8 +6,16 @@ use super::cards::{CardFields, DiscardChanges, Fields, summary};
 use super::controller::focus;
 use super::origin::{OriginLine, origin};
 use super::{Action, Ctl, Screen};
+use crate::frame::Shown;
 use crate::journal::{Subject, card_code};
+use crate::messages::HostMessage;
 use crate::wording::card_message;
+
+#[derive(Clone, PartialEq)]
+pub struct Preview {
+    space: SpaceId,
+    sides: Vec<String>,
+}
 
 #[derive(Clone, PartialEq)]
 struct Editing {
@@ -21,6 +29,7 @@ struct Editing {
 pub struct DraftForm {
     space: Option<SpaceId>,
     editing: Option<Editing>,
+    focused: Option<DraftId>,
     leaving: bool,
     generation: u64,
     wants_focus: bool,
@@ -62,6 +71,61 @@ impl Ctl {
             form.refocus();
         }
         true
+    }
+
+    // The preview follows the draft that has the keyboard, with the edit in progress if there is one.
+    fn update_preview(mut self, space: SpaceId) {
+        let pending = self.services().assistant.drafting().list(space).unwrap_or_default();
+        let (focused, edited) = {
+            let form = (self.draft_form)();
+            (form.focused, form.editing.map(|editing| (editing.id, editing.fields)))
+        };
+        let mut pending = pending.iter().filter(|draft| draft.state().is_pending());
+        let first = pending.clone().next();
+        let draft = pending.find(|draft| Some(draft.id()) == focused).or(first);
+        let preview = draft.map(|draft| {
+            let content = match &edited {
+                Some((id, fields)) if *id == draft.id() => fields.content(),
+                _ => draft.content().clone(),
+            };
+            Preview {
+                space,
+                sides: faces(&content),
+            }
+        });
+        if preview.is_none() {
+            self.hide_preview();
+        } else if *self.preview.peek() != preview {
+            self.preview.set(preview);
+            self.send_preview();
+        }
+    }
+
+    pub(super) fn send_preview(self) {
+        if let Some(preview) = self.preview.peek().as_ref() {
+            self.shown.read().set(Some(Shown::Draft(preview.space)));
+            self.send(HostMessage::ShowDraft {
+                sides: preview.sides.clone(),
+            });
+        }
+    }
+
+    pub(super) fn hide_preview(mut self) {
+        if self.preview.peek().is_some() {
+            self.preview.set(None);
+            self.shown.read().set(None);
+            self.send(HostMessage::HideCard);
+        }
+    }
+
+    pub(super) fn has_preview(&self) -> bool {
+        (self.preview)().is_some()
+    }
+
+    fn focus_draft(mut self, id: DraftId) {
+        if self.draft_form.peek().focused != Some(id) {
+            self.draft_form.write().focused = Some(id);
+        }
     }
 
     fn drop_draft_edit(mut self) {
@@ -133,12 +197,24 @@ impl Ctl {
     }
 }
 
-fn sides(content: &CardContent) -> (String, Option<String>) {
+// What the review will show: every question of a cloze and then its full text.
+fn faces(content: &CardContent) -> Vec<String> {
     match content {
         CardContent::Basic { front, back } | CardContent::Reversible { front, back } => {
-            (front.clone(), Some(back.clone()))
+            vec![front.clone(), back.clone()]
         }
-        CardContent::Cloze { text } => (text.clone(), None),
+        CardContent::Cloze { text } => {
+            let prompts: Vec<_> = content
+                .faces()
+                .into_iter()
+                .filter_map(|face| content.prompt(face))
+                .collect();
+            let full = prompts
+                .last()
+                .map_or_else(|| text.clone(), |prompt| prompt.answer.clone());
+            let questions = prompts.into_iter().map(|prompt| prompt.question);
+            questions.chain([full]).collect()
+        }
     }
 }
 
@@ -164,6 +240,10 @@ pub fn DraftList(id: ReadSignal<SpaceId>) -> Element {
     let form = (ctl.draft_form)();
     let editing = form.editing.as_ref().map(|editing| editing.id);
     let generation = form.generation;
+    use_effect(move || {
+        ctl.watch_data();
+        ctl.update_preview(id);
+    });
     let autofocus = move |event: MountedEvent| {
         let mut signal = ctl.draft_form;
         if signal.peek().wants_focus {
@@ -188,7 +268,6 @@ pub fn DraftList(id: ReadSignal<SpaceId>) -> Element {
                             for (place, draft) in pending.into_iter().enumerate() {
                                 {
                                     let (draft_id, revision) = (draft.id(), draft.revision());
-                                    let (front, back) = sides(draft.content());
                                     let about = summary(draft.content());
                                     let close: Vec<String> = assistant
                                         .drafting()
@@ -200,14 +279,14 @@ pub fn DraftList(id: ReadSignal<SpaceId>) -> Element {
                                     let found = origin(ctl, id, draft.source(), None);
                                     let fields = Fields::of(draft.content());
                                     rsx! {
-                                        li { key: "{draft_id}-{generation}", class: "draft",
+                                        li {
+                                            key: "{draft_id}-{generation}",
+                                            class: "draft",
+                                            onfocusin: move |_| ctl.focus_draft(draft_id),
                                             if editing == Some(draft_id) {
                                                 DraftEditor { space: id }
                                             } else {
-                                                p { class: "card-text", "{front}" }
-                                                if let Some(back) = back {
-                                                    p { class: "card-text muted", "{back}" }
-                                                }
+                                                p { class: "card-text", "{about}" }
                                             }
                                             for other in close {
                                                 p { class: "problem", "Muito parecido com: {other}" }
@@ -219,7 +298,7 @@ pub fn DraftList(id: ReadSignal<SpaceId>) -> Element {
                                                         class: "primary approve",
                                                         aria_label: "Aprovar: {about}",
                                                         onmounted: move |event| {
-                                                            if place == 0 {
+                                                            if place == 0 && editing.is_none() {
                                                                 autofocus(event);
                                                             }
                                                         },

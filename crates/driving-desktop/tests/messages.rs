@@ -18,7 +18,7 @@ fn host_examples_round_trip_and_cover_every_type() {
         assert_eq!(serde_json::to_value(&message).expect("serialize"), example);
         seen.insert(example["type"].to_string());
     }
-    assert_eq!(seen.len(), 11);
+    assert_eq!(seen.len(), 12);
 }
 
 #[test]

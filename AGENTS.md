@@ -25,9 +25,11 @@ Toda tarefa só termina com estes comandos passando:
 ```
 cargo fmt --check
 cargo clippy --all-targets --all-features -- -D warnings
-cargo test
+node scripts/check-test-leftovers.mjs
 cargo deny check
 ```
+
+O script roda `cargo test --locked` numa pasta temporária própria e falha se algum teste deixar pasta para trás.
 
 ## Dados e privacidade
 

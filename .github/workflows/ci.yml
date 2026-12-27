@@ -43,7 +43,7 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
-      - run: cargo test --locked
+      - run: node scripts/check-test-leftovers.mjs
 
   deny:
     runs-on: windows-latest

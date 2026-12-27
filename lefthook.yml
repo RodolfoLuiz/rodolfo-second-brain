@@ -13,7 +13,7 @@ pre-commit:
 pre-push:
   commands:
     test:
-      run: cargo test --locked
+      run: node scripts/check-test-leftovers.mjs
     deny:
       run: cargo deny --locked check
     scenarios:

@@ -16,8 +16,8 @@ const AULAS: &str = "aulas@group.calendar.google.invalid";
 
 struct Agenda {
     google: FakeGoogle,
-    home: Home,
     app: App,
+    home: Home,
 }
 
 // Hours from now, as the calendar writes them.

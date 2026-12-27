@@ -11,6 +11,7 @@ mod harness;
 mod hostile;
 mod indexing;
 mod injection;
+mod leftovers;
 mod llm;
 mod notes;
 mod origins;

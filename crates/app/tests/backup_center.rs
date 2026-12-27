@@ -57,7 +57,6 @@ impl Journal for Lines {
 }
 
 struct World {
-    dir: TempDir,
     data: DataRoot,
     database: Database,
     clock: Arc<FakeClock>,
@@ -66,6 +65,7 @@ struct World {
     secrets: Arc<InMemorySecretStore>,
     journal: Arc<Lines>,
     center: BackupCenter,
+    dir: TempDir,
 }
 
 impl World {

@@ -177,3 +177,18 @@ fn the_project_folder_named_by_the_client_is_preferred() {
 
     assert_eq!(names(&client), ["brain"]);
 }
+
+#[test]
+fn closing_the_client_waits_for_the_server_to_leave_its_folder() {
+    let world = World::new();
+    world.study("ML");
+
+    for attempt in 0..20 {
+        let folder = tempfile::tempdir().expect("tempdir");
+        let client = started_in(&world, folder.path(), &["--space", "ML"]);
+
+        drop(client);
+
+        fs::remove_dir(folder.path()).unwrap_or_else(|error| panic!("attempt {attempt}: {error}"));
+    }
+}

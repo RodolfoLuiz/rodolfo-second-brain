@@ -9,10 +9,10 @@ use testkit::{SequentialIds, contract};
 use time::macros::datetime;
 
 struct World {
-    dir: TempDir,
     database: Database,
     raw: Connection,
     ids: SequentialIds,
+    dir: TempDir,
 }
 
 impl World {

@@ -25,11 +25,11 @@ const LEASE: Duration = Duration::from_secs(600);
 const PATIENCE: Duration = Duration::from_secs(60);
 
 struct World {
-    dir: TempDir,
     path: PathBuf,
     database: Database,
     space: SpaceId,
     run: SyncRunId,
+    dir: TempDir,
 }
 
 fn world(excerpts: u32) -> World {

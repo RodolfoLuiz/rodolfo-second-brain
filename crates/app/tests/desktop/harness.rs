@@ -1,5 +1,5 @@
 use std::fs::{File, OpenOptions};
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
@@ -16,9 +16,12 @@ use tungstenite::{Message, WebSocket};
 const TIMEOUT: Duration = Duration::from_secs(30);
 const CTRL: u32 = 2;
 const SHIFT: u32 = 8;
+const RELEASE: Duration = Duration::from_secs(15);
 
 pub fn window_lock() -> File {
-    let path = std::env::temp_dir().join("rodolfo-second-brain-window-tests.lock");
+    // The leftovers check moves the temporary folder, and the lock must stay one per machine.
+    let folder = std::env::var_os("BRAIN_TEST_LOCK_FOLDER").map_or_else(std::env::temp_dir, PathBuf::from);
+    let path = folder.join("rodolfo-second-brain-window-tests.lock");
     let options = OpenOptions::new().create(true).truncate(false).write(true).open(path);
     options.expect("lock file")
 }
@@ -43,8 +46,34 @@ pub fn wait_for<T>(what: &str, mut probe: impl FnMut() -> Option<T>) -> T {
     }
 }
 
+// WebView2 outlives the app by a moment and keeps files of its folder open.
+pub fn remove_folder(folder: &Path, patience: Duration) -> std::io::Result<()> {
+    let start = Instant::now();
+    loop {
+        match std::fs::remove_dir_all(folder) {
+            Err(error) if error.kind() != ErrorKind::NotFound => {
+                if start.elapsed() >= patience {
+                    return Err(error);
+                }
+                thread::sleep(Duration::from_millis(100));
+            }
+            _ => return Ok(()),
+        }
+    }
+}
+
 pub struct Home {
     folder: TempDir,
+}
+
+impl Drop for Home {
+    fn drop(&mut self) {
+        if let Err(error) = remove_folder(self.path(), RELEASE)
+            && !thread::panicking()
+        {
+            panic!("{} was not removed: {error}", self.path().display());
+        }
+    }
 }
 
 impl Home {
@@ -191,6 +220,21 @@ fn attach(announced: &Path) -> (u16, Session) {
     (port, page)
 }
 
+// Only the processes this app started, asked while its own id cannot be reused.
+pub fn successors(parent: u32) -> Vec<u32> {
+    let filter = format!("ParentProcessId={parent} AND Name='rodolfo-second-brain.exe'");
+    let script = format!("(Get-CimInstance Win32_Process -Filter \"{filter}\").ProcessId");
+    let shell = Command::new("powershell")
+        .args(["-NoProfile", "-Command", &script])
+        .output();
+    let listed = String::from_utf8_lossy(&shell.expect("powershell").stdout).into_owned();
+    listed.split_whitespace().filter_map(|id| id.parse().ok()).collect()
+}
+
+fn kill(pid: u32) {
+    let _ = Command::new("taskkill").args(["/F", "/PID", &pid.to_string()]).output();
+}
+
 fn alive(pid: u32) -> bool {
     let filter = format!("PID eq {pid}");
     let listed = Command::new("tasklist").args(["/NH", "/FI", &filter]).output();
@@ -202,6 +246,8 @@ pub struct App {
     child: Child,
     // The process the app started itself after a restore; the test owns it too.
     successor: Option<u32>,
+    // The process asked to restart, while the new one is not followed yet.
+    restarting: Option<u32>,
     port: u16,
     pub page: Session,
     frame: Option<Session>,
@@ -220,6 +266,7 @@ impl App {
         let app = Self {
             child,
             successor: None,
+            restarting: None,
             port,
             page,
             frame: None,
@@ -240,22 +287,14 @@ impl App {
         let announced = home.path().join("webview").join("EBWebView").join("DevToolsActivePort");
         let _ = std::fs::remove_file(&announced);
         let parent = self.pid();
+        self.restarting = Some(parent);
         confirm(&mut self);
         wait_for("the old process to leave", || self.exited().then_some(()));
-        let successor = wait_for("the new process", || {
-            let filter = format!("ParentProcessId={parent} AND Name='rodolfo-second-brain.exe'");
-            let script = format!("(Get-CimInstance Win32_Process -Filter \"{filter}\").ProcessId");
-            let shell = Command::new("powershell")
-                .args(["-NoProfile", "-Command", &script])
-                .output();
-            String::from_utf8_lossy(&shell.expect("powershell").stdout)
-                .trim()
-                .parse()
-                .ok()
-        });
+        let successor = wait_for("the new process", || successors(parent).first().copied());
         self.successor = Some(successor);
         (self.port, self.page) = attach(&announced);
         self.frame = None;
+        self.restarting = None;
         self.settled()
     }
 
@@ -510,10 +549,13 @@ impl App {
 
 impl Drop for App {
     fn drop(&mut self) {
-        if let Some(pid) = self.successor.filter(|pid| alive(*pid)) {
-            let _ = Command::new("taskkill").args(["/F", "/PID", &pid.to_string()]).output();
-        }
         let _ = self.child.kill();
         let _ = self.child.wait();
+        if let Some(pid) = self.successor.filter(|pid| alive(*pid)) {
+            kill(pid);
+        }
+        for pid in self.restarting.map(successors).unwrap_or_default() {
+            kill(pid);
+        }
     }
 }

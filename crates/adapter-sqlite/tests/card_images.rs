@@ -58,9 +58,9 @@ fn card(id: &str, front: &str, back: &str) -> String {
 }
 
 struct World {
-    _dir: TempDir,
     database: Database,
     raw: Connection,
+    _dir: TempDir,
 }
 
 fn world(before: &str) -> World {

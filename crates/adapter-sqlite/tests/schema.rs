@@ -12,8 +12,8 @@ const NEIGHBOR: &str = "0190b8a4-7c2e-7f31-9a4b-000000000012";
 const FOREIGN: &str = "0190b8a4-7c2e-7f31-9a4b-000000000013";
 
 struct Fixture {
-    _dir: TempDir,
     connection: Connection,
+    _dir: TempDir,
 }
 
 fn fixture() -> Fixture {

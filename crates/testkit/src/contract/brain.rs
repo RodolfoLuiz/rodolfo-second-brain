@@ -46,8 +46,9 @@ macro_rules! brain_contract {
     (@cases $world:expr; $error:ty; $($case:ident),+) => {$(
         #[test]
         fn $case() -> Result<(), $error> {
-            let (world, _guard) = $world;
-            $crate::contract::brain::$case(&world)
+            // Kept whole: destructuring would drop the guard before the world.
+            let made = $world;
+            $crate::contract::brain::$case(&made.0)
         }
     )+};
 }

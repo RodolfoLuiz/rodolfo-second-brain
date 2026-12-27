@@ -29,7 +29,7 @@ pub fn press(app: &mut App, label: &str) {
     app.enter();
 }
 
-fn confirm(app: &mut App, label: &str) {
+pub fn confirm(app: &mut App, label: &str) {
     app.wait(&format!(
         "[...document.querySelectorAll('.overlay button')].some(b => b.innerText.trim() === {})",
         json!(label)

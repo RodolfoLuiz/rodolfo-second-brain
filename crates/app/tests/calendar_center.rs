@@ -53,11 +53,11 @@ impl SpaceReach for NoReach {
 }
 
 struct World {
-    _dir: TempDir,
     database: Database,
     google: Arc<FakeGoogle>,
     center: CalendarCenter,
     clock: Arc<FakeClock>,
+    _dir: TempDir,
 }
 
 fn idle(center: &CalendarCenter) {

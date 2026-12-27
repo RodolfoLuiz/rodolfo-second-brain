@@ -104,6 +104,13 @@ pub struct Client {
     pub service: RunningService<RoleClient, ()>,
 }
 
+// The server holds its working folder until it leaves: closing waits for that.
+impl Drop for Client {
+    fn drop(&mut self) {
+        let _ = self.runtime.block_on(self.service.close());
+    }
+}
+
 pub fn runtime() -> Runtime {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()

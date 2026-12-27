@@ -49,6 +49,7 @@ Já se sabe que dependem do usuário: 4.6 e 8.3 (credenciais do Google), 6.10 (p
 - [ ] 2.6 Implementar a biblioteca e a tela de leitura: sumário, tamanho da letra, busca no livro e retomada. Verificar: reabrir na mesma posição e buscar um termo conhecido.
 - [ ] 2.7 Implementar realce, sublinhado, marcadores, notas no trecho e retorno à origem. Verificar: marcar, mudar o tamanho da letra, reiniciar e conferir o mesmo trecho; remover marcação com nota pede confirmação.
 - [ ] 2.8 Implementar a remoção de livro de um estudo, no domínio, no SQLite e na tela, com confirmação e contagem quando houver marcações (`epub-reader`, "Remover livro de um estudo"). Verificar: testes dos cenários, contagem conferida na mesma transação da remoção e cards do livro preservados.
+- [ ] 2.9 Incluir na exportação para Markdown as marcações e notas dos livros do estudo (`notes`, "Exportar para Markdown"). Verificar: teste do cenário, ordem do livro, texto com caracteres especiais do Markdown preservado, sobrescrita só com confirmação e marcações de outro estudo ausentes.
 
 ## 3. Cards e revisão
 

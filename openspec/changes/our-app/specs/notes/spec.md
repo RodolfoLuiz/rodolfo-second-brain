@@ -75,11 +75,15 @@ O app MUST distinguir notas escritas pelo usuário de notas criadas por ferramen
 - **THEN** a nota aparece identificada como criada por ferramenta
 
 ### Requirement: Exportar para Markdown
-O app SHALL exportar as notas de um espaço como arquivos Markdown com as imagens usadas.
+O app SHALL exportar as notas de um espaço como arquivos Markdown com as imagens usadas. Em um estudo, a exportação SHALL incluir também as marcações e notas feitas nos livros, um arquivo por livro com marcações, sem o arquivo EPUB.
 
 #### Scenario: Exportar um estudo
 - **WHEN** o usuário exporta "ML" para uma pasta vazia
 - **THEN** a pasta recebe um arquivo por nota e as imagens, sem conteúdo de outros espaços
+
+#### Scenario: Exportar marcações dos livros
+- **WHEN** o usuário exporta "ML", que tem um livro com realces, sublinhados, marcadores e notas no trecho
+- **THEN** a pasta recebe um arquivo com título e autor do livro e, na ordem do livro, cada marcação com tipo, capítulo, trecho e nota, sem as marcações do mesmo livro em outros estudos
 
 #### Scenario: Pasta com arquivos
 - **WHEN** a exportação substituiria arquivos existentes

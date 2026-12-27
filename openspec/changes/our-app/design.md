@@ -1,0 +1,247 @@
+# Design
+
+## Context
+
+Motivação em `proposal.md`. O repositório contém apenas o OpenSpec: não há código nem git inicializado.
+
+Fatos verificados em 26/12/2026:
+
+- **Máquina alvo:** Ryzen 5 3600, 32 GB de RAM, RTX 2060 com 6 GB, Windows 11, WebView2 presente.
+- **Ferramentas:** Rust 1.99.1 (MSVC), clippy, rustfmt, cargo-deny 0.20.2, Node 26, Claude Code 2.1.358. O `gh` está sem login.
+- **Referência de lint:** `D:\dev\projects\money\backend` (`rustfmt.toml`, `deny.toml`, `[workspace.lints]`) e `money\lefthook.yml`.
+- **Skill `aula`:** cita o vault `C:\Users\rodol\Documents\Estudos`, que só tem dois modelos de nota.
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- Um monólito em que o compilador e os testes impeçam dependências do domínio para fora.
+- Isolamento entre espaços garantido pela estrutura dos dados, não por disciplina em cada consulta.
+- Trocar tela, LLM, modelo de embeddings ou agendador mexendo em um único adaptador.
+- Decisões de busca e de agendamento guiadas por medição.
+
+**Non-Goals:**
+
+- Servidor, multiusuário ou sincronização entre aparelhos.
+- Abstrair o SQLite para outros bancos.
+- Criar algoritmo próprio de repetição espaçada.
+
+## Decisions
+
+### 1. Workspace em crates, um processo
+
+```
+driving-desktop   driving-mcp           (entrada)
+        \            /
+         v          v
+  sync   backup   (orquestração de casos de uso)
+         |
+         v
+  spaces notes reading cards brain projects classes   (domínio + portas)
+         |
+         v
+       kernel
+
+  adapter-sqlite  adapter-fsrs  adapter-embeddings  adapter-llm
+  adapter-google  adapter-epub  adapter-system      (saída, implementam portas)
+
+  app        raiz de composição: binários `rodolfo-second-brain` e `rodolfo-second-brain-mcp`
+  testkit    relógio, provedor de LLM e repositórios falsos
+  arch-tests regras de dependência
+```
+
+- Contextos dependem só de `kernel`. Única exceção: `brain` depende de `spaces` por causa de `SearchScope`. `sync` e `backup` dependem dos contextos. Só `app` conhece adaptadores.
+- `arch-tests` lê o grafo com `cargo_metadata` e falha se surgir uma dependência fora da lista permitida. Também verifica que contextos e `kernel` só usam crates externas de uma lista curta (`thiserror`, `uuid`, `time`, `serde`).
+- Portas são síncronas. Trabalho longo roda em uma thread de tarefas. Apenas `driving-mcp` e a tela usam runtime assíncrono.
+
+*Alternativa:* um crate com módulos. Descartada porque módulos não impedem imports indevidos em tempo de compilação.
+
+### 2. Contextos, agregados e portas
+
+| Contexto | Agregados | Portas principais |
+|---|---|---|
+| `spaces` | `Space`, `SpaceLink` | `SpaceRepository` |
+| `notes` | `Note`, `NoteTemplate`, `Attachment` | `NoteRepository`, `BlobStore` |
+| `reading` | `Book`, `StudyBook` (posição, marcações) | `BookRepository`, `EpubInspector`, `BlobStore` |
+| `cards` | `Card`, `CardDraft`, `ReviewLog`, `MemoryModel` | `CardRepository`, `ReviewLogRepository`, `Scheduler`, `ModelTrainer` |
+| `brain` | `Chunk`, `GraphNode`, `GraphEdge`, `EvalSet` | `ChunkIndex`, `GraphRepository`, `Embedder`, `Reranker` |
+| `projects` | `ProjectBoard`, `RepoLink` | `ProjectRepository`, `RepoLocator` |
+| `classes` | `ClassEvent`, `ClassRule` | `CalendarSource`, `ClassRepository` |
+| `sync` | `SyncRun`, `SyncItem` | `CardGenerator`, `ConceptExtractor`, `SyncRepository` |
+| `backup` | `BackupSnapshot` | `SnapshotSource`, `BackupStore` |
+
+`kernel` contém identificadores (UUIDv7), `SpaceId`, `SourceRef` e as portas `Clock` e `SecretStore`.
+
+### 3. Tela em Dioxus Desktop, com ilhas em JavaScript
+
+A tela chama os casos de uso diretamente, no mesmo processo. O leitor (foliate-js, MIT) e o editor (CodeMirror 6, MIT) são ilhas em JavaScript que trocam mensagens tipadas com o Rust. O pacote fica em `web/`, com foliate-js fixado por commit e lint pelo Biome. Os bundles gerados são versionados para que `cargo build` não exija Node, e o CI verifica se correspondem à fonte.
+
+O EPUB é servido por um protocolo local. CSP e sandbox bloqueiam scripts do livro e acesso à rede.
+
+*Alternativas:* Tauri + TypeScript (preterida pelo usuário, que quer a tela em Rust); Tauri + Leptos (exige WASM e serialização, e o Leptos está em [manutenção leve](https://github.com/leptos-rs/leptos/issues/4707)); egui ou Slint (não exibem EPUB). O Readest resolve problema parecido, mas é AGPL-3.0: não copiar código.
+
+**Portão:** o protótipo da fase 1 precisa abrir um EPUB, criar uma marcação e restaurá-la no mesmo lugar. Se falhar, a escolha da tela vira pendência para o usuário, e o trabalho segue em tudo o que não depende dela.
+
+### 4. Ancoragem das marcações
+
+Cada marcação guarda a posição CFI, o texto citado, até 64 caracteres antes e depois e o capítulo. Ao abrir, usa a CFI. Se o texto não conferir, procura a citação com o contexto. Se não achar, lista a anotação como sem posição. O livro é identificado pelo SHA-256 do arquivo.
+
+### 5. Persistência em SQLite
+
+Um único arquivo em `%LOCALAPPDATA%\rodolfo-second-brain\data`, em modo WAL, com `foreign_keys` ligado e `busy_timeout` de 5 s. `rodolfo-second-brain` e `rodolfo-second-brain-mcp` abrem o mesmo arquivo. Escritas são transações curtas, e nenhuma espera por LLM ou rede dentro de transação. Livros e imagens ficam em `blobs\<sha256>`.
+
+Migrações são numeradas e só avançam (`rusqlite_migration`). Antes de migrar, o app copia o banco pela API de backup do SQLite. Um banco de versão mais nova é recusado.
+
+| Migração | Fase | Tabelas |
+|---|---|---|
+| 001 | 1 | `space`, `space_link`, `note`, `note_link`, `note_tag`, `note_template`, `attachment`, `setting` |
+| 002 | 2 | `book`, `study_book`, `annotation` |
+| 003 | 3 | `card`, `card_state`, `review_log`, `memory_model` |
+| 004 | 4 | `backup_run` |
+| 005 | 5 | `sync_run`, `sync_item`, `card_draft`, `job` |
+| 006 | 6 | `chunk`, `chunk_fts_<n>`, `embedding_model`, `chunk_vec_<m>`, `graph_node`, `graph_edge`, `eval_question`, `eval_run` |
+| 007 | 7 | `project_item`, `repo_link` |
+| 008 | 8 | `calendar_source`, `class_rule`, `class_event` |
+| 009 | 9 | `model_evaluation` |
+
+Toda tabela de conteúdo tem `space_id NOT NULL`. `review_log` tem gatilhos que recusam UPDATE e DELETE. Desfazer é um novo registro que aponta para o anterior.
+
+`unsafe_code = "forbid"` vale para todo o workspace, exceto `adapter-sqlite`, que usa `deny` com uma única permissão local para registrar o sqlite-vec.
+
+### 6. Isolamento por construção
+
+- `SearchScope` só é criado por `spaces`, a partir de um espaço e de suas ligações diretas. As portas do `brain` recebem `SearchScope`, nunca uma lista livre de ids.
+- **Texto:** uma tabela FTS5 por espaço. Em uma tabela única, o BM25 usaria estatísticas de todos os espaços, e o conteúdo de um alteraria o ranking de outro mesmo com filtro.
+- **Vetores:** `space_id` é partition key no sqlite-vec, com busca exata.
+- **Espaços ligados:** cada espaço é consultado separadamente e as listas são fundidas.
+- **Grafo:** nós pertencem a um espaço. Entre espaços, a busca só segue o `SpaceLink`.
+
+*Alternativa:* um banco por espaço. Isolaria ainda mais, mas complicaria backup, ligações e revisão de todos os estudos.
+
+### 7. Busca
+
+```
+pergunta --> FTS5 (50) --+
+                         +--> RRF --> [grafo] --> [reranker] --> 10 resultados
+         --> vetores(50)-+            desligados até provarem ganho
+```
+
+- **Trechos:** divididos por título e parágrafo, com alvo de 300 a 500 tokens. O título da nota e o caminho dos títulos acompanham o trecho. Marcações de livro são trechos próprios.
+- **FTS5:** `unicode61` com `remove_diacritics 2`, por causa do português e do francês. A pergunta é escapada, sem expor a sintaxe do FTS.
+- **Fusão:** RRF com k = 60, que não precisa de rótulos. Com o conjunto de avaliação pronto, comparar com combinação convexa, que [tende a generalizar melhor e exige poucos exemplos](https://arxiv.org/pdf/2210.11934).
+- **Grafo:** a expansão tem um salto. A literatura mostra ganho em perguntas de vários passos e [perda frequente nas diretas](https://arxiv.org/html/2506.05690v3); por isso começa desligada.
+- **Regra de ativação:** ao menos 60 perguntas reais, com 15 ou mais por idioma. O recurso liga se o nDCG@10 subir com intervalo de confiança de 95% (bootstrap por pergunta) acima de zero e o p95 ficar abaixo de 1,5 s.
+- **Vizinho aproximado:** não usado. A busca exata basta para volume pessoal e preserva a precisão. Os índices ANN do sqlite-vec ainda estão em versão alfa.
+
+### 8. Modelos locais
+
+BGE-M3 (1024 dimensões) para embeddings e bge-reranker-v2-m3 como reranker, via `fastembed`. Comparar com Qwen3-Embedding-0.6B e EmbeddingGemma-300M no conjunto de avaliação antes de fixar o padrão. A GPU usa DirectML quando disponível, com retorno automático à CPU. A variante quantizada do BGE-M3 no `fastembed` é só para CPU. Memória e latência precisam ser medidas na máquina alvo.
+
+Os modelos são carregados na primeira busca ou indexação. Cada modelo tem sua própria tabela de vetores, e a troca só acontece após a reindexação completa.
+
+### 9. Provedor de LLM
+
+`sync` define `CardGenerator` e `ConceptExtractor`. `adapter-llm` as implementa com um registro de provedores, cada um declarando se suporta MCP e saída por schema. A configuração escolhe provedor, modelo e esforço por tarefa. O padrão é Claude Code com `claude-sonnet-5-6` e esforço `medium`. Uma suíte de contrato única roda contra todos os provedores.
+
+**Claude Code:** `claude -p` com a entrada por stdin, em diretório neutro, `--output-format json`, `--tools ""`, `--strict-mcp-config`, `--no-session-persistence`, `--system-prompt`, `--model` e `--effort`.
+
+- **Geração de cards:** `--mcp-config` aponta para `rodolfo-second-brain-mcp` preso ao estudo e à execução, e só as ferramentas de cards são permitidas.
+- **Extração de conceitos:** sem MCP, com `--json-schema`.
+- **Login:** `--bare` é proibido, porque [não usa a assinatura](https://code.claude.com/docs/en/headless). A documentação avisa que ele será o padrão do `-p` no futuro; a verificação do provedor deve detectar essa mudança e deixar tarefas pendentes.
+- **Cobrança:** `ANTHROPIC_API_KEY` e variáveis equivalentes são removidas do ambiente do processo filho no modo assinatura.
+- **Processo:** executado em um Job Object do Windows, para encerrar também os filhos no tempo limite.
+
+Provedores sem MCP confiável devolvem cards por schema, que passam pelo mesmo validador.
+
+O app nunca lê nem intermedeia credenciais do Claude. Cada usuário usa o próprio Claude Code, e o nome do app [não cita o produto](https://code.claude.com/docs/en/legal-and-compliance).
+
+*Alternativa:* chamar a API direto. Descartada agora porque o usuário não tem acesso a ela.
+
+### 10. MCP
+
+`rodolfo-second-brain-mcp` é um segundo binário da mesma composição, por stdio, com o SDK `rmcp`. O escopo vem de `--space` (um ou mais) ou do repositório do diretório atual. O perfil `--profile cards` expõe só as ferramentas de cards.
+
+Ferramentas: `list_spaces`, `search_brain`, `list_notes`, `read_note`, `create_note`, `update_tool_note`, `get_card_rules`, `find_similar_cards`, `propose_cards`.
+
+As regras de card vivem no contexto `cards` e são chamadas tanto pelo MCP quanto pelo Sync. A detecção de parecidos usa trigramas na fase 5 e passa a usar também embeddings na fase 6.
+
+*Alternativa:* o MCP conversar com o app aberto. Descartada porque exigiria o app aberto.
+
+### 11. Sync
+
+Cada item tem um hash do conteúdo normalizado. O Sync monta a diferença, grava trechos no brain em transações curtas e enfileira a geração de cards por trecho. Rascunhos carregam o id da execução; se um trecho falha, seus rascunhos são descartados e ele volta a pendente. Antes da fase 6, o Sync gera só cards. Ao entrar a fase 6, o conteúdo já sincronizado é indexado uma vez.
+
+### 12. Agendamento e modelo adaptativo
+
+A crate `fsrs` 7 fica atrás de `Scheduler` e `ModelTrainer`. Padrões: retenção de 90%, um passo de aprendizado de 10 minutos e virada do dia às 4h, no fuso local. O [manual do Anki](https://docs.ankiweb.net/deck-options.html) recomenda 90%, passos concluídos no mesmo dia e retenção abaixo de 97%.
+
+Não há frequência fixa: o intervalo ótimo [depende do prazo de retenção](https://pubmed.ncbi.nlm.nih.gov/19076480/).
+
+**Por que três níveis:** no [srs-benchmark](https://github.com/open-spaced-repetition/srs-benchmark), o FSRS-7 tem log loss de 0,3620 com parâmetros padrão, 0,3489 com um conjunto por deck e 0,3401 com um conjunto por usuário. Separar cedo demais piora a previsão.
+
+**Processo por estudo, no máximo a cada 30 dias:**
+
+1. Ordenar revisões por tempo; os 20% mais recentes viram validação.
+2. Treinar os candidatos geral e do estudo só com dados anteriores ao corte. O corte temporal também vale para os outros estudos no modelo geral.
+3. Comparar o log loss dos candidatos e do ativo na mesma validação.
+4. Ativar o melhor candidato se o intervalo de 95% da diferença (bootstrap por card) ficar abaixo de zero.
+5. Treinar de novo com todos os dados, salvar a versão e recalcular o estado de memória pelo histórico, sem mudar datas já marcadas.
+
+Os mínimos (400 e 100 revisões) são um ponto de partida conservador, não um valor da literatura.
+
+### 13. Google
+
+OAuth para app instalado, com PKCE e retorno em endereço local. Escopos separados: `drive.file` no backup e `calendar.readonly` na agenda, pedidos só quando cada função é ativada. Tokens ficam no cofre do Windows.
+
+O repositório não traz credenciais: cada usuário cria seu cliente OAuth, com guia em `docs/google.md`. O guia orienta publicar o app como "In production", porque em "Testing" o [token expira em 7 dias](https://developers.google.com/identity/protocols/oauth2).
+
+### 14. Backup
+
+Um arquivo com o retrato do banco (API de backup do SQLite) e um manifesto com hashes. Livros e imagens são enviados uma vez, por hash, e referenciados pelo manifesto; só são removidos quando nenhum backup mantido os cita. A verificação compara o tamanho e o hash informados pelo Drive. A restauração valida em pasta temporária e troca os diretórios no fim.
+
+### 15. Qualidade e repositório
+
+Monorepo: app, servidor MCP, pacote JavaScript, documentação e specs ficam em um único repositório git, com raiz em `D:\dev\projects\brain`, uma versão e um CI.
+
+```
+crates/    workspace Rust (domínio, adaptadores, entradas, app)
+web/       leitor e editor em JavaScript
+docs/      guias e decisões
+scripts/   verificações
+openspec/  specs e changes
+```
+
+*Alternativa:* repositórios separados para o app e o MCP. Descartada porque os dois compartilham domínio, esquema do banco e versão.
+
+- Lints do `money`: `max_width = 120`, `unwrap_used` e `expect_used` em `warn` (erro no CI por `-D warnings`), `dbg_macro`, `print_stdout` e `print_stderr` em `deny`. O `deny.toml` parte do mesmo arquivo, e cada licença nova é incluída após análise.
+- Versões exatas no `Cargo.toml` e toolchain fixada em `rust-toolchain.toml`.
+- Lefthook local e GitHub Actions em `windows-latest`.
+- Cada cenário de spec tem ao menos um teste com o nome do cenário. Um script lista cenários sem teste.
+- Licença `MIT OR Apache-2.0`. Nome do app, do repositório e do executável: `rodolfo-second-brain`. "Brain" continua sendo o nome do módulo de conhecimento.
+- `AGENTS.md` com as regras do projeto e `CLAUDE.md` que só o importa.
+
+## Risks / Trade-offs
+
+- **[Dioxus e foliate-js podem não funcionar bem juntos]** → protótipo como primeira tarefa; se falhar, só a tela espera decisão do usuário.
+- **[Dioxus 0.7 ainda muda entre versões]** → versão exata e uso restrito a `driving-desktop`.
+- **[Política ou comportamento do `claude -p` pode mudar]** → provedor trocável, verificação de saúde e trabalho pendente. Hoje fontes secundárias indicam que ele [consome os limites da assinatura](https://www.digitalapplied.com/blog/anthropic-claude-credit-overhaul-june-15-2026).
+- **[Plano de francês prevê revisão sem computador]** → `aprendizados\roadmap\2027\WRITER_RULES.md` reserva terça e quarta para Anki, com celular permitido. Sem versão móvel, essas sessões precisam ser no computador ou só com Assimil e shadowing. Resolver com o usuário antes da fase 10.
+- **[6 GB de VRAM para dois modelos]** → medir na fase 6, carregar sob demanda e voltar à CPU.
+- **[Injeção de instruções por livros e notas]** → sem ferramentas nativas, MCP com escopo de um estudo e só rascunhos.
+- **[Poucos dados para o modelo adaptativo]** → limites mínimos, intervalo de confiança e modelo geral como etapa intermediária.
+- **[Change grande demais]** → fases em ordem, cada uma verificável, com revisão das seguintes.
+- **[Migração com `rodolfo-second-brain-mcp` aberto]** → só o app migra; o `rodolfo-second-brain-mcp` recusa versão diferente da sua.
+
+## Migration Plan
+
+1. Fases 1 a 9 não tocam em Obsidian, Anki ou skills existentes.
+2. Na fase 10, copiar os dois modelos de nota e fazer backup de `SKILL.md` e `AGENTS.md` antes de editar.
+3. Apontar a skill `aula` para o MCP e validar com uma aula real.
+4. Usar o app por duas semanas e testar a restauração de um backup.
+5. Mostrar ao usuário a lista exata do que será removido e desinstalar após confirmação.
+
+**Volta atrás:** até o passo 4, basta restaurar os arquivos da skill. Depois do passo 5, Obsidian e Anki podem ser reinstalados, mas os dados locais do Anki só existem se o usuário optar por guardar uma cópia.
+
+## Open Questions
+
+- Modelo de embeddings definitivo, decidido pela avaliação da fase 6. A porta e o esquema já suportam a troca.

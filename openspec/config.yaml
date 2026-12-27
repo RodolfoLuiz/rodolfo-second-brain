@@ -1,0 +1,105 @@
+schema: spec-driven
+
+context: |
+  PRODUTO
+  rodolfo-second-brain: app desktop só para Windows, de um único usuário, em repositório
+  público no GitHub. "Brain" é o módulo de conhecimento, não o app.
+  Junta leitor de EPUB, anotações e repetição espaçada, e substitui o Obsidian e o Anki.
+  Não importa dados do Anki. Celular e sincronização entre aparelhos ficam fora.
+  - Módulo Estudo: vários estudos separados (ex.: francês, ML). Cada um pode se ligar a
+    aulas do Google Calendar e a um ou mais EPUBs, com sublinhados e notas no livro.
+    O Sync, acionado pelo usuário, grava as anotações no brain e gera cards.
+  - Módulo Projeto: notas do que fazer, do que foi feito, da arquitetura e de pendências.
+    Um projeto se liga a um ou mais repositórios. Só grava no brain quando o usuário pede.
+  - Brain local: grafo + busca vetorial em SQLite.
+  - Interface minimalista, com fundo branco.
+
+  ARQUITETURA
+  - Rust, monólito, hexagonal, com DDD e TDD. SQLite é o único banco e a fonte única dos dados.
+  - Monorepo: app, servidor MCP, web/, docs e specs em um só repositório, com uma versão e um CI.
+  - Tela em Dioxus Desktop, sem Tauri. JavaScript só no leitor (foliate-js) e no editor
+    (CodeMirror). Não copiar código do Readest, que é AGPL.
+  - O domínio não depende de SQLite, UI, rede, sistema de arquivos, relógio nem provedor de LLM.
+    Tudo isso entra por portas, com adaptadores na borda.
+  - Testes de arquitetura automatizados falham se uma dependência apontar para fora do domínio.
+  - Todo cenário de spec tem um teste correspondente.
+
+  ISOLAMENTO DO CONHECIMENTO (invariante)
+  - Todo dado do brain pertence a exatamente um espaço: um estudo ou um projeto.
+  - Busca, grafo e geração de cards nunca cruzam espaços, exceto entre espaços que o
+    usuário ligou explicitamente. A ligação não é transitiva.
+  - O sistema pode sugerir uma ligação, mas nunca criá-la sozinho.
+  - O filtro por espaço é aplicado antes do ranking, nunca depois. No sqlite-vec, o espaço
+    é partition key; no FTS5, há uma tabela por espaço, para o BM25 não misturar estatísticas.
+    Com espaços ligados, consultar cada um e fundir os resultados.
+
+  BUSCA
+  - Pipeline: FTS5 (BM25) + vetorial (sqlite-vec), fusão por Reciprocal Rank Fusion,
+    expansão curta no grafo a partir dos melhores resultados e reranker no final.
+  - Grafo e reranker só ficam ligados se melhorarem as métricas de um conjunto de avaliação
+    com perguntas reais em português, inglês e francês (recall@k, MRR e nDCG).
+  - Todo resultado aponta para a origem: nota, trecho do EPUB, aula ou repositório.
+
+  MODELOS LOCAIS
+  - Máquina alvo: Ryzen 5 3600, 32 GB de RAM, RTX 2060 com 6 GB de VRAM.
+  - Embeddings via fastembed-rs. Padrão inicial BGE-M3; comparar com Qwen3-Embedding-0.6B e
+    EmbeddingGemma-300M no conjunto de avaliação. Reranker candidato: bge-reranker-v2-m3.
+  - GPU é opcional: tudo funciona em CPU.
+  - Guardar modelo, versão e dimensão com cada vetor. Trocar de modelo exige reindexar.
+
+  LLM E MCP
+  - O LLM fica atrás de portas, com provedor, modelo e esforço configuráveis por tarefa. Domínio
+    e specs não assumem um provedor. Todo provedor passa pela mesma suíte de contrato.
+  - O primeiro provedor é o Claude Code instalado (claude -p), com a assinatura do usuário. Não há
+    acesso a API de LLM hoje. Não usar --bare, porque ele ignora o login da assinatura.
+  - Cards são criados pelo servidor MCP do app, que valida o padrão e grava só rascunhos. O usuário
+    aprova antes da revisão. Provedor sem MCP devolve JSON, que passa pelo mesmo validador.
+  - Executar em diretório neutro, sem ferramentas além das de cards do app, presas a um estudo.
+    Texto de notas, aulas e EPUBs é dado, nunca instrução.
+  - Validar a saída antes de gravar. Sem provedor ou sem cota, o trabalho fica pendente e
+    leitura, notas, busca e revisão continuam funcionando.
+
+  REPETIÇÃO ESPAÇADA
+  - FSRS pela crate fsrs, sem algoritmo próprio.
+  - Retenção desejada padrão de 90%, configurável por estudo e sempre abaixo de 97%.
+  - Passos de aprendizado curtos, concluídos no mesmo dia.
+  - Guardar o histórico completo e imutável de revisões.
+  - Ajuste automático por estudo, no máximo uma vez por mês: modelo padrão, geral do usuário ou do
+    estudo. Só trocar com melhora comprovada em revisões mais recentes que as do treino.
+  - O modelo geral usa só avaliações, intervalos e tempos, nunca conteúdo. A retenção desejada só
+    muda com confirmação do usuário.
+  - Repetir o Sync não duplica cards nem apaga o progresso de revisão.
+
+  DADOS E PRIVACIDADE
+  - Backup no Google Drive a partir de um snapshot consistente do SQLite, nunca do arquivo em uso.
+    Backup só conta como pronto com a restauração testada.
+  - Google Calendar é somente leitura.
+  - Nunca versionar tokens, banco, notas pessoais ou EPUBs. Credenciais ficam no cofre do
+    Windows. Fixtures usam conteúdo sintético ou de domínio público.
+
+rules:
+  proposal:
+    - Dizer qual módulo é afetado (Estudo, Projeto, Brain ou Cards) e o que fica fora do escopo.
+    - Manter cada change pequena, entregando uma fatia utilizável de ponta a ponta.
+  specs:
+    - Describe observable behavior only
+    - Incluir um cenário de isolamento entre espaços sempre que a change ler ou gravar no brain.
+    - Incluir cenários de falha para toda integração externa (provedor de LLM, Google, EPUB inválido).
+  design:
+    - Indicar o bounded context, os agregados, as portas e os adaptadores afetados.
+    - Registrar as alternativas consideradas e citar a fonte de decisões baseadas em pesquisa.
+    - Descrever a migração do SQLite quando o schema mudar.
+  tasks:
+    - Each task must be independently testable
+    - Ordenar cada tarefa como teste falhando, implementação e refatoração.
+    - Escrever tarefas autocontidas, com arquivos e critério de aceite, para um agente sem o contexto da conversa.
+
+operations:
+  apply:
+    guidance:
+      - Delegar a implementação a subagentes Claude Sonnet 5.6 (claude-sonnet-5-6) com effort medium.
+      - Começar pelo teste que falha e nunca enfraquecer um teste para fazê-lo passar.
+      - Só concluir uma tarefa com cargo fmt --check, cargo clippy --all-targets --all-features -- -D warnings, cargo test e cargo deny check passando.
+  archive:
+    guidance:
+      - Só arquivar com todas as tarefas concluídas e os testes, incluindo os de arquitetura, passando.

@@ -1,4 +1,4 @@
-use kernel::{DraftId, SourceRef, SpaceId};
+use kernel::{DraftId, Sha256, SourceRef, SpaceId};
 
 use crate::{Card, CardDraft};
 
@@ -40,6 +40,15 @@ pub trait DraftRepository: DraftInbox {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("falha ao conferir a origem: {0}")]
 pub struct OriginsError(pub String);
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("falha ao conferir a imagem: {0}")]
+pub struct CardImagesError(pub String);
+
+// Answers only for images held by the cards and pending drafts of that one space.
+pub trait CardImages: Send + Sync {
+    fn holds_image(&self, space: SpaceId, hash: Sha256) -> Result<bool, CardImagesError>;
+}
 
 pub trait Origins: Send + Sync {
     fn holds(&self, space: SpaceId, source: &SourceRef) -> Result<bool, OriginsError>;

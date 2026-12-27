@@ -110,7 +110,10 @@ impl Ctl {
 
     pub(super) fn show_card(self) {
         let session = self.session.peek();
-        let Some(current) = session.as_ref().and_then(|session| session.current.as_ref()) else {
+        let Some(session) = session.as_ref() else {
+            return;
+        };
+        let Some(current) = session.current.as_ref() else {
             self.shown.read().set(None);
             self.send(HostMessage::HideCard);
             return;

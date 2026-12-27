@@ -175,6 +175,7 @@ pub fn compose(layout: &Layout, log: FileLog) -> Result<Services, StartupFailure
         library,
         cards: Arc::new(database.cards()),
         studies,
+        card_images: Arc::new(database.cards()),
         scheduler: Arc::new(FsrsScheduler),
         spaces: Arc::new(database.spaces()),
         notes: Arc::new(database.notes()),

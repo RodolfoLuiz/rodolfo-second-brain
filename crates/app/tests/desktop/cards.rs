@@ -1,11 +1,12 @@
+use std::path::Path;
 use std::str::FromStr;
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
 use adapter_fsrs::FsrsScheduler;
-use adapter_sqlite::Database;
-use adapter_system::{FsBlobStore, SystemClock, UuidV7Generator};
+use adapter_sqlite::{Database, SqliteDatabaseCheck, SqliteSnapshots};
+use adapter_system::{FolderStore, FsBlobStore, SystemClock, UuidV7Generator};
 use app::{CardStudies, Layout, SpacesReach};
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
@@ -16,7 +17,7 @@ use spaces::{SpaceKind, Spaces};
 use testkit::FakeClock;
 use time::{OffsetDateTime, UtcOffset};
 
-use crate::harness::{App, Home, serial};
+use crate::harness::{App, Home, serial, wait_for};
 
 const PIXEL: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==";
 
@@ -58,6 +59,93 @@ impl Seed {
             clock: self.clock.as_ref(),
             ids: self.ids.as_ref(),
         }))
+    }
+
+    pub fn trash_note_titled(&self, title: &str) {
+        let (repository, spaces) = (self.database.notes(), self.database.spaces());
+        let reach = SpacesReach(Spaces::new(&spaces, self.ids.as_ref()));
+        let blobs = FsBlobStore::new(self.layout.data.blobs());
+        let notes = notes::Notes::new(notes::Ports {
+            repository: &repository,
+            reach: &reach,
+            blobs: &blobs,
+            clock: self.clock.as_ref(),
+            ids: self.ids.as_ref(),
+        });
+        let found = self.database.spaces();
+        let spaces = Spaces::new(&found, self.ids.as_ref()).list().expect("spaces");
+        let id = spaces
+            .iter()
+            .flat_map(|space| notes.list(space.id).expect("notes"))
+            .find(|note| note.title.as_str() == title)
+            .expect("note")
+            .id;
+        notes.trash(id).expect("trash");
+    }
+
+    // A copy of the data taken now, then put back over a root that lost every stored file.
+    pub fn backup_lose_files_and_restore(self, folder: &Path) {
+        let data = &self.layout.data;
+        let ids = UuidV7Generator::new(Arc::new(SystemClock));
+        let done = {
+            let snapshots = SqliteSnapshots::new(data.database(), data.scratch());
+            let ports = backup::Ports {
+                source: &snapshots,
+                blobs: &FsBlobStore::new(data.blobs()),
+                store: &FolderStore::new(folder.to_owned()),
+                log: &self.database.backup_log(),
+                clock: &SystemClock,
+                ids: &ids,
+            };
+            backup::Backups::new(ports, "0.1.0").run(&|| false).expect("backup")
+        };
+        std::fs::remove_dir_all(data.blobs()).expect("lose the files");
+        // The restore refuses to swap data somebody still has open.
+        drop(self.database);
+        let store = FolderStore::new(folder.to_owned());
+        let restorer = backup::Restorer {
+            store: &store,
+            area: data,
+            database: &SqliteDatabaseCheck,
+            ids: &ids,
+        };
+        restorer.prepare(done.id).expect("prepare").apply().expect("restore");
+    }
+
+    pub fn propose(&self, space: SpaceId, front: &str, source_title: &str) {
+        let (inbox, origins, spaces) = (self.database.drafts(), self.database.origins(), self.database.spaces());
+        let studies = CardStudies(Spaces::new(&spaces, self.ids.as_ref()));
+        let id: kernel::NoteId = self.note_id(source_title);
+        let proposal = cards::Proposal {
+            content: CardContent::Basic {
+                front: front.to_owned(),
+                back: "resposta".to_owned(),
+            },
+            source: Some(kernel::SourceRef::note(id)),
+        };
+        let ports = cards::ProposalPorts {
+            inbox: &inbox,
+            studies: &studies,
+            origins: &origins,
+            clock: self.clock.as_ref(),
+            ids: self.ids.as_ref(),
+        };
+        let done = cards::Proposals::new(ports)
+            .submit(space, cards::Generation::Tool, vec![proposal])
+            .expect("proposal");
+        assert_eq!(done.accepted.len(), 1, "{done:?}");
+    }
+
+    fn note_id(&self, title: &str) -> kernel::NoteId {
+        let repository = self.database.spaces();
+        let spaces = Spaces::new(&repository, self.ids.as_ref()).list().expect("spaces");
+        let notes = self.database.notes();
+        spaces
+            .iter()
+            .flat_map(|space| notes::NoteRepository::in_space(&notes, space.id).expect("notes"))
+            .find(|note| note.title.as_str() == title)
+            .expect("note")
+            .id
     }
 
     pub fn basic(&self, space: SpaceId, front: &str, back: &str) -> CardId {
@@ -628,5 +716,82 @@ fn revisar_todos_os_estudos_ativos_com_o_foco_dentro_do_card() {
     app.wait_text("h1", "Estudos");
     app.wait("document.querySelector('iframe').hidden === true");
     assert_eq!(count(&home, "SELECT count(*) FROM review_log"), 1);
+    app.close();
+}
+
+#[test]
+fn a_imagem_do_card_sobrevive_a_nota_de_origem_excluida_em_definitivo() {
+    let _serial = serial();
+    let home = Home::new();
+    {
+        let seed = Seed::days_ago(&home, 40);
+        let biology = seed.study("Biologia");
+        let image = seed.image_note(biology, 0);
+        seed.basic(
+            biology,
+            &format!("Que figura? ![figura](attachment:{image})"),
+            "Um pixel",
+        );
+        seed.trash_note_titled("Figura");
+    }
+    let drawn = "[...document.querySelectorAll('#card img')].map(i => i.complete && i.naturalWidth).join() === '1'";
+
+    let mut app = App::ready(&home);
+    wait_for("the purge", || {
+        (count(&home, "SELECT count(*) FROM note") == 0).then_some(())
+    });
+    assert_eq!(count(&home, "SELECT count(*) FROM attachment"), 0);
+    start_review(&mut app, "Biologia");
+    app.wait_frame(drawn);
+    app.screenshot("61-imagem-sem-a-nota");
+    app.close();
+
+    let folder = tempfile::tempdir().expect("backups");
+    Seed::days_ago(&home, 0).backup_lose_files_and_restore(folder.path());
+
+    let mut app = App::ready(&home);
+    start_review(&mut app, "Biologia");
+    app.wait_frame(drawn);
+    app.close();
+}
+
+#[test]
+fn a_imagem_do_rascunho_pendente_sobrevive_a_nota_excluida_antes_da_aprovacao() {
+    let _serial = serial();
+    let home = Home::new();
+    {
+        let seed = Seed::days_ago(&home, 40);
+        let biology = seed.study("Biologia");
+        let image = seed.image_note(biology, 0);
+        seed.propose(biology, &format!("Que figura? ![figura](attachment:{image})"), "Figura");
+        seed.trash_note_titled("Figura");
+    }
+    let drawn = "[...document.querySelectorAll('#card img')].map(i => i.complete && i.naturalWidth).join() === '1'";
+    let open_drafts = |app: &mut App| {
+        app.control('1');
+        app.open_space("Biologia");
+        app.tab_to("Rascunhos (1)");
+        app.enter();
+        app.wait("document.activeElement?.classList.contains('approve')");
+    };
+
+    let mut app = App::ready(&home);
+    wait_for("the purge", || {
+        (count(&home, "SELECT count(*) FROM note") == 0).then_some(())
+    });
+    open_drafts(&mut app);
+    app.wait_frame(drawn);
+    app.close();
+
+    let folder = tempfile::tempdir().expect("backups");
+    Seed::days_ago(&home, 0).backup_lose_files_and_restore(folder.path());
+
+    let mut app = App::ready(&home);
+    open_drafts(&mut app);
+    app.wait_frame(drawn);
+    app.enter();
+    app.wait_text("#draft-count", "Aguardando aprovação: 0");
+    start_review(&mut app, "Biologia");
+    app.wait_frame(drawn);
     app.close();
 }

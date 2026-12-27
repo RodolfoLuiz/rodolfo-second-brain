@@ -58,6 +58,24 @@ describe("card na moldura", () => {
       { type: "key", key: "1", shift: false },
     ]);
 
+    deliver({ type: "showDraft", sides: ["$a^2$", "```python\nprint(1)", "Verso"] });
+    assert.equal(card().getAttribute("aria-label"), "Prévia do rascunho");
+    assert.equal(card().querySelectorAll("hr").length, 2);
+    assert.ok(card().querySelector("math"));
+    assert.ok(card().querySelector("pre code"));
+    assert.ok(
+      [...card().querySelectorAll("p")].some((p) => p.textContent === "Verso"),
+      "open fence stays in its side",
+    );
+    sent.length = 0;
+    press(" ");
+    press("3");
+    assert.deepEqual(sent, [], "a preview takes no review keys");
+    deliver({ type: "showCard", question: "Pergunta", answer: null });
+    assert.equal(card().getAttribute("aria-label"), "Card em revisão");
+    press("3");
+    assert.deepEqual(sent, [{ type: "cardKey", key: "3" }]);
+
     deliver({ type: "hideCard" });
     assert.equal(editor.hidden, false);
     assert.equal(card().hidden, true);

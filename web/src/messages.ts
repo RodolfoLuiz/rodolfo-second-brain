@@ -26,7 +26,10 @@ export type IslandMessage =
   | { type: "openLink"; documentId: string; title: string }
   | { type: "openExternal"; documentId: string; url: string };
 
-export type CardCommand = { type: "showCard"; question: string; answer: string | null } | { type: "hideCard" };
+export type CardCommand =
+  | { type: "showCard"; question: string; answer: string | null }
+  | { type: "showDraft"; sides: string[] }
+  | { type: "hideCard" };
 
 export type FrameCommand = HostMessage | CardCommand | { type: "setTextSize"; pixels: number };
 

@@ -2,8 +2,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use cards::{CardRepository, Cards, Scheduler, Studies};
-use kernel::{BlobStore, Clock, IdGenerator, SettingStore};
-use notes::{ExportTarget, NoteRepository, Notes, Ports, SpaceReach};
+use kernel::{BlobStore, Clock, IdGenerator, SettingStore, Sha256, SpaceId};
+use notes::{ExportTarget, ImageType, NoteRepository, Notes, Ports, SpaceReach};
 use spaces::{SpaceRepository, Spaces};
 
 use crate::assistant::Assistant;
@@ -27,6 +27,7 @@ pub struct Services {
     pub scheduler: Arc<dyn Scheduler>,
     pub backup: Arc<dyn BackupHost>,
     pub assistant: Assistant,
+    pub card_images: Arc<dyn cards::CardImages>,
 }
 
 impl Services {
@@ -42,6 +43,14 @@ impl Services {
             clock: self.clock.as_ref(),
             ids: self.ids.as_ref(),
         })
+    }
+
+    pub fn card_image(&self, space: SpaceId, hash: Sha256) -> Option<(ImageType, Vec<u8>)> {
+        if !self.card_images.holds_image(space, hash).ok()? {
+            return None;
+        }
+        let bytes = self.blobs.get(hash).ok()?;
+        Some((ImageType::detect(&bytes)?, bytes))
     }
 
     pub fn notes(&self) -> Notes<'_> {

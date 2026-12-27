@@ -17,6 +17,7 @@ const BOOT_JS: &[u8] = b"BrainEditor.startFrame(window);\n";
 pub enum Shown {
     Note(NoteId),
     Card(SpaceId),
+    Draft(SpaceId),
 }
 
 #[derive(Debug, PartialEq, Eq)]

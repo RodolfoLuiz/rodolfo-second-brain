@@ -551,12 +551,12 @@ fn the_brain_migration_copies_the_data_first_and_an_older_reader_waits_for_it() 
     drop(old);
     assert!(matches!(
         Database::open_held(&path),
-        Err(OpenError::OlderVersion { found: 5, supported: 6 })
+        Err(OpenError::OlderVersion { found: 5, supported: 7 })
     ));
 
     let upgraded = Database::open(&path).expect("upgrade");
 
-    assert_eq!(version(&upgraded.connection()), 6);
+    assert_eq!(version(&upgraded.connection()), 7);
     assert_eq!(count(&upgraded.connection(), "chunk"), 0);
     let copies = backups(&path);
     assert_eq!(copies.len(), 1);

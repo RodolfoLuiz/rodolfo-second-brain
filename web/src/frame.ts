@@ -19,14 +19,15 @@ export function startFrame(view: Window, mount: typeof mountEditor = mountEditor
   card.tabIndex = 0;
   card.hidden = true;
   card.setAttribute("role", "document");
-  card.setAttribute("aria-label", "Card em revisão");
   parent.after(card);
 
-  const showCard = (question: string, answer: string | null) => {
-    const render = (text: string) =>
-      renderCard(text, { attachmentBaseUrl: options.attachmentBaseUrl, missingLinks: new Set() });
-    card.replaceChildren(render(question));
-    if (answer !== null) card.append(page.createElement("hr"), render(answer));
+  let answerable = false;
+  const show = (label: string, sides: string[]) => {
+    const rendered = sides.map((text) =>
+      renderCard(text, { attachmentBaseUrl: options.attachmentBaseUrl, missingLinks: new Set() }),
+    );
+    card.replaceChildren(...rendered.flatMap((side, at) => (at ? [page.createElement("hr"), side] : [side])));
+    card.setAttribute("aria-label", label);
     parent.hidden = true;
     card.hidden = false;
     card.scrollTop = 0;
@@ -46,8 +47,13 @@ export function startFrame(view: Window, mount: typeof mountEditor = mountEditor
     if (command.type === "setTextSize") {
       parent.style.fontSize = `${command.pixels}px`;
       card.style.fontSize = `${command.pixels}px`;
-    } else if (command.type === "showCard") showCard(command.question, command.answer);
-    else if (command.type === "hideCard") hideCard();
+    } else if (command.type === "showCard") {
+      answerable = true;
+      show("Card em revisão", command.answer === null ? [command.question] : [command.question, command.answer]);
+    } else if (command.type === "showDraft") {
+      answerable = false;
+      show("Prévia do rascunho", command.sides);
+    } else if (command.type === "hideCard") hideCard();
     else editor.receive(command);
   });
   view.addEventListener("keydown", (event: KeyboardEvent) => {
@@ -55,7 +61,7 @@ export function startFrame(view: Window, mount: typeof mountEditor = mountEditor
     const shortcut = event.ctrlKey && !event.altKey && !event.shiftKey && SHORTCUT_KEYS.includes(key);
     const leaving = event.key === "Escape" && !event.defaultPrevented;
     const plain = !event.ctrlKey && !event.altKey && !event.metaKey && !event.repeat;
-    if (!card.hidden && plain && CARD_KEYS.has(event.key)) {
+    if (!card.hidden && answerable && plain && CARD_KEYS.has(event.key)) {
       event.preventDefault();
       send({ type: "cardKey", key: event.key });
       return;

@@ -20,6 +20,7 @@ const host: Shapes<FrameCommand> = {
   focus: {},
   setTextSize: { pixels: "number" },
   showCard: { question: "string", answer: "string|null" },
+  showDraft: { sides: "strings" },
   hideCard: {},
 };
 

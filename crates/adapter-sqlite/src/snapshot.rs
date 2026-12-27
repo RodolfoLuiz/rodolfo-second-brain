@@ -14,7 +14,13 @@ use crate::database::user_version;
 use crate::sync_repository::hold_unfinished;
 use crate::{SCHEMA_VERSION, extension};
 
-pub const BLOB_COLUMNS: [(&str, &str); 3] = [("attachment", "sha256"), ("book", "sha256"), ("book", "cover_sha256")];
+pub const BLOB_COLUMNS: [(&str, &str); 5] = [
+    ("attachment", "sha256"),
+    ("book", "sha256"),
+    ("book", "cover_sha256"),
+    ("card_image", "sha256"),
+    ("draft_image", "sha256"),
+];
 // Hash columns that point at a book, already listed above.
 pub const BLOB_REFERENCES: [(&str, &str); 2] = [("annotation", "book_sha256"), ("study_book", "book_sha256")];
 

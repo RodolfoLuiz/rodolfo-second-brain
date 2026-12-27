@@ -15,7 +15,7 @@ use sync::ProviderStatus;
 
 use super::backup::Reverting;
 use super::cards::CardForm;
-use super::drafts::DraftForm;
+use super::drafts::{DraftForm, Preview};
 use super::reading::{Reader, SharedAccess};
 use super::review::Session;
 use super::shelf::{Importing, Removing};
@@ -105,6 +105,7 @@ pub struct Ctl {
     pub(super) provider: Signal<Option<ProviderStatus>>,
     pub(super) sync: Signal<SyncState>,
     pub(super) draft_form: Signal<DraftForm>,
+    pub(super) preview: Signal<Option<Preview>>,
     pub(super) jump: Signal<Option<String>>,
     screen: Signal<Screen>,
     module: Signal<Screen>,
@@ -150,6 +151,7 @@ impl Ctl {
             provider: Signal::new(None),
             sync: Signal::new(SyncState::default()),
             draft_form: Signal::new(DraftForm::default()),
+            preview: Signal::new(None),
             jump: Signal::new(None),
             screen: Signal::new(Screen::Studies),
             module: Signal::new(Screen::Studies),
@@ -346,6 +348,7 @@ impl Ctl {
                 });
                 self.show_document();
                 self.show_card();
+                self.send_preview();
             }
             FrameMessage::CardKey { key } => self.card_key(&key),
             FrameMessage::Presence { active } => self.presence(active),
@@ -703,6 +706,7 @@ impl Ctl {
 
     fn unload(&mut self) {
         self.end_session();
+        self.hide_preview();
         self.editor.set(None);
         self.shown.read().set(None);
         self.unload_reader();
@@ -789,6 +793,7 @@ impl Ctl {
         };
         self.unload_reader();
         self.end_session();
+        self.hide_preview();
         self.grant(Screen::Note(id));
         self.shown.read().set(Some(Shown::Note(id)));
         self.editor.set(Some(Editor {

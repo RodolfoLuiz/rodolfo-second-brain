@@ -3,10 +3,11 @@ use std::str::FromStr;
 use std::time::Duration;
 
 use cards::{
-    Answer, Card, CardContent, CardRepository, CardRepositoryError, CardState, Commit, Due, Entry, Face, Interval,
-    LearningStep, LogEntry, MemoryModel, MemoryState, Rating, Retention, StudyDay, StudyOptions, UnitId,
+    Answer, Card, CardContent, CardImages, CardImagesError, CardRepository, CardRepositoryError, CardState, Commit,
+    Due, Entry, Face, Interval, LearningStep, LogEntry, MemoryModel, MemoryState, Rating, Retention, StudyDay,
+    StudyOptions, UnitId,
 };
-use kernel::{CardId, SpaceId};
+use kernel::{CardId, Sha256, SpaceId};
 use rusqlite::{
     Connection, Error, OptionalExtension, Params, Row, Transaction, TransactionBehavior, ffi, params, params_from_iter,
 };
@@ -48,6 +49,15 @@ impl SqliteCards {
         let mut statement = connection.prepare(sql).map_err(translate)?;
         let rows = statement.query_map(params, read).map_err(translate)?;
         rows.collect::<rusqlite::Result<_>>().map_err(translate)
+    }
+}
+
+impl CardImages for SqliteCards {
+    fn holds_image(&self, space: SpaceId, hash: Sha256) -> Result<bool, CardImagesError> {
+        let sql = "SELECT 1 FROM card_image WHERE space_id = ?1 AND sha256 = ?2 \
+                   UNION ALL SELECT 1 FROM draft_image WHERE space_id = ?1 AND sha256 = ?2";
+        let params = [space.to_string(), hash.to_string()];
+        exists(&self.database.connection(), sql, params).map_err(|error| CardImagesError(error.to_string()))
     }
 }
 

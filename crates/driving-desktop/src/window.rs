@@ -98,7 +98,10 @@ fn with_editor(config: Config, services: Rc<Services>, shown: Rc<Cell<Option<Sho
         let served = frame::serve(request.uri().path(), &nonce, WINDOW_ORIGIN, |hash| {
             match shown.get()? {
                 Shown::Note(note) => services.notes().image(note, hash).ok(),
-                Shown::Card(space) => services.notes().image_in_space(space, hash).ok(),
+                Shown::Card(space) => services.card_image(space, hash),
+                Shown::Draft(space) => services
+                    .card_image(space, hash)
+                    .or_else(|| services.notes().image_in_space(space, hash).ok()),
             }
         });
         let mut response = Response::new(served.body.into());

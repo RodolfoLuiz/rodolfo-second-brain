@@ -37,11 +37,7 @@
   "6.11": [
     "mcp-access/Buscar com origem"
   ],
-  "7.2": [
-    "projects/Ligar um repositório"
-  ],
   "7.3": [
-    "projects/Concluir um item",
     "projects/Projeto com vários repositórios",
     "projects/Pasta inexistente",
     "projects/Gravar uma nota",
@@ -51,9 +47,6 @@
   ],
   "7.4": [
     "mcp-access/Repositório ligado a um projeto"
-  ],
-  "8.1": [
-    "calendar-classes/Aula recorrente"
   ],
   "8.2": [
     "calendar-classes/Permissão solicitada"

@@ -205,6 +205,24 @@ fn colar_uma_imagem() {
 }
 
 #[test]
+fn a_imagem_aparece_quando_o_editor_carrega_depois_da_nota() {
+    let _serial = serial();
+    let home = Home::new();
+    let mut app = study_with_note(&home, "ML", "Figura");
+    assert_eq!(app.frame().eval(PASTE), json!(true));
+    wait_body(&home, "Figura", "![](attachment:");
+    app.wait_saved();
+
+    app.frame()
+        .eval("window.before = true; setTimeout(() => location.reload()); true");
+    app.wait_frame("window.before === undefined && document.querySelector('.cm-content')?.innerText.includes('attachment:') === true");
+    app.wait_editor();
+    app.control('e');
+    app.wait_frame(IMAGE_SHOWN);
+    app.close();
+}
+
+#[test]
 fn soltar_um_arquivo_de_imagem_no_editor() {
     let _serial = serial();
     let home = Home::new();

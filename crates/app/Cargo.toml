@@ -39,6 +39,8 @@ thiserror.workspace = true
 time.workspace = true
 
 [dev-dependencies]
+classes.workspace = true
+projects.workspace = true
 app = { path = ".", features = ["fake-google"] }
 time = { workspace = true, features = ["macros"] }
 base64.workspace = true

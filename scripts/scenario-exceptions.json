@@ -70,14 +70,6 @@
     "desktop-shell/Abrir um estudo",
     "desktop-shell/Sem internet"
   ],
-  "9.1": [
-    "adaptive-scheduling/Estudo novo",
-    "adaptive-scheduling/Estudo novo com modelo geral",
-    "adaptive-scheduling/Ajuste desligado"
-  ],
-  "9.2": [
-    "adaptive-scheduling/Treino com vários estudos"
-  ],
   "9.4": [
     "adaptive-scheduling/Prazo cumprido",
     "adaptive-scheduling/Candidato melhor",

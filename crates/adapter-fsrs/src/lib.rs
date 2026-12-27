@@ -1,5 +1,9 @@
+mod training;
+
 use cards::{Answers, Forecast, MemoryModel, MemoryState, Previous, Projection, Retention, Scheduler, SchedulerError};
 use fsrs::{DEFAULT_PARAMETERS, FSRS, ItemState};
+
+pub use training::{FsrsTrainer, TrainingSet, paired_difference, training_set};
 
 const ALGORITHM: &str = "fsrs-7";
 const DEFAULT_ID: &str = "fsrs-7/padrao-crate-7.0.0";

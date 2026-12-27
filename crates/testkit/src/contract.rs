@@ -5,6 +5,7 @@ pub mod books;
 pub mod brain;
 pub mod cards;
 pub mod classes;
+pub mod models;
 pub mod notes;
 pub mod projects;
 pub mod providers;

@@ -48,6 +48,8 @@ pub trait CalendarSource: Send + Sync {
     fn calendars(&self) -> Result<Vec<Calendar>, CalendarError>;
     // Without a cursor, everything in the window; with one, what changed since it was given.
     fn changes(&self, calendar: &str, window: Window, cursor: Option<&str>) -> Result<Delta, CalendarError>;
+    // One occurrence wherever it is now; `None` when it was deleted or cancelled.
+    fn event(&self, calendar: &str, event: &str) -> Result<Option<Occurrence>, CalendarError>;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -100,6 +102,6 @@ pub trait ClassStudies: Send + Sync {
 }
 
 pub trait ClassNotes: Send + Sync {
-    fn create(&self, study: SpaceId, title: &str) -> Result<NoteId, Lookup>;
+    fn create(&self, id: NoteId, study: SpaceId, title: &str) -> Result<(), Lookup>;
     fn state(&self, note: NoteId) -> Result<NoteState, Lookup>;
 }

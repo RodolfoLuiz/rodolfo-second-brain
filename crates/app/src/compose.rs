@@ -5,11 +5,13 @@ use std::sync::Arc;
 use adapter_epub::ZipEpubInspector;
 use adapter_fsrs::FsrsScheduler;
 use adapter_sqlite::{OpenError, SqliteSettings, SqliteSpaces};
-use adapter_system::{DataRoot, FileLog, FolderTarget, FsBlobStore, SystemClock, UuidV7Generator};
+use adapter_system::{
+    DataRoot, FileLog, FolderRepos, FolderTarget, FsBlobStore, SystemClock, UuidV7Generator, open_folder,
+};
 use cards::{Studies, StudiesError, StudyState};
 use driving_desktop::journal::{Journal, Subject};
 use driving_desktop::library::Library;
-use driving_desktop::services::Services;
+use driving_desktop::services::{ProjectParts, Services};
 use driving_desktop::window::{APP_NAME, StartupFailure};
 use kernel::{Clock, IdGenerator, SpaceId};
 use notes::{ExportTarget, Reach, ReachError, SpaceReach};
@@ -17,7 +19,10 @@ use spaces::Spaces;
 
 use crate::assistant::assistant;
 use crate::google_setup::google_setup;
-use crate::{BackupCenter, BackupParts, CardStudies, DataError, ReadingStudies, SpacesReach, open_data};
+use crate::{
+    BackupCenter, BackupParts, CardStudies, DataError, LiveProjectNotes, ReadingStudies, SpacesProjects, SpacesReach,
+    open_data,
+};
 
 const HOME_ARGUMENT: &str = "--home";
 const HOME_VARIABLE: &str = "RODOLFO_SECOND_BRAIN_HOME";
@@ -169,7 +174,15 @@ pub fn compose(layout: &Layout, log: FileLog) -> Result<Services, StartupFailure
         spaces: database.spaces(),
         ids: Arc::clone(&ids),
     });
+    let projects = ProjectParts {
+        repository: Arc::new(database.projects()),
+        spaces: Arc::new(SpacesProjects(Arc::new(database.spaces()))),
+        notes: Arc::new(LiveProjectNotes(Arc::new(database.notes()))),
+        locator: Arc::new(FolderRepos),
+        open_folder,
+    };
     Ok(Services {
+        projects,
         backup,
         assistant: assistant(&database, layout, Arc::clone(&studies), &clock, &ids),
         library,

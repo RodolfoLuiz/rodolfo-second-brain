@@ -8,6 +8,7 @@ mod lists;
 mod llm;
 mod note;
 mod origin;
+mod projects;
 mod reading;
 mod review;
 mod settings;

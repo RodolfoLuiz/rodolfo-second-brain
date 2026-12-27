@@ -26,6 +26,8 @@ pub struct ClassEvent {
     pub removed: bool,
     pub chosen: Option<SpaceId>,
     pub note: Option<ClassNote>,
+    // Written before the note is created, so that a retry finds it instead of making another.
+    pub reserved: Option<ClassNote>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,6 +46,8 @@ impl ClassRule {
 pub struct SelectedCalendar {
     pub id: String,
     pub cursor: Option<String>,
+    // Where the complete reading that gave the cursor ended: the cursor never sees past it.
+    pub until: Option<OffsetDateTime>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -5,12 +5,14 @@ use time::Duration;
 
 use crate::{
     Assignment, CalendarError, CalendarSource, ClassEvent, ClassNote, ClassNotes, ClassRepository,
-    ClassRepositoryError, ClassRule, ClassStudies, ClassView, Delta, EventKey, Lookup, NoteState, SelectedCalendar,
-    StudyState, Window,
+    ClassRepositoryError, ClassRule, ClassStudies, ClassView, Delta, EventKey, Lookup, NoteState, Occurrence,
+    SelectedCalendar, StudyState, Window,
 };
 
 pub const DAYS_BEHIND: i64 = 30;
 pub const DAYS_AHEAD: i64 = 90;
+// The window is read again from the start before it gets this close to its end.
+pub const DAYS_AHEAD_AT_LEAST: i64 = 60;
 // The limit of a note title.
 const TITLE_CHARS: usize = 200;
 
@@ -103,6 +105,7 @@ impl<'a> Classes<'a> {
                 kept.cloned().unwrap_or_else(|| SelectedCalendar {
                     id: id.to_owned(),
                     cursor: None,
+                    until: None,
                 })
             })
             .collect();
@@ -111,7 +114,7 @@ impl<'a> Classes<'a> {
             .repository
             .events()?
             .into_iter()
-            .filter(|event| event.note.is_none() && !ids.contains(&event.key.calendar.as_str()))
+            .filter(|event| !noted(event) && !ids.contains(&event.key.calendar.as_str()))
             .map(|event| event.id)
             .collect();
         self.ports.repository.apply(&[], &dropped, None)?;
@@ -126,14 +129,23 @@ impl<'a> Classes<'a> {
             until: now + Duration::days(DAYS_AHEAD),
         };
         for calendar in self.ports.repository.calendars()? {
-            let cursor = calendar.cursor.as_deref();
+            let ahead = now + Duration::days(DAYS_AHEAD_AT_LEAST);
+            let cursor = calendar
+                .cursor
+                .as_deref()
+                .filter(|_| calendar.until.is_some_and(|until| until >= ahead));
             let (delta, complete) = match source.changes(&calendar.id, window, cursor) {
                 Err(CalendarError::CursorExpired) if cursor.is_some() => {
                     (source.changes(&calendar.id, window, None)?, true)
                 }
                 answer => (answer?, cursor.is_none()),
             };
-            self.merge(calendar.id, window, delta, complete)?;
+            let read = SelectedCalendar {
+                until: if complete { Some(window.until) } else { calendar.until },
+                cursor: delta.cursor.clone(),
+                id: calendar.id,
+            };
+            self.merge(source, window, delta, complete, &read)?;
         }
         Ok(())
     }
@@ -174,12 +186,18 @@ impl<'a> Classes<'a> {
     // The note of the class, created on the first request.
     pub fn open_note(&self, class: ClassId) -> Result<NoteId, ClassError> {
         let event = self.event(class)?;
-        if let Some(held) = event.note {
-            match self.ports.notes.state(held.note)? {
-                NoteState::Live => return Ok(held.note),
-                NoteState::Trashed => return Err(ClassError::NoteTrashed),
-                NoteState::Gone => {}
+        for held in [event.note, event.reserved].into_iter().flatten() {
+            let state = self.ports.notes.state(held.note)?;
+            if state == NoteState::Gone {
+                continue;
             }
+            if event.note != Some(held) {
+                self.link(event, held)?;
+            }
+            return match state {
+                NoteState::Trashed => Err(ClassError::NoteTrashed),
+                _ => Ok(held.note),
+            };
         }
         let study = match assignment(&event, &self.active_rules()?) {
             None => return Err(ClassError::Unmatched),
@@ -187,22 +205,46 @@ impl<'a> Classes<'a> {
             Some(Assignment::Study(study)) => study,
         };
         self.active(study)?;
-        let note = self.ports.notes.create(study, &self.note_title(&event))?;
-        let noted = ClassEvent {
-            note: Some(ClassNote { note, study }),
+        let note = match event.reserved {
+            Some(reserved) => reserved.note,
+            None => NoteId::from(self.ports.ids.next_id()),
+        };
+        let held = ClassNote { note, study };
+        let reserved = ClassEvent {
+            reserved: Some(held),
             ..event
         };
-        self.ports.repository.apply(&[noted], &[], None)?;
+        self.ports
+            .repository
+            .apply(std::slice::from_ref(&reserved), &[], None)?;
+        self.ports.notes.create(note, study, &self.note_title(&reserved))?;
+        self.link(reserved, held)?;
         Ok(note)
     }
 
-    fn merge(&self, calendar: String, window: Window, delta: Delta, complete: bool) -> Result<(), ClassError> {
+    fn link(&self, event: ClassEvent, held: ClassNote) -> Result<(), ClassError> {
+        let linked = ClassEvent {
+            note: Some(held),
+            reserved: None,
+            ..event
+        };
+        Ok(self.ports.repository.apply(&[linked], &[], None)?)
+    }
+
+    fn merge(
+        &self,
+        source: &dyn CalendarSource,
+        window: Window,
+        delta: Delta,
+        complete: bool,
+        read: &SelectedCalendar,
+    ) -> Result<(), ClassError> {
         let mut held: BTreeMap<String, ClassEvent> = self
             .ports
             .repository
             .events()?
             .into_iter()
-            .filter(|event| event.key.calendar == calendar)
+            .filter(|event| event.key.calendar == read.id)
             .map(|event| (event.key.event.clone(), event))
             .collect();
         let mut saved = Vec::new();
@@ -210,7 +252,7 @@ impl<'a> Classes<'a> {
             let event = held.remove(&occurrence.event).unwrap_or_else(|| ClassEvent {
                 id: ClassId::from(self.ports.ids.next_id()),
                 key: EventKey {
-                    calendar: calendar.clone(),
+                    calendar: read.id.clone(),
                     event: occurrence.event.clone(),
                 },
                 title: String::new(),
@@ -220,32 +262,31 @@ impl<'a> Classes<'a> {
                 removed: false,
                 chosen: None,
                 note: None,
+                reserved: None,
             });
-            saved.push(ClassEvent {
-                title: occurrence.title,
-                start: occurrence.start,
-                end: occurrence.end,
-                all_day: occurrence.all_day,
-                removed: false,
-                ..event
-            });
+            saved.push(updated(event, occurrence));
         }
-        let gone = held.into_values().filter(|event| {
-            let listed = complete && event.start < window.until && event.end > window.from;
-            listed || delta.removed.contains(&event.key.event)
-        });
         let mut deleted = Vec::new();
-        for event in gone {
-            match event.note {
-                Some(_) => saved.push(ClassEvent { removed: true, ..event }),
-                None => deleted.push(event.id),
+        for event in held.into_values() {
+            let cancelled = delta.removed.contains(&event.key.event);
+            let unlisted = complete && event.start < window.until && event.end > window.from;
+            if !cancelled && !unlisted {
+                continue;
+            }
+            if !noted(&event) {
+                deleted.push(event.id);
+            } else if cancelled {
+                saved.push(ClassEvent { removed: true, ..event });
+            } else if !event.removed {
+                // It may only have moved out of the window; a failed question changes nothing.
+                match source.event(&read.id, &event.key.event) {
+                    Ok(Some(occurrence)) => saved.push(updated(event, occurrence)),
+                    Ok(None) => saved.push(ClassEvent { removed: true, ..event }),
+                    Err(_) => {}
+                }
             }
         }
-        let cursor = SelectedCalendar {
-            id: calendar,
-            cursor: delta.cursor,
-        };
-        Ok(self.ports.repository.apply(&saved, &deleted, Some(&cursor))?)
+        Ok(self.ports.repository.apply(&saved, &deleted, Some(read))?)
     }
 
     fn note_title(&self, event: &ClassEvent) -> String {
@@ -287,6 +328,21 @@ impl<'a> Classes<'a> {
             }
         }
         Ok(active)
+    }
+}
+
+fn noted(event: &ClassEvent) -> bool {
+    event.note.is_some() || event.reserved.is_some()
+}
+
+fn updated(event: ClassEvent, occurrence: Occurrence) -> ClassEvent {
+    ClassEvent {
+        title: occurrence.title,
+        start: occurrence.start,
+        end: occurrence.end,
+        all_day: occurrence.all_day,
+        removed: false,
+        ..event
     }
 }
 

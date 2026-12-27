@@ -29,3 +29,11 @@ pub struct Location {
     pub root: PathBuf,
     pub common: PathBuf,
 }
+
+// The only remotes handed to the browser; anything else is just shown.
+pub fn web_address(remote: &str) -> Option<&str> {
+    let (scheme, rest) = remote.split_once("://")?;
+    let web = scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https");
+    let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    (web && !host.is_empty()).then_some(remote)
+}

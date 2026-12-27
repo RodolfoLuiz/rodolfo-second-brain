@@ -1,9 +1,10 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use cards::{CardRepository, Cards, Scheduler, Studies};
 use kernel::{BlobStore, Clock, IdGenerator, SettingStore, Sha256, SpaceId};
 use notes::{ExportTarget, ImageType, NoteRepository, Notes, Ports, SpaceReach};
+use projects::{ProjectNotes, ProjectRepository, ProjectSpaces, Projects, RepoLocator};
 use spaces::{SpaceRepository, Spaces};
 
 use crate::assistant::Assistant;
@@ -11,7 +12,16 @@ use crate::backup_host::BackupHost;
 use crate::journal::Journal;
 use crate::library::Library;
 
+pub struct ProjectParts {
+    pub repository: Arc<dyn ProjectRepository>,
+    pub spaces: Arc<dyn ProjectSpaces>,
+    pub notes: Arc<dyn ProjectNotes>,
+    pub locator: Arc<dyn RepoLocator>,
+    pub open_folder: fn(&Path) -> std::io::Result<()>,
+}
+
 pub struct Services {
+    pub projects: ProjectParts,
     pub spaces: Arc<dyn SpaceRepository>,
     pub notes: Arc<dyn NoteRepository>,
     pub reach: Arc<dyn SpaceReach>,
@@ -33,6 +43,17 @@ pub struct Services {
 impl Services {
     pub fn spaces(&self) -> Spaces<'_> {
         Spaces::new(self.spaces.as_ref(), self.ids.as_ref())
+    }
+
+    pub fn projects(&self) -> Projects<'_> {
+        Projects::new(projects::Ports {
+            repository: self.projects.repository.as_ref(),
+            spaces: self.projects.spaces.as_ref(),
+            notes: self.projects.notes.as_ref(),
+            locator: self.projects.locator.as_ref(),
+            clock: self.clock.as_ref(),
+            ids: self.ids.as_ref(),
+        })
     }
 
     pub fn cards(&self) -> Cards<'_> {

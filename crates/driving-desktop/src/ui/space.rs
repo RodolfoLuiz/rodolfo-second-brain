@@ -10,20 +10,22 @@ use spaces::{Space, SpaceKind};
 
 use super::cards::due_today;
 use super::controller::focus;
+use super::projects::{Board, Repositories};
 use super::sync::drafts_waiting;
 use super::{Action, Ctl, Screen};
 use crate::export::{ExportFailure, export_space};
 use crate::journal::{Subject, note_code, reading_code};
 use crate::wording::{note_message, reading_message};
 
-struct Row {
-    id: NoteId,
-    title: String,
-    tags: Vec<String>,
-    by_tool: bool,
+#[derive(Clone, PartialEq)]
+pub(super) struct Row {
+    pub id: NoteId,
+    pub title: String,
+    pub tags: Vec<String>,
+    pub by_tool: bool,
 }
 
-fn rows(ctl: Ctl, space: SpaceId) -> Vec<Row> {
+pub(super) fn rows(ctl: Ctl, space: SpaceId) -> Vec<Row> {
     let services = ctl.services();
     let mut notes = services.notes.in_space(space).unwrap_or_else(|_| {
         services.journal.record("note.list", Subject::Space(space), "storage");
@@ -184,20 +186,25 @@ pub fn SpaceView(id: ReadSignal<SpaceId>) -> Element {
                     kbd { "Esc" }
                     " voltar"
                 }
-                if notes.is_empty() {
-                    p { class: "muted", "Nenhuma nota ainda." }
-                }
-                ul { class: "list", id: "notes",
-                    for note in notes {
-                        li { key: "{note.id}",
-                            button { class: "title", onclick: move |_| ctl.request(Action::Go(Screen::Note(note.id))),
-                                "{note.title}"
-                            }
-                            for tag in note.tags {
-                                span { class: "tag", "#{tag}" }
-                            }
-                            if note.by_tool {
-                                span { class: "badge", "criada por ferramenta" }
+                if space.kind == SpaceKind::Project {
+                    Board { key: "{id}", id }
+                    Repositories { id }
+                } else {
+                    if notes.is_empty() {
+                        p { class: "muted", "Nenhuma nota ainda." }
+                    }
+                    ul { class: "list", id: "notes",
+                        for note in notes {
+                            li { key: "{note.id}",
+                                button { class: "title", onclick: move |_| ctl.request(Action::Go(Screen::Note(note.id))),
+                                    "{note.title}"
+                                }
+                                for tag in note.tags {
+                                    span { class: "tag", "#{tag}" }
+                                }
+                                if note.by_tool {
+                                    span { class: "badge", "criada por ferramenta" }
+                                }
                             }
                         }
                     }

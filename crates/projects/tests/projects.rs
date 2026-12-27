@@ -387,3 +387,28 @@ fn o_repositorio_em_memoria_cumpre_o_contrato() {
     let notes = [(); 3].map(|()| NoteId::from(ids.next_id()));
     contract::projects::run(&InMemoryProjects::default(), spaces, notes, &ids);
 }
+
+#[test]
+fn so_enderecos_web_podem_ser_abertos() {
+    for web in [
+        "https://example.org/um.git",
+        "HTTP://example.org/um",
+        "https://[::1]:8080/um",
+    ] {
+        assert_eq!(projects::web_address(web), Some(web));
+    }
+    for shown in [
+        "git@example.org:eu/um.git",
+        "ssh://git@example.org/um.git",
+        "git://example.org/um.git",
+        "file:///C:/Windows/System32/calc.exe",
+        "javascript:alert(1)",
+        "https:um",
+        "https://",
+        "https:///um",
+        "httpsx://example.org",
+        "C:\\exemplo\\um.exe",
+    ] {
+        assert_eq!(projects::web_address(shown), None, "{shown}");
+    }
+}

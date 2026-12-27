@@ -5,11 +5,10 @@ use std::time::Duration;
 use backup::StoreError;
 use kernel::{Clock, Sha256};
 use serde_json::Value;
-use time::OffsetDateTime;
-use time::format_description::well_known::Rfc2822;
 
 use crate::encode::{form, percent};
 use crate::http::{Http, JSON_LIMIT, Reply};
+use crate::retry::{Backoff, MAX_OFFLINE_RETRIES, MAX_RETRIES, retry_after};
 use crate::{AuthError, Cancellation, Feature, GoogleAuth};
 
 pub(super) const APP_QUERY: &str = "appProperties has { key='rsbApp' and value='backup' } and trashed = false";
@@ -18,10 +17,6 @@ pub(super) const KEY_PROPERTY: &str = "rsbKey";
 pub(super) const FOLDER_MIME: &str = "application/vnd.google-apps.folder";
 pub(super) const FIELDS: &str = "id,mimeType,size,sha256Checksum,createdTime,trashed,appProperties";
 
-const MAX_RETRIES: u32 = 5;
-const MAX_OFFLINE_RETRIES: u32 = 3;
-const MAX_BACKOFF: u64 = 64;
-const MAX_RETRY_AFTER: Duration = Duration::from_secs(300);
 const MAX_PAGES: usize = 1000;
 const SLICE: Duration = Duration::from_millis(100);
 
@@ -84,31 +79,20 @@ pub(super) enum Fault {
     Fatal(StoreError),
 }
 
-#[derive(Default)]
-pub(super) struct Backoff {
-    attempts: u32,
-}
-
-impl Backoff {
-    pub fn reset(&mut self) {
-        self.attempts = 0;
-    }
-
-    pub fn pause(&mut self, wait: &dyn Wait, error: StoreError, after: Option<Duration>) -> Result<(), StoreError> {
-        let limit = match error {
-            StoreError::Unavailable => MAX_OFFLINE_RETRIES,
-            _ => MAX_RETRIES,
-        };
-        if self.attempts >= limit || after.is_some_and(|after| after > MAX_RETRY_AFTER) {
-            return Err(error);
-        }
-        let base = Duration::from_secs((1_u64 << self.attempts).min(MAX_BACKOFF));
-        let mut bytes = [0; 2];
-        let _ = getrandom::fill(&mut bytes);
-        let jitter = Duration::from_millis(u64::from(u16::from_le_bytes(bytes)) % 1000);
-        wait.wait((base + jitter).max(after.unwrap_or_default()));
-        self.attempts += 1;
+pub(super) fn pause(
+    backoff: &mut Backoff,
+    wait: &dyn Wait,
+    error: StoreError,
+    after: Option<Duration>,
+) -> Result<(), StoreError> {
+    let limit = match error {
+        StoreError::Unavailable => MAX_OFFLINE_RETRIES,
+        _ => MAX_RETRIES,
+    };
+    if backoff.pause(wait, limit, after) {
         Ok(())
+    } else {
+        Err(error)
     }
 }
 
@@ -184,7 +168,10 @@ impl Api {
             })?;
         let retry = || Fault::Retry {
             error: StoreError::Transient,
-            after: reply.retry_after.as_deref().and_then(|value| self.retry_after(value)),
+            after: reply
+                .retry_after
+                .as_deref()
+                .and_then(|value| retry_after(&self.clock, value)),
         };
         match reply.status {
             200..=299 | 308 | 404 | 410 | 416 => Ok(reply),
@@ -210,20 +197,12 @@ impl Api {
             proceed(cancel)?;
             match self.once(call) {
                 Ok(reply) => return Ok(reply),
-                Err(Fault::Retry { error, after }) => backoff.pause(&*self.wait, error, after)?,
+                Err(Fault::Retry { error, after }) => pause(&mut backoff, &*self.wait, error, after)?,
                 Err(Fault::Unauthorized) if !renewed => renewed = true,
                 Err(Fault::Unauthorized) => return Err(StoreError::Disconnected),
                 Err(Fault::Fatal(error)) => return Err(error),
             }
         }
-    }
-
-    fn retry_after(&self, value: &str) -> Option<Duration> {
-        if let Ok(seconds) = value.trim().parse() {
-            return Some(Duration::from_secs(seconds));
-        }
-        let at = OffsetDateTime::parse(value.trim(), &Rfc2822).ok()?;
-        (at - self.clock.now_utc()).try_into().ok()
     }
 
     pub fn search(&self, query: &str, cancel: Option<&Cancellation>) -> Result<Vec<Remote>, StoreError> {

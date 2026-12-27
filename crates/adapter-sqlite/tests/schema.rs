@@ -85,12 +85,15 @@ fn migracoes_criam_as_tabelas_estritas_do_design() {
             "attachment",
             "backup_run",
             "book",
+            "calendar_source",
             "card",
             "card_draft",
             "card_image",
             "card_state",
             "chunk",
             "chunk_space",
+            "class_event",
+            "class_rule",
             "draft_image",
             "embedding_model",
             "eval_question",
@@ -117,7 +120,7 @@ fn migracoes_criam_as_tabelas_estritas_do_design() {
     );
     assert_eq!(
         fixture.strings("SELECT CAST(user_version AS TEXT) FROM pragma_user_version"),
-        ["8"]
+        ["9"]
     );
 }
 
@@ -134,6 +137,7 @@ fn toda_tabela_de_conteudo_exige_space_id() {
         "card_state",
         "chunk",
         "chunk_space",
+        "class_rule",
         "draft_image",
         "eval_question",
         "graph_edge",

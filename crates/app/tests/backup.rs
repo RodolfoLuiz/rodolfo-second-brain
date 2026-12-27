@@ -230,6 +230,12 @@ fn seed(world: &World) {
          INSERT INTO note VALUES ('{built}', '{project}', 'Camadas', 'camadas', 'ports', 'user', 0, 1, 1, NULL, 1);
          INSERT INTO project_note VALUES ('{built}', '{project}', 'done', 2, '{image}', 3);
          INSERT INTO project_repo VALUES ('{built}', '{project}', 'C:\\exemplo\\um', 'https://example.org/um.git');
+         INSERT INTO calendar_source VALUES ('aulas@exemplo.invalid', 'marcador', 90);
+         INSERT INTO class_rule VALUES ('{ml}', 'Álgebra');
+         INSERT INTO class_event VALUES ('{note}', 'aulas@exemplo.invalid', 'um', 'Álgebra T1', 1, 2, 0, 0, '{ml}',
+             '{note}', '{ml}', NULL, NULL);
+         INSERT INTO class_event VALUES ('{other}', 'aulas@exemplo.invalid', 'dois', 'Álgebra T2', 3, 4, 1, 1, NULL,
+             NULL, NULL, '{cloze}', '{ml}');
          INSERT INTO setting VALUES ('tema', 'claro');
          INSERT INTO book VALUES ('{book}', 8, 'Um', 'Autora', 'pt', '{cover}', 'image/png');
          INSERT INTO book VALUES ('{plain}', 10, NULL, '', NULL, NULL, NULL);

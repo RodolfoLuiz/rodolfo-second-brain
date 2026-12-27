@@ -60,6 +60,11 @@ pub fn Settings() -> Element {
                 button { id: "open-backup", onclick: move |_| ctl.request(Action::Go(Screen::Backup)),
                     "Backup e restauração" }
             }
+            h2 { "Agenda" }
+            div { class: "row",
+                button { id: "open-calendar", onclick: move |_| ctl.request(Action::Go(Screen::Calendar)),
+                    "Agenda do Google" }
+            }
             h2 { "Atalhos" }
             dl {
                 for (keys, meaning) in SHORTCUTS {

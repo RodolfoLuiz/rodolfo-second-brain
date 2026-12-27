@@ -1,4 +1,5 @@
 use cards::{CardError, CardRepositoryError, DraftRepositoryError, StudiesError};
+use classes::ClassError;
 use kernel::BlobError;
 use notes::{ExportError, NoteError, NoteRepositoryError, ReachError, TargetError};
 use projects::{ProjectError, ProjectRepositoryError};
@@ -61,6 +62,15 @@ pub fn project_message(error: &ProjectError) -> String {
     match error {
         ProjectError::Repository(ProjectRepositoryError::Storage(_)) | ProjectError::Lookup(_) => {
             "Não foi possível acessar o projeto no banco de dados.".to_owned()
+        }
+        other => sentence(&other.to_string()),
+    }
+}
+
+pub fn class_message(error: &ClassError) -> String {
+    match error {
+        ClassError::Repository(_) | ClassError::Lookup(_) => {
+            "Não foi possível acessar as aulas no banco de dados.".to_owned()
         }
         other => sentence(&other.to_string()),
     }

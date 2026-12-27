@@ -1,4 +1,5 @@
 use cards::{CardError, CardRepositoryError};
+use classes::{CalendarError, ClassError};
 use kernel::{CardId, NoteId, SpaceId};
 use notes::{NoteError, NoteRepositoryError};
 use projects::{ProjectError, ProjectRepositoryError};
@@ -34,6 +35,25 @@ pub fn project_code(error: &ProjectError) -> &'static str {
         ProjectError::Lookup(_) => "lookup",
         ProjectError::Repository(ProjectRepositoryError::Storage(_)) => "storage",
         ProjectError::Repository(_) => "repository",
+    }
+}
+
+pub fn class_code(error: &ClassError) -> &'static str {
+    match error {
+        ClassError::NotFound => "not_found",
+        ClassError::StudyNotFound => "space_not_found",
+        ClassError::NotAStudy => "not_a_study",
+        ClassError::Archived => "space_archived",
+        ClassError::EmptyRule => "empty_rule",
+        ClassError::RepeatedRule => "repeated_rule",
+        ClassError::Unmatched => "unmatched",
+        ClassError::ChooseStudy(_) => "choose_study",
+        ClassError::NoteTrashed => "note_trashed",
+        ClassError::Calendar(CalendarError::Unavailable) => "unavailable",
+        ClassError::Calendar(CalendarError::ReconnectRequired) => "reconnect",
+        ClassError::Calendar(_) => "calendar",
+        ClassError::Lookup(_) => "lookup",
+        ClassError::Repository(_) => "repository",
     }
 }
 

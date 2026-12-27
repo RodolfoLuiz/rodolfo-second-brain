@@ -30,6 +30,7 @@ dependencies = [
  "adapter-google",
  "backup",
  "base64 0.23.1",
+ "classes",
  "getrandom 0.4.4",
  "kernel",
  "log",
@@ -62,6 +63,7 @@ dependencies = [
  "backup",
  "brain",
  "cards",
+ "classes",
  "kernel",
  "notes",
  "projects",
@@ -1432,6 +1434,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
  "cards",
+ "classes",
  "dioxus",
  "dioxus-desktop",
  "kernel",

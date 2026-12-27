@@ -58,6 +58,8 @@ pub enum Screen {
     Session(Scope),
     Sync(SpaceId),
     Drafts(SpaceId),
+    Calendar,
+    Classes(SpaceId),
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -267,7 +269,7 @@ impl Ctl {
             Screen::Space(id) => Some(id),
             Screen::Note(_) => self.editor.peek().as_ref().map(|editor| editor.draft.space),
             Screen::Library(id) | Screen::Book(id, _) | Screen::Cards(id) | Screen::Stats(id) => Some(id),
-            Screen::Sync(id) | Screen::Drafts(id) => Some(id),
+            Screen::Sync(id) | Screen::Drafts(id) | Screen::Classes(id) => Some(id),
             Screen::Session(Scope::Study(id)) => Some(id),
             _ => None,
         }
@@ -443,8 +445,10 @@ impl Ctl {
                     if !self.cancel_draft_step() {
                         self.request(Action::Go(Screen::Space(space)));
                     }
-                } else if let Screen::Stats(space) = self.screen() {
+                } else if let Screen::Stats(space) | Screen::Classes(space) = self.screen() {
                     self.request(Action::Go(Screen::Space(space)));
+                } else if self.screen() == Screen::Calendar {
+                    self.request(Action::Go(Screen::Settings));
                 } else if let (Screen::Note(_), Some(space)) = (self.screen(), self.current_space()) {
                     self.request(Action::Go(Screen::Space(space)));
                 } else if let Screen::Space(_) = self.screen() {
@@ -522,6 +526,7 @@ impl Ctl {
     }
 
     pub fn tick(self) {
+        self.tick_calendar();
         self.tick_reader();
         self.tick_session();
         let due = self.editor.peek().as_ref().is_some_and(|editor| {
@@ -755,7 +760,7 @@ impl Ctl {
                     });
                 }
             }
-            Screen::Cards(_) | Screen::Stats(_) | Screen::Sync(_) | Screen::Drafts(_) => {
+            Screen::Cards(_) | Screen::Stats(_) | Screen::Sync(_) | Screen::Drafts(_) | Screen::Classes(_) => {
                 self.module.set(Screen::Studies)
             }
             Screen::Session(scope) => {
@@ -770,7 +775,7 @@ impl Ctl {
                 self.start_session(scope, back);
                 return;
             }
-            Screen::Backup => self.module.set(Screen::Settings),
+            Screen::Backup | Screen::Calendar => self.module.set(Screen::Settings),
             module => self.module.set(module),
         }
         if let Screen::Cards(space) = screen {
@@ -907,6 +912,7 @@ impl Ctl {
         let window = window();
         // The window leaves first: closing may wait for a backup to let go of the Drive.
         window.set_visible(false);
+        self.calendar_host().shutdown();
         self.backup_host().shutdown();
         self.services().journal.record("app.close", Subject::App, "ok");
         window.set_close_behavior(WindowCloseBehaviour::WindowCloses);

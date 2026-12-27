@@ -53,21 +53,7 @@
   "7.4": [
     "mcp-access/Repositório ligado a um projeto"
   ],
-  "8.2": [
-    "calendar-classes/Permissão solicitada"
-  ],
   "8.3": [
-    "calendar-classes/Conectar",
-    "calendar-classes/Autorização negada",
-    "calendar-classes/Desconectar",
-    "calendar-classes/Regra por título",
-    "calendar-classes/Evento em dois estudos",
-    "calendar-classes/Criar nota da aula de hoje",
-    "calendar-classes/Aula com nota",
-    "calendar-classes/Aula remarcada",
-    "calendar-classes/Aula excluída",
-    "calendar-classes/Autorização expirada",
-    "desktop-shell/Abrir um estudo",
     "desktop-shell/Sem internet"
   ],
   "9.1": [

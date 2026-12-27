@@ -32,6 +32,27 @@ pub struct Recorded {
     pub body: Vec<u8>,
 }
 
+// A date alone ("2026-03-10") is a whole day; anything longer is an instant in UTC.
+#[derive(Clone)]
+struct CalendarEvent {
+    title: String,
+    start: String,
+    end: String,
+    cancelled: bool,
+    changed: u64,
+}
+
+#[derive(Default)]
+struct Agenda {
+    calendars: Vec<(String, String)>,
+    events: BTreeMap<(String, String), CalendarEvent>,
+    changes: u64,
+    expired_before: u64,
+    dropped_pages: usize,
+    unreachable: usize,
+    garbled: Option<String>,
+}
+
 struct Session {
     metadata: Value,
     total: u64,
@@ -77,6 +98,7 @@ struct State {
     stale_listing: bool,
     revoke_status: Option<u16>,
     foreign_session: bool,
+    agenda: Agenda,
 }
 
 pub struct FakeGoogle {
@@ -266,6 +288,57 @@ impl FakeGoogle {
         delete_tree(&mut lock(&self.state), id);
     }
 
+    pub fn add_calendar(&self, id: &str, name: &str) {
+        lock(&self.state)
+            .agenda
+            .calendars
+            .push((id.to_owned(), name.to_owned()));
+    }
+
+    // Creating an event again moves or renames it.
+    pub fn put_event(&self, calendar: &str, id: &str, title: &str, start: &str, end: &str) {
+        let mut state = lock(&self.state);
+        state.agenda.changes += 1;
+        let event = CalendarEvent {
+            title: title.to_owned(),
+            start: start.to_owned(),
+            end: end.to_owned(),
+            cancelled: false,
+            changed: state.agenda.changes,
+        };
+        state.agenda.events.insert((calendar.to_owned(), id.to_owned()), event);
+    }
+
+    pub fn cancel_event(&self, calendar: &str, id: &str) {
+        let mut state = lock(&self.state);
+        state.agenda.changes += 1;
+        let changed = state.agenda.changes;
+        if let Some(event) = state.agenda.events.get_mut(&(calendar.to_owned(), id.to_owned())) {
+            event.cancelled = true;
+            event.changed = changed;
+        }
+    }
+
+    pub fn expire_sync_tokens(&self) {
+        let mut state = lock(&self.state);
+        state.agenda.changes += 1;
+        state.agenda.expired_before = state.agenda.changes;
+    }
+
+    // The network goes away when a page after the first is asked for.
+    pub fn drop_calendar_pages(&self, times: usize) {
+        lock(&self.state).agenda.dropped_pages = times;
+    }
+
+    // Calendar requests get no answer at all, as without a network.
+    pub fn drop_calendar(&self, times: usize) {
+        lock(&self.state).agenda.unreachable = times;
+    }
+
+    pub fn garble_calendar(&self, body: &str) {
+        lock(&self.state).agenda.garbled = Some(body.to_owned());
+    }
+
     pub fn requests(&self) -> Vec<Recorded> {
         lock(&self.state).requests.clone()
     }
@@ -350,7 +423,16 @@ fn serve(stream: TcpStream, state: &Mutex<State>, port: u16) {
     let answer = {
         let mut state = lock(state);
         state.requests.push(request.clone());
-        if cut.is_some() {
+        let dropped = request.path.starts_with("/calendar/")
+            && request.query.contains_key("pageToken")
+            && state.agenda.dropped_pages > 0;
+        if request.path.starts_with("/calendar/") && state.agenda.unreachable > 0 {
+            state.agenda.unreachable -= 1;
+            None
+        } else if dropped {
+            state.agenda.dropped_pages -= 1;
+            None
+        } else if cut.is_some() {
             keep_partial(&mut state, &request);
             None
         } else {
@@ -403,7 +485,11 @@ fn route(state: &mut State, request: &Recorded, port: u16) -> Reply {
     match (request.method.as_str(), request.path.as_str()) {
         ("POST", "/token") => token(state, request),
         ("POST", "/revoke") => revoke(state, request),
-        _ => match authorized(state, request) {
+        _ if request.path.starts_with("/calendar/v3/") => match authorized(state, request, "/auth/calendar.readonly") {
+            Err(answer) => answer,
+            Ok(()) => calendar(state, request),
+        },
+        _ => match authorized(state, request, "/auth/drive.file") {
             Err(answer) => answer,
             Ok(()) => drive(state, request, port),
         },
@@ -459,7 +545,7 @@ fn revoke(state: &mut State, request: &Recorded) -> Reply {
     empty(200, Vec::new())
 }
 
-fn authorized(state: &mut State, request: &Recorded) -> Result<(), Reply> {
+fn authorized(state: &mut State, request: &Recorded, needed: &str) -> Result<(), Reply> {
     if let Some(uses) = state.access_uses {
         if uses == 0 {
             state.access.clear();
@@ -474,7 +560,7 @@ fn authorized(state: &mut State, request: &Recorded) -> Result<(), Reply> {
         .and_then(|value| value.strip_prefix("Bearer "));
     match token.and_then(|token| state.access.get(token)) {
         None => Err(error(401, "authError")),
-        Some(scopes) if scopes.iter().any(|scope| scope.ends_with("/auth/drive.file")) => Ok(()),
+        Some(scopes) if scopes.iter().any(|scope| scope.ends_with(needed)) => Ok(()),
         Some(_) => Err(error(403, "insufficientPermissions")),
     }
 }
@@ -516,6 +602,118 @@ fn drive(state: &mut State, request: &Recorded, port: u16) -> Reply {
         }
         _ => error(400, "badRequest"),
     }
+}
+
+fn moment(value: &str) -> Value {
+    match value.len() {
+        10 => json!({ "date": value }),
+        _ => json!({ "dateTime": value, "timeZone": "America/Sao_Paulo" }),
+    }
+}
+
+// Carries what a client has no use for, so that keeping it shows.
+fn occurrence(id: &str, event: &CalendarEvent) -> Value {
+    if event.cancelled {
+        return json!({ "id": id, "status": "cancelled" });
+    }
+    json!({ "id": id, "status": "confirmed", "summary": event.title,
+        "description": "<b>descricao-sentinela</b>", "attendees": [{ "email": "pessoa-sentinela@exemplo.invalid" }],
+        "start": moment(&event.start), "end": moment(&event.end) })
+}
+
+fn page(state: &State, request: &Recorded, items: &[Value]) -> (Value, bool) {
+    let asked: usize = request
+        .query
+        .get("maxResults")
+        .and_then(|size| size.parse().ok())
+        .unwrap_or(250);
+    let size = state.page_size.map_or(asked, |limit| limit.min(asked)).max(1);
+    let start: usize = request
+        .query
+        .get("pageToken")
+        .and_then(|token| token.parse().ok())
+        .unwrap_or(0);
+    let shown: Vec<&Value> = items.iter().skip(start).take(size).collect();
+    let mut body = json!({ "items": shown });
+    let more = start + size < items.len();
+    if more {
+        body["nextPageToken"] = Value::String((start + size).to_string());
+    }
+    (body, more)
+}
+
+fn calendar(state: &mut State, request: &Recorded) -> Reply {
+    if request.method != "GET" {
+        return error(400, "badRequest");
+    }
+    if let Some(garbled) = state.agenda.garbled.take() {
+        return Reply {
+            status: 200,
+            headers: Vec::new(),
+            body: garbled.into_bytes(),
+        };
+    }
+    let path = request.path.trim_start_matches("/calendar/v3/");
+    let parts: Vec<String> = path.split('/').map(decode).collect();
+    let parts: Vec<&str> = parts.iter().map(String::as_str).collect();
+    let known = |id: &str| state.agenda.calendars.iter().any(|(held, _)| held == id);
+    match parts.as_slice() {
+        ["users", "me", "calendarList"] => {
+            let items: Vec<Value> = state
+                .agenda
+                .calendars
+                .iter()
+                .map(|(id, name)| json!({ "id": id, "summary": name }))
+                .collect();
+            reply(200, &page(state, request, &items).0)
+        }
+        ["calendars", calendar, "events"] if known(calendar) => events(state, request, calendar),
+        ["calendars", calendar, "events", id] if known(calendar) => {
+            let key = ((*calendar).to_owned(), (*id).to_owned());
+            match state.agenda.events.get(&key) {
+                Some(event) => reply(200, &occurrence(id, event)),
+                None => error(404, "notFound"),
+            }
+        }
+        _ => error(404, "notFound"),
+    }
+}
+
+fn events(state: &State, request: &Recorded, calendar: &str) -> Reply {
+    let query = |key: &str| request.query.get(key).map(String::as_str);
+    let token = query("syncToken");
+    let window = (query("timeMin"), query("timeMax"));
+    let unsupported = token.is_some() && (window != (None, None) || query("showDeleted") == Some("false"));
+    if query("singleEvents") != Some("true") || unsupported {
+        return error(400, "badRequest");
+    }
+    let since = match token {
+        None => None,
+        Some(token) => match token.strip_prefix("sync-").and_then(|n| n.parse::<u64>().ok()) {
+            Some(since) if since >= state.agenda.expired_before => Some(since),
+            _ => return error(410, "fullSyncRequired"),
+        },
+    };
+    let items: Vec<Value> = state
+        .agenda
+        .events
+        .iter()
+        .filter(|((held, _), _)| held == calendar)
+        .filter(|(_, event)| match since {
+            Some(since) => event.changed > since,
+            None => {
+                let after = window.0.is_none_or(|from| event.end.as_str() > from);
+                let before = window.1.is_none_or(|until| event.start.as_str() < until);
+                !event.cancelled && after && before
+            }
+        })
+        .map(|((_, id), event)| occurrence(id, event))
+        .collect();
+    let (mut body, more) = page(state, request, &items);
+    if !more {
+        body["nextSyncToken"] = Value::String(format!("sync-{}", state.agenda.changes));
+    }
+    reply(200, &body)
 }
 
 fn strings(object: &Map<String, Value>) -> impl Iterator<Item = (String, String)> + '_ {
@@ -787,34 +985,35 @@ fn download(state: &mut State, request: &Recorded, id: &str) -> Reply {
 }
 
 fn parse_form(text: &str) -> BTreeMap<String, String> {
-    let decode = |part: &str| {
-        let bytes = part.as_bytes();
-        let mut out = Vec::new();
-        let mut index = 0;
-        while index < bytes.len() {
-            let escaped = (bytes[index] == b'%')
-                .then(|| part.get(index + 1..index + 3))
-                .flatten()
-                .and_then(|pair| u8::from_str_radix(pair, 16).ok());
-            match escaped {
-                Some(byte) => {
-                    out.push(byte);
-                    index += 3;
-                }
-                None => {
-                    out.push(if bytes[index] == b'+' { b' ' } else { bytes[index] });
-                    index += 1;
-                }
-            }
-        }
-        String::from_utf8_lossy(&out).into_owned()
-    };
     let pairs: BTreeSet<&str> = text.split('&').filter(|pair| !pair.is_empty()).collect();
     pairs
         .into_iter()
         .filter_map(|pair| pair.split_once('='))
         .map(|(key, value)| (decode(key), decode(value)))
         .collect()
+}
+
+fn decode(part: &str) -> String {
+    let bytes = part.as_bytes();
+    let mut out = Vec::new();
+    let mut index = 0;
+    while index < bytes.len() {
+        let escaped = (bytes[index] == b'%')
+            .then(|| part.get(index + 1..index + 3))
+            .flatten()
+            .and_then(|pair| u8::from_str_radix(pair, 16).ok());
+        match escaped {
+            Some(byte) => {
+                out.push(byte);
+                index += 3;
+            }
+            None => {
+                out.push(if bytes[index] == b'+' { b' ' } else { bytes[index] });
+                index += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 fn hex(bytes: &[u8]) -> String {

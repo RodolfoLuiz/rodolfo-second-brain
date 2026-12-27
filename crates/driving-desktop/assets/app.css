@@ -718,3 +718,11 @@ form.options p {
   border-color: var(--danger);
   color: var(--danger);
 }
+
+.choose {
+  flex-basis: 100%;
+}
+
+#rules details ul {
+  margin: 4px 0;
+}

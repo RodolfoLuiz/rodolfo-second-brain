@@ -84,19 +84,24 @@ fn migracoes_criam_as_tabelas_estritas_do_design() {
             "annotation",
             "attachment",
             "book",
+            "card",
+            "card_state",
+            "memory_model",
             "note",
             "note_link",
             "note_tag",
             "note_template",
+            "review_log",
             "setting",
             "space",
             "space_link",
-            "study_book"
+            "study_book",
+            "study_option"
         ]
     );
     assert_eq!(
         fixture.strings("SELECT CAST(user_version AS TEXT) FROM pragma_user_version"),
-        ["2"]
+        ["3"]
     );
 }
 
@@ -107,11 +112,15 @@ fn toda_tabela_de_conteudo_exige_space_id() {
     for table in [
         "annotation",
         "attachment",
+        "card",
+        "card_state",
         "note",
         "note_link",
         "note_tag",
         "note_template",
+        "review_log",
         "study_book",
+        "study_option",
     ] {
         let columns = fixture.strings(&format!(
             "SELECT name FROM pragma_table_info('{table}') WHERE name = 'space_id' AND \"notnull\" = 1"

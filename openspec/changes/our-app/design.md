@@ -63,7 +63,7 @@ driving-desktop   driving-mcp           (entrada)
 | `spaces` | `Space`, `SpaceLink` | `SpaceRepository` |
 | `notes` | `Note`, `NoteTemplate`, `Attachment` | `NoteRepository`, `SpaceReach`, `ExportTarget` |
 | `reading` | `Book`, `StudyBook` (posição, marcações) | `BookRepository`, `EpubInspector` |
-| `cards` | `Card`, `CardDraft`, `ReviewLog`, `MemoryModel` | `CardRepository`, `ReviewLogRepository`, `Scheduler`, `ModelTrainer` |
+| `cards` | `Card`, `CardDraft`, `ReviewLog`, `MemoryModel` | `CardRepository` (cards e histórico, na mesma transação), `Studies`, `Scheduler`, `ModelTrainer` |
 | `brain` | `Chunk`, `GraphNode`, `GraphEdge`, `EvalSet` | `ChunkIndex`, `GraphRepository`, `Embedder`, `Reranker` |
 | `projects` | `ProjectBoard`, `RepoLink` | `ProjectRepository`, `RepoLocator` |
 | `classes` | `ClassEvent`, `ClassRule` | `CalendarSource`, `ClassRepository` |
@@ -102,7 +102,7 @@ Migrações são numeradas e só avançam (`rusqlite_migration`). Antes de migra
 |---|---|---|
 | 001 | 1 | `space`, `space_link`, `note`, `note_link`, `note_tag`, `note_template`, `attachment`, `setting` |
 | 002 | 2 | `book`, `study_book`, `annotation` |
-| 003 | 3 | `card`, `card_state`, `review_log`, `memory_model` |
+| 003 | 3 | `card`, `card_state`, `review_log`, `memory_model`, `study_option` |
 | 004 | 4 | `backup_run` |
 | 005 | 5 | `sync_run`, `sync_item`, `card_draft`, `job` |
 | 006 | 6 | `chunk`, `chunk_fts_<n>`, `embedding_model`, `chunk_vec_<m>`, `graph_node`, `graph_edge`, `eval_question`, `eval_run` |
@@ -110,7 +110,7 @@ Migrações são numeradas e só avançam (`rusqlite_migration`). Antes de migra
 | 008 | 8 | `calendar_source`, `class_rule`, `class_event` |
 | 009 | 9 | `model_evaluation` |
 
-Toda tabela de conteúdo tem `space_id NOT NULL`. `review_log` tem gatilhos que recusam UPDATE e DELETE. Desfazer é um novo registro que aponta para o anterior.
+Toda tabela de conteúdo tem `space_id NOT NULL`. `memory_model` não tem, porque guarda versões imutáveis de parâmetros, sem conteúdo, e o modelo geral vale para vários estudos. `book` também não: é o arquivo compartilhado, e o vínculo com cada estudo fica em `study_book`. `review_log` tem gatilhos que recusam UPDATE e DELETE. Desfazer é um novo registro que aponta para o anterior.
 
 `unsafe_code = "forbid"` vale para todo o workspace, exceto `adapter-sqlite`, que usa `deny` com uma única permissão local para registrar o sqlite-vec.
 

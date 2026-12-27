@@ -12,8 +12,11 @@ publish = false
 adapter-epub = { path = "crates/adapter-epub" }
 adapter-sqlite = { path = "crates/adapter-sqlite" }
 adapter-system = { path = "crates/adapter-system" }
+adapter-fsrs = { path = "crates/adapter-fsrs" }
 cargo_metadata = "=0.23.1"
+cards = { path = "crates/cards" }
 flate2 = "=1.1.11"
+fsrs = "=7.0.0"
 getrandom = "=0.4.4"
 kernel = { path = "crates/kernel" }
 notes = { path = "crates/notes" }

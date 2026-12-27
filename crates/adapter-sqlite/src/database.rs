@@ -6,7 +6,7 @@ use std::time::Duration;
 use rusqlite::{Connection, MAIN_DB, OpenFlags};
 use rusqlite_migration::{M, Migrations};
 
-use crate::{SqliteBooks, SqliteNotes, SqliteSpaces};
+use crate::{SqliteBooks, SqliteCards, SqliteNotes, SqliteSpaces};
 
 #[cfg(test)]
 mod tests;
@@ -15,6 +15,7 @@ const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 const MIGRATIONS: &[M<'static>] = &[
     M::up(include_str!("../migrations/001_foundation.sql")).foreign_key_check(),
     M::up(include_str!("../migrations/002_reading.sql")).foreign_key_check(),
+    M::up(include_str!("../migrations/003_cards.sql")).foreign_key_check(),
 ];
 
 #[derive(Debug, thiserror::Error)]
@@ -180,6 +181,10 @@ impl Database {
 
     pub fn books(&self) -> SqliteBooks {
         SqliteBooks::new(self.clone())
+    }
+
+    pub fn cards(&self) -> SqliteCards {
+        SqliteCards::new(self.clone())
     }
 
     pub fn notes(&self) -> SqliteNotes {

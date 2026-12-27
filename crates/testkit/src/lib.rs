@@ -1,22 +1,26 @@
 mod blobs;
 mod books_repository;
+mod cards_repository;
 mod clock;
 pub mod contract;
 mod export;
 mod ids;
 mod inspector;
 mod notes_repository;
+mod scheduler;
 mod secrets;
 mod spaces_repository;
 mod world;
 
 pub use blobs::InMemoryBlobs;
 pub use books_repository::InMemoryBooks;
+pub use cards_repository::InMemoryCards;
 pub use clock::FakeClock;
 pub use export::InMemoryExport;
 pub use ids::SequentialIds;
 pub use inspector::FakeInspector;
 pub use notes_repository::InMemoryNotes;
+pub use scheduler::FakeScheduler;
 pub use secrets::InMemorySecretStore;
 pub use spaces_repository::InMemorySpaces;
 pub use world::FakeSpaces;

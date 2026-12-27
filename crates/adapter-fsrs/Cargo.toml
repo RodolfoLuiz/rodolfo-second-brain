@@ -1,0 +1,19 @@
+[package]
+name = "adapter-fsrs"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+cards.workspace = true
+fsrs.workspace = true
+
+[dev-dependencies]
+kernel.workspace = true
+proptest.workspace = true
+testkit.workspace = true
+time = { workspace = true, features = ["macros"] }
+
+[lints]
+workspace = true

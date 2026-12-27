@@ -5,6 +5,7 @@ use notes::Author;
 
 use super::{Action, Ctl, Screen};
 use crate::messages::ViewMode;
+use crate::relations::Item;
 
 #[component]
 pub fn NoteHead() -> Element {
@@ -15,6 +16,7 @@ pub fn NoteHead() -> Element {
     };
     let draft = editor.draft;
     let space = draft.space;
+    let id = draft.id;
     let name = ctl.services().spaces.find(space).ok().flatten();
     let name = name.map(|space| space.name.as_str().to_owned()).unwrap_or_default();
     let status = if draft.conflict {
@@ -60,6 +62,7 @@ pub fn NoteHead() -> Element {
                 }
                 button { onclick: move |_| choose_image(ctl), "Anexar imagem…" }
                 button { onclick: move |_| ctl.request(Action::SaveTemplate), "Salvar como modelo" }
+                button { id: "note-relations", onclick: move |_| ctl.show_relations(Item::Note(id)), "Relações" }
                 button { class: "danger", onclick: move |_| ctl.request(Action::Trash), "Mover para a lixeira" }
             }
             p { class: "muted",

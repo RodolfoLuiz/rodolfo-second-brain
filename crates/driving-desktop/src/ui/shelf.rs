@@ -13,6 +13,7 @@ use super::{Action, Boot, Ctl, Screen};
 use crate::journal::{Subject, reading_code};
 use crate::reader::import::{Imported, Outcome, import};
 use crate::reader::serve::ORIGIN;
+use crate::relations::Item;
 use crate::wording::reading_message;
 
 #[derive(Clone)]
@@ -324,6 +325,13 @@ fn Card(held: ReadSignal<ShelfEntry>, read_only: bool) -> Element {
                 if !authors.is_empty() {
                     span { class: "muted authors", "{authors}" }
                 }
+            }
+            button {
+                class: "link",
+                id: "relations-{book}",
+                aria_label: "Relações de {title}",
+                onclick: move |_| ctl.show_relations(Item::Book { space, book }),
+                "Relações"
             }
             if !read_only {
                 button {

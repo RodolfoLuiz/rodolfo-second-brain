@@ -61,6 +61,25 @@ impl Seed {
         }))
     }
 
+    pub fn change_body(&self, note: kernel::NoteId, body: &str) {
+        let (repository, spaces) = (self.database.notes(), self.database.spaces());
+        let reach = SpacesReach(Spaces::new(&spaces, self.ids.as_ref()));
+        let blobs = FsBlobStore::new(self.layout.data.blobs());
+        let notes = notes::Notes::new(notes::Ports {
+            repository: &repository,
+            reach: &reach,
+            blobs: &blobs,
+            clock: self.clock.as_ref(),
+            ids: self.ids.as_ref(),
+        });
+        let revision = notes.open(note).expect("note").revision;
+        let edit = notes::NoteEdit {
+            body: Some(body),
+            ..notes::NoteEdit::default()
+        };
+        notes.save(note, revision, edit).expect("saved");
+    }
+
     pub fn trash_note_titled(&self, title: &str) {
         let (repository, spaces) = (self.database.notes(), self.database.spaces());
         let reach = SpacesReach(Spaces::new(&spaces, self.ids.as_ref()));
@@ -129,6 +148,7 @@ impl Seed {
             origins: &origins,
             clock: self.clock.as_ref(),
             ids: self.ids.as_ref(),
+            meaning: None,
         };
         let done = cards::Proposals::new(ports)
             .submit(space, cards::Generation::Tool, vec![proposal])

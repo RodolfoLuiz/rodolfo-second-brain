@@ -1,24 +1,50 @@
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
+use adapter_embeddings::Device;
 use adapter_sqlite::{Database, OpenError};
-use adapter_system::{FileLog, FsBlobStore, SystemClock, UuidV7Generator};
-use cards::{ProposalPorts, Proposals};
-use driving_mcp::{
-    Journal, NoRepositoryScope, Options, Profile, RepositoryScope, Session, Sessions, Task, Unavailable,
-};
+use adapter_system::{FileLog, FolderRepos, FsBlobStore, SystemClock, UuidV7Generator};
+use brain::Embedder;
+use cards::{Meaning, ProposalPorts, Proposals};
+use driving_desktop::card_meaning::CardMeaning;
+use driving_desktop::search::IdleModel;
+use driving_mcp::{Journal, Options, Profile, RepositoryScope, Session, Sessions, Task, Unavailable};
 use kernel::{Clock, IdGenerator, NoteId, SpaceId};
 use notes::{Notes, Ports};
+use projects::Projects;
 use spaces::Spaces;
 use sync::{RECEIPT_VARIABLE, TASK_VARIABLE, TaskEnvelope};
 
-use crate::{CardStudies, Layout, SpacesReach};
+use crate::compose::LogJournal;
+use crate::model::LocalModel;
+#[cfg(debug_assertions)]
+use crate::test_model::TestModel;
+use crate::{CardStudies, Layout, LiveProjectNotes, SpacesProjects, SpacesReach};
+
+const IDLE_CHECK: Duration = Duration::from_secs(30);
 
 const USAGE: &str =
     "uso: rodolfo-second-brain-mcp [--home <pasta>] --space <nome ou id> [--space ...] [--profile cards]";
 
+// A client that never searches never loads the model, and one that stops searching gives its memory back.
+fn watched(embedder: Arc<dyn Embedder>) -> Arc<IdleModel> {
+    let model = Arc::new(IdleModel::new(embedder));
+    let watched = Arc::clone(&model);
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(IDLE_CHECK);
+            watched.release_if_idle(Instant::now());
+        }
+    });
+    model
+}
+
 struct McpSessions {
+    model: Arc<IdleModel>,
+    // Absent while cards are being generated, when the app compares them itself.
+    meaning: Option<CardMeaning>,
     layout: Layout,
     clock: Arc<dyn Clock>,
     ids: Arc<dyn IdGenerator>,
@@ -40,6 +66,8 @@ impl Sessions for McpSessions {
         let notes = database.notes();
         let inbox = database.drafts();
         let origins = database.origins();
+        let index = database.brain();
+        let asking = self.model.lease.asking(self.model.embedder.as_ref());
         let blobs = FsBlobStore::new(self.layout.data.blobs());
         let spaces = Spaces::new(&spaces, self.ids.as_ref());
         let reach = SpacesReach(spaces);
@@ -59,10 +87,54 @@ impl Sessions for McpSessions {
                 origins: &origins,
                 clock: self.clock.as_ref(),
                 ids: self.ids.as_ref(),
+                meaning: self.meaning.as_ref().map(|meaning| meaning as &dyn Meaning),
             }),
+            index: &index,
+            embedder: &asking,
         });
         Ok(())
     }
+}
+
+// Read once, at start. A database that cannot be read gives no scope; the calls then say why.
+struct LinkedProjects<'a> {
+    layout: &'a Layout,
+    clock: &'a dyn Clock,
+    ids: &'a dyn IdGenerator,
+}
+
+impl RepositoryScope for LinkedProjects<'_> {
+    fn spaces(&self, directory: &Path) -> Vec<String> {
+        if self.layout.data.exchange_pending() {
+            return Vec::new();
+        }
+        let Ok(database) = Database::open_held(&self.layout.data.database()) else {
+            return Vec::new();
+        };
+        let repository = database.projects();
+        let spaces = SpacesProjects(Arc::new(database.spaces()));
+        let notes = LiveProjectNotes(Arc::new(database.notes()));
+        let projects = Projects::new(projects::Ports {
+            repository: &repository,
+            spaces: &spaces,
+            notes: &notes,
+            locator: &FolderRepos,
+            clock: self.clock,
+            ids: self.ids,
+        });
+        let found = projects.projects_at(directory).unwrap_or_default();
+        found.iter().map(ToString::to_string).collect()
+    }
+}
+
+// On the processor: the app keeps the graphics card, and each client would take another 2.5 GB of it.
+fn embedder(layout: &Layout) -> Arc<dyn Embedder> {
+    #[cfg(debug_assertions)]
+    if let Some(double) = TestModel::from_environment() {
+        return Arc::new(double);
+    }
+    let journal = Arc::new(LogJournal(FileLog::new(layout.logs.join("mcp"), 1024 * 1024, 3)));
+    Arc::new(LocalModel::new(layout, journal).embedder_on(Device::Cpu))
 }
 
 struct McpJournal(FileLog);
@@ -127,18 +199,31 @@ pub fn compose_mcp(
     } else {
         None
     };
-    let mut spaces = parsed.spaces;
-    if spaces.is_empty()
-        && let Some(directory) = directory
-    {
-        spaces = NoRepositoryScope.spaces(&directory);
-    }
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+    let model = watched(embedder(&layout));
+    let meaning = task
+        .is_none()
+        .then(|| CardMeaning::new(Arc::clone(&model.embedder), Arc::clone(&model.lease)));
     let sessions = McpSessions {
+        model,
+        meaning,
         layout: layout.clone(),
         clock: Arc::clone(&clock),
         ids: Arc::new(UuidV7Generator::new(clock)),
     };
+    let mut spaces = parsed.spaces;
+    // Claude Code names the project folder and does not promise the directory it starts servers in.
+    let directory = variable("CLAUDE_PROJECT_DIR").map(PathBuf::from).or(directory);
+    if spaces.is_empty()
+        && let Some(directory) = directory
+    {
+        let linked = LinkedProjects {
+            layout: &layout,
+            clock: sessions.clock.as_ref(),
+            ids: sessions.ids.as_ref(),
+        };
+        spaces = linked.spaces(&directory);
+    }
     let log = FileLog::new(layout.logs.join("mcp"), 1024 * 1024, 3);
     crate::log_panics_without_their_message(log.clone());
     let options = Options {

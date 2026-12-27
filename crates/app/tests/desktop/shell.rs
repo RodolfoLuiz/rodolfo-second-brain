@@ -46,7 +46,7 @@ fn modulos_e_estados_vazios_pelo_teclado() {
     app.screenshot("20-revisao");
     app.control('4');
     app.wait_text("h1", "Busca");
-    app.wait_text(".page", "ainda não existe");
+    app.wait_text(".page", "Crie um estudo ou projeto para ter onde buscar.");
     app.screenshot("21-busca");
     app.control('5');
     app.wait_text("h1", "Configurações");

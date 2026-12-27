@@ -703,6 +703,29 @@ form.options p {
   border-top: 1px solid var(--line);
 }
 
+.result {
+  padding: 8px 0;
+}
+
+.result h2 {
+  margin: 0;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+.result .excerpt {
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+}
+
+.result .where {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
 #board h2,
 #repositories h2 {
   font-size: 15px;
@@ -717,4 +740,23 @@ form.options p {
 .badge.broken {
   border-color: var(--danger);
   color: var(--danger);
+}
+
+.report {
+  border-collapse: collapse;
+}
+
+.report th,
+.report td {
+  border-bottom: 1px solid var(--line);
+  padding: 4px 10px;
+  text-align: left;
+}
+
+.choose {
+  flex-basis: 100%;
+}
+
+#rules details ul {
+  margin: 4px 0;
 }

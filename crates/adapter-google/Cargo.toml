@@ -11,6 +11,7 @@ test-endpoints = []
 [dependencies]
 backup.workspace = true
 base64.workspace = true
+classes.workspace = true
 getrandom.workspace = true
 kernel.workspace = true
 # ureq dumps whole requests and responses, tokens included, at trace level.

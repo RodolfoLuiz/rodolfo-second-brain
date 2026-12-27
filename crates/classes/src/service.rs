@@ -44,6 +44,22 @@ pub enum ClassError {
     Repository(#[from] ClassRepositoryError),
 }
 
+// What the calendar answered, waiting to be applied.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reading {
+    window: Window,
+    calendars: Vec<CalendarReading>,
+    pub failure: Option<CalendarError>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct CalendarReading {
+    calendar: String,
+    delta: Delta,
+    complete: bool,
+    lookups: BTreeMap<String, Option<Occurrence>>,
+}
+
 #[derive(Clone, Copy)]
 pub struct Ports<'a> {
     pub repository: &'a dyn ClassRepository,
@@ -121,12 +137,36 @@ impl<'a> Classes<'a> {
         Ok(self.ports.repository.replace_calendars(&selected)?)
     }
 
-    // A calendar that fails leaves everything known about it as it was.
+    pub fn selected_calendars(&self) -> Result<Vec<String>, ClassError> {
+        let calendars = self.ports.repository.calendars()?;
+        Ok(calendars.into_iter().map(|calendar| calendar.id).collect())
+    }
+
+    // A newly connected account may not be the one the cursors came from.
+    pub fn forget_cursors(&self) -> Result<(), ClassError> {
+        let mut calendars = self.ports.repository.calendars()?;
+        for calendar in &mut calendars {
+            calendar.cursor = None;
+            calendar.until = None;
+        }
+        Ok(self.ports.repository.replace_calendars(&calendars)?)
+    }
+
     pub fn refresh(&self, source: &dyn CalendarSource) -> Result<(), ClassError> {
+        self.apply(self.fetch(source)?)
+    }
+
+    // Asks the calendar and writes nothing, so it can run beside the person using the app.
+    pub fn fetch(&self, source: &dyn CalendarSource) -> Result<Reading, ClassError> {
         let now = self.ports.clock.now_utc();
         let window = Window {
             from: now - Duration::days(DAYS_BEHIND),
             until: now + Duration::days(DAYS_AHEAD),
+        };
+        let mut reading = Reading {
+            window,
+            calendars: Vec::new(),
+            failure: None,
         };
         for calendar in self.ports.repository.calendars()? {
             let ahead = now + Duration::days(DAYS_AHEAD_AT_LEAST);
@@ -134,20 +174,98 @@ impl<'a> Classes<'a> {
                 .cursor
                 .as_deref()
                 .filter(|_| calendar.until.is_some_and(|until| until >= ahead));
-            let (delta, complete) = match source.changes(&calendar.id, window, cursor) {
+            let answer = match source.changes(&calendar.id, window, cursor) {
                 Err(CalendarError::CursorExpired) if cursor.is_some() => {
-                    (source.changes(&calendar.id, window, None)?, true)
+                    source.changes(&calendar.id, window, None).map(|delta| (delta, true))
                 }
-                answer => (answer?, cursor.is_none()),
+                answer => answer.map(|delta| (delta, cursor.is_none())),
             };
-            let read = SelectedCalendar {
-                until: if complete { Some(window.until) } else { calendar.until },
-                cursor: delta.cursor.clone(),
-                id: calendar.id,
+            let (delta, complete) = match answer {
+                Ok(read) => read,
+                // Only a failure of one calendar is worth trying the next.
+                Err(CalendarError::Failed) => {
+                    reading.failure = Some(CalendarError::Failed);
+                    continue;
+                }
+                Err(error) => {
+                    reading.failure = Some(error);
+                    break;
+                }
             };
-            self.merge(source, window, delta, complete, &read)?;
+            let lookups = self.look_up(source, &calendar.id, window, &delta, complete)?;
+            reading.calendars.push(CalendarReading {
+                calendar: calendar.id,
+                delta,
+                complete,
+                lookups,
+            });
         }
-        Ok(())
+        Ok(reading)
+    }
+
+    // A calendar that failed leaves everything known about it as it was.
+    pub fn apply(&self, reading: Reading) -> Result<(), ClassError> {
+        let window = reading.window;
+        for read in reading.calendars {
+            let selected = self.ports.repository.calendars()?;
+            let Some(held) = selected.into_iter().find(|held| held.id == read.calendar) else {
+                continue;
+            };
+            let kept = SelectedCalendar {
+                until: if read.complete { Some(window.until) } else { held.until },
+                cursor: read.delta.cursor.clone(),
+                id: held.id,
+            };
+            self.merge(window, read, &kept)?;
+        }
+        reading.failure.map_or(Ok(()), |error| Err(error.into()))
+    }
+
+    // A class with a note that left a complete reading may only have moved out of the window.
+    fn look_up(
+        &self,
+        source: &dyn CalendarSource,
+        calendar: &str,
+        window: Window,
+        delta: &Delta,
+        complete: bool,
+    ) -> Result<BTreeMap<String, Option<Occurrence>>, ClassError> {
+        let mut found = BTreeMap::new();
+        if !complete {
+            return Ok(found);
+        }
+        let listed: BTreeSet<&str> = delta.changed.iter().map(|one| one.event.as_str()).collect();
+        for event in self.ports.repository.events()? {
+            let id = event.key.event.as_str();
+            let missing = event.key.calendar == calendar
+                && !listed.contains(id)
+                && !delta.removed.iter().any(|removed| removed == id);
+            // A question that fails changes nothing.
+            if missing
+                && noted(&event)
+                && !event.removed
+                && within(&event, window)
+                && let Ok(answer) = source.event(calendar, id)
+            {
+                found.insert(event.key.event, answer);
+            }
+        }
+        Ok(found)
+    }
+
+    // Each rule of the study with the classes whose title it matches.
+    pub fn caught(&self, study: SpaceId) -> Result<Vec<(ClassRule, Vec<ClassEvent>)>, ClassError> {
+        let mut events = self.ports.repository.events()?;
+        events.sort_by(|one, other| (one.start, &one.key).cmp(&(other.start, &other.key)));
+        let rules = self.rules(study)?;
+        Ok(rules
+            .into_iter()
+            .map(|rule| {
+                let found = events.iter().filter(|event| rule.matches(&event.title));
+                let found = found.cloned().collect();
+                (rule, found)
+            })
+            .collect())
     }
 
     // The classes of the study and the ones it disputes, in the order they happen.
@@ -231,28 +349,37 @@ impl<'a> Classes<'a> {
         Ok(self.ports.repository.apply(&[linked], &[], None)?)
     }
 
-    fn merge(
-        &self,
-        source: &dyn CalendarSource,
-        window: Window,
-        delta: Delta,
-        complete: bool,
-        read: &SelectedCalendar,
-    ) -> Result<(), ClassError> {
+    fn merge(&self, window: Window, read: CalendarReading, kept: &SelectedCalendar) -> Result<(), ClassError> {
+        let CalendarReading {
+            delta,
+            complete,
+            mut lookups,
+            ..
+        } = read;
         let mut held: BTreeMap<String, ClassEvent> = self
             .ports
             .repository
             .events()?
             .into_iter()
-            .filter(|event| event.key.calendar == read.id)
+            .filter(|event| event.key.calendar == kept.id)
             .map(|event| (event.key.event.clone(), event))
             .collect();
         let mut saved = Vec::new();
-        for occurrence in delta.changed {
+        let changed: BTreeMap<String, Occurrence> = delta
+            .changed
+            .into_iter()
+            .map(|occurrence| (occurrence.event.clone(), occurrence))
+            .collect();
+        for occurrence in changed.into_values() {
+            let outside = occurrence.start >= window.until || occurrence.end <= window.from;
+            // A complete reading is bounded by the source; an incremental one is not.
+            if !complete && outside && !held.contains_key(&occurrence.event) {
+                continue;
+            }
             let event = held.remove(&occurrence.event).unwrap_or_else(|| ClassEvent {
                 id: ClassId::from(self.ports.ids.next_id()),
                 key: EventKey {
-                    calendar: read.id.clone(),
+                    calendar: kept.id.clone(),
                     event: occurrence.event.clone(),
                 },
                 title: String::new(),
@@ -269,7 +396,7 @@ impl<'a> Classes<'a> {
         let mut deleted = Vec::new();
         for event in held.into_values() {
             let cancelled = delta.removed.contains(&event.key.event);
-            let unlisted = complete && event.start < window.until && event.end > window.from;
+            let unlisted = complete && within(&event, window);
             if !cancelled && !unlisted {
                 continue;
             }
@@ -277,16 +404,15 @@ impl<'a> Classes<'a> {
                 deleted.push(event.id);
             } else if cancelled {
                 saved.push(ClassEvent { removed: true, ..event });
-            } else if !event.removed {
-                // It may only have moved out of the window; a failed question changes nothing.
-                match source.event(&read.id, &event.key.event) {
-                    Ok(Some(occurrence)) => saved.push(updated(event, occurrence)),
-                    Ok(None) => saved.push(ClassEvent { removed: true, ..event }),
-                    Err(_) => {}
+            } else {
+                match lookups.remove(&event.key.event) {
+                    Some(Some(occurrence)) => saved.push(updated(event, occurrence)),
+                    Some(None) => saved.push(ClassEvent { removed: true, ..event }),
+                    None => {}
                 }
             }
         }
-        Ok(self.ports.repository.apply(&saved, &deleted, Some(read))?)
+        Ok(self.ports.repository.apply(&saved, &deleted, Some(kept))?)
     }
 
     fn note_title(&self, event: &ClassEvent) -> String {
@@ -329,6 +455,10 @@ impl<'a> Classes<'a> {
         }
         Ok(active)
     }
+}
+
+fn within(event: &ClassEvent, window: Window) -> bool {
+    event.start < window.until && event.end > window.from
 }
 
 fn noted(event: &ClassEvent) -> bool {

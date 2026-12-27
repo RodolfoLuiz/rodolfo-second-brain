@@ -55,7 +55,7 @@ fn studies() -> Studies {
 impl Studies {
     fn add(&self, space: SpaceId, body: &str, vector: [f32; 3]) -> Chunk {
         let chunk = self.world.index(space, body).expect("index");
-        let vectors = [(chunk.id, vector.to_vec())];
+        let vectors = [(chunk.clone(), vector.to_vec())];
         self.world
             .brain
             .store_vectors(space, &self.model.name, &vectors)

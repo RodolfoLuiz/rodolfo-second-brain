@@ -1,5 +1,6 @@
 use cards::{CardError, CardRepositoryError, DraftRepositoryError, StudiesError};
-use kernel::BlobError;
+use classes::{ClassError, ClassEvent};
+use kernel::{BlobError, Clock};
 use notes::{ExportError, NoteError, NoteRepositoryError, ReachError, TargetError};
 use projects::{ProjectError, ProjectRepositoryError};
 use reading::{BookRepositoryError, Color, Mark, ReadingError, StudySpacesError};
@@ -66,6 +67,15 @@ pub fn project_message(error: &ProjectError) -> String {
     }
 }
 
+pub fn class_message(error: &ClassError) -> String {
+    match error {
+        ClassError::Repository(_) | ClassError::Lookup(_) => {
+            "Não foi possível acessar as aulas no banco de dados.".to_owned()
+        }
+        other => sentence(&other.to_string()),
+    }
+}
+
 pub fn reading_message(error: &ReadingError) -> String {
     match error {
         ReadingError::Repository(BookRepositoryError::Storage(_)) => {
@@ -114,5 +124,20 @@ pub fn failure_message(failure: Failure) -> &'static str {
         Failure::Failed => "O provedor falhou.",
         Failure::SourceGone => "A origem mudou ou foi excluída.",
         Failure::Interrupted => "A geração foi interrompida várias vezes.",
+    }
+}
+
+// The time of a class as the person lives it; a whole day is a date that no time zone moves.
+pub fn class_time(clock: &dyn Clock, event: &ClassEvent) -> String {
+    let start = if event.all_day {
+        event.start
+    } else {
+        event.start.to_offset(clock.local_offset(event.start))
+    };
+    let day = format!("{:02}/{:02}/{}", start.day(), u8::from(start.month()), start.year());
+    if event.all_day {
+        format!("{day}, o dia todo")
+    } else {
+        format!("{day} {:02}:{:02}", start.hour(), start.minute())
     }
 }

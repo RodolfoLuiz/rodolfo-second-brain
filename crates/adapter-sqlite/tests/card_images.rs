@@ -1,6 +1,6 @@
 #![cfg(test)]
 
-use adapter_sqlite::Database;
+use adapter_sqlite::{Database, Owner};
 use cards::CardImages;
 use kernel::{Sha256, SpaceId};
 use rusqlite::Connection;
@@ -97,6 +97,12 @@ impl World {
             Ok((row.get(0)?, u8::from_str_radix(&digits[..2], 16).expect("hex")))
         });
         rows.expect("query").map(|row| row.expect("row")).collect()
+    }
+
+    fn owners(&self, images: &[u8]) -> Vec<Owner> {
+        let hashes: Vec<Sha256> = images.iter().map(|n| hash(*n).parse().expect("hash")).collect();
+        let owners = self.database.blob_owners(&hashes).expect("owners");
+        owners.into_iter().map(|(_, owner)| owner).collect()
     }
 
     fn holds(&self, space: &str, image: u8) -> bool {
@@ -250,4 +256,34 @@ fn a_migracao_liga_os_rascunhos_pendentes_as_imagens_das_notas() {
     let world = world(&before);
 
     assert_eq!(world.drafted(), of(DRAFT, &[1]));
+}
+
+#[test]
+fn o_dono_de_uma_imagem_segura_so_por_card_ou_rascunho_e_o_estudo_com_um_resumo() {
+    let world = world("");
+    world.run(&seed());
+    let long = "Qual é a função de ativação mais usada em redes profundas hoje em dia?";
+    world.run(&card(CARD, &format!("{long}\n\n{}", image(1)), "r"));
+    world.run(&draft(
+        DRAFT,
+        "proposed",
+        &format!("Veja ![a curva](attachment:{})", hash(2)),
+    ));
+    world.run("DELETE FROM note");
+
+    let owners = world.owners(&[1, 2]);
+
+    assert_eq!(
+        owners,
+        [
+            Owner::Card {
+                study: "ML".to_owned(),
+                summary: "Qual é a função de ativação mais usada e…".to_owned(),
+            },
+            Owner::Draft {
+                study: "ML".to_owned(),
+                summary: "Veja".to_owned(),
+            },
+        ]
+    );
 }

@@ -88,39 +88,39 @@ Já se sabe que dependem do usuário: 4.6 e 8.3 (credenciais do Google), 6.10 (p
 - [x] 6.2 Implementar o contexto `brain`: trechos, nós, relações com autoria, fusão RRF e portas que só aceitam `SearchScope`. Verificar: testes de fusão, e um teste de compilação que falha ao criar `SearchScope` fora de `spaces`.
 - [x] 6.3 Criar a migração 006, com sqlite-vec registrado no único ponto com `unsafe`, uma tabela FTS5 por espaço e `space_id` como partition key. Verificar: alterar um espaço não muda ordem nem pontuação da busca em outro (teste de propriedade).
 - [x] 6.4 Implementar a busca por texto com acentos e escape da pergunta. Verificar: termos em português, inglês e francês, siglas e perguntas com aspas e operadores do FTS.
-- [ ] 6.5 Implementar `adapter-embeddings`: download confirmado, verificação de integridade, CPU e DirectML, carga sob demanda. Verificar: funcionamento sem GPU, arquivo corrompido descartado e tempos e memória medidos na máquina alvo em `docs/decisoes/0003-embeddings.md`.
-- [ ] 6.6 Implementar a indexação no Sync, a remoção de conteúdo excluído, a carga inicial do que já foi sincronizado e a reindexação na troca de modelo. Verificar: interrupção mantém o modelo anterior em uso e a retomada conclui.
-- [ ] 6.7 Implementar a busca híbrida e sua tela, com origem, espaços ligados e modo só texto. Verificar: cenários de `brain-search` e de `knowledge-spaces`, incluindo o espaço pequeno ao lado de um grande.
+- [ ] 6.5 Implementar `adapter-embeddings`: download confirmado, verificação de integridade, CPU e DirectML, carga sob demanda. Verificar: funcionamento sem GPU, arquivo corrompido descartado e tempos e memória medidos na máquina alvo em `docs/decisoes/0003-embeddings.md`. **[PENDENTE: implementada e testada com servidor falso e modelo mínimo; falta a autorização do usuário para baixar o BGE-M3 (2,12 GB) e medir tempos e memória, veja `docs/pendencias.md`]**
+- [x] 6.6 Implementar a indexação no Sync, a remoção de conteúdo excluído, a carga inicial do que já foi sincronizado e a reindexação na troca de modelo. Verificar: interrupção mantém o modelo anterior em uso e a retomada conclui.
+- [x] 6.7 Implementar a busca híbrida e sua tela, com origem, espaços ligados e modo só texto. Verificar: cenários de `brain-search` e de `knowledge-spaces`, incluindo o espaço pequeno ao lado de um grande.
 - [ ] 6.8 Implementar o grafo: relações de notas, livros, tags e origem, conceitos extraídos por LLM e tela de relações. Verificar: conceitos homônimos em espaços distintos continuam separados e falha na extração não afeta a busca.
-- [ ] 6.9 Implementar o conjunto de avaliação com recall@10, MRR, nDCG@10, p95 e bootstrap por pergunta. Verificar: métricas conferidas com casos calculados à mão e perguntas guardadas só nos dados locais.
+- [x] 6.9 Implementar o conjunto de avaliação com recall@10, MRR, nDCG@10, p95 e bootstrap por pergunta. Verificar: métricas conferidas com casos calculados à mão e perguntas guardadas só nos dados locais.
 - [ ] 6.10 Reunir com o usuário ao menos 60 perguntas reais e comparar modelos, RRF e combinação convexa, grafo e reranker. Verificar: resultados agregados, sem conteúdo pessoal, em `docs/decisoes/0004-busca.md`, e só recursos com ganho ligados.
-- [ ] 6.11 Adicionar `search_brain` ao `rodolfo-second-brain-mcp` e semelhança por embeddings aos cards. Verificar: mesma ordem do app e funcionamento em modo só texto sem o modelo.
+- [x] 6.11 Adicionar `search_brain` ao `rodolfo-second-brain-mcp` e semelhança por embeddings aos cards. Verificar: mesma ordem do app e funcionamento em modo só texto sem o modelo.
 
 ## 7. Projetos e repositórios
 
 - [x] 7.1 Implementar o contexto `projects`: tipos de nota, conclusão com data, ligações com repositórios e estado em relação ao brain (`projects`). Verificar: testes dos cenários de domínio.
 - [x] 7.2 Criar a migração 008 e a localização de repositórios por pasta, com subpastas e worktrees, sem escrever neles. Verificar: repositórios temporários ficam idênticos antes e depois.
-- [ ] 7.3 Implementar as telas de projeto e a gravação no brain do projeto inteiro ou de notas escolhidas. Verificar: nota não escolhida fica fora da busca e nenhum rascunho de card é criado.
-- [ ] 7.4 Implementar o escopo por repositório no `rodolfo-second-brain-mcp` e documentar a configuração em `docs/mcp.md`. Verificar: iniciar em uma subpasta encontra o projeto; repositório em dois projetos exige indicar um.
+- [x] 7.3 Implementar as telas de projeto e a gravação no brain do projeto inteiro ou de notas escolhidas. Verificar: nota não escolhida fica fora da busca e nenhum rascunho de card é criado.
+- [x] 7.4 Implementar o escopo por repositório no `rodolfo-second-brain-mcp` e documentar a configuração em `docs/mcp.md`. Verificar: iniciar em uma subpasta encontra o projeto; repositório em dois projetos exige indicar um.
 
 ## 8. Google Calendar
 
 - [x] 8.1 Implementar o contexto `classes`: regras por título, ocorrências recorrentes, conflito entre estudos e preservação de notas (`calendar-classes`). Verificar: testes dos cenários com relógio falso.
-- [ ] 8.2 Implementar a migração 009 e o `CalendarSource` com `calendar.readonly`, atualização incremental e dados locais. Verificar: servidor falso com remarcação, exclusão, recorrência, expiração e queda de rede; nenhuma chamada de escrita existe no adaptador.
-- [ ] 8.3 Implementar as telas de conexão, regras e aulas. Verificar: criar nota da aula, reabrir a mesma nota e, com autorização do usuário, conferir com a agenda real.
+- [x] 8.2 Implementar a migração 009 e o `CalendarSource` com `calendar.readonly`, atualização incremental e dados locais. Verificar: servidor falso com remarcação, exclusão, recorrência, expiração e queda de rede; nenhuma chamada de escrita existe no adaptador.
+- [ ] 8.3 Implementar as telas de conexão, regras e aulas. Verificar: criar nota da aula, reabrir a mesma nota e, com autorização do usuário, conferir com a agenda real. **[PENDENTE: telas prontas e testadas com servidor falso; falta conferir com a agenda real do usuário, ver `docs/pendencias.md`]**
 
 ## 9. Frequência adaptativa
 
-- [ ] 9.1 Implementar em `cards` os três níveis de modelo, o prazo de 30 dias, os mínimos e o histórico de versões (`adaptive-scheduling`). Verificar: testes dos cenários com relógio falso.
-- [ ] 9.2 Implementar o treino e a comparação da decisão 12 em `adapter-fsrs`, com corte temporal e bootstrap por card. Verificar: nenhuma revisão posterior ao corte entra no treino, inclusive de outros estudos.
-- [ ] 9.3 Validar com simulações de usuários de memória conhecida. Verificar: com memória diferente do padrão e dados suficientes, o candidato é ativado; com memória igual ao padrão, a ativação indevida ocorre em no máximo 5% das simulações.
+- [x] 9.1 Implementar em `cards` os três níveis de modelo, o prazo de 30 dias, os mínimos e o histórico de versões (`adaptive-scheduling`). Verificar: testes dos cenários com relógio falso.
+- [x] 9.2 Implementar o treino e a comparação da decisão 12 em `adapter-fsrs`, com corte temporal e bootstrap por card. Verificar: nenhuma revisão posterior ao corte entra no treino, inclusive de outros estudos.
+- [x] 9.3 Validar com simulações de usuários de memória conhecida. Verificar: com memória diferente do padrão e dados suficientes, o candidato é ativado; com memória igual ao padrão, a ativação indevida ocorre em no máximo 5% das simulações.
 - [ ] 9.4 Implementar a migração 010, a ativação sem mudar datas, a reversão e a execução em segundo plano. Verificar: fila de hoje idêntica antes e depois da ativação e reversão sem perda de histórico.
 - [ ] 9.5 Implementar a tela do modelo e as sugestões de retenção com carga estimada. Verificar: três valores exibidos e nenhum aplicado sem confirmação.
 
 ## 10. Substituição do Obsidian e do Anki
 
 - [ ] 10.1 Resolver com o usuário a revisão de francês sem computador prevista em `D:\dev\projects\aprendizados\roadmap\2027\WRITER_RULES.md`. Verificar: decisão registrada em `docs/decisoes/0005-frances.md`.
-- [ ] 10.2 Preparar em `docs/skill-aula/SKILL.md` uma versão de `C:\Users\rodol\.agents\skills\aula\SKILL.md` e, só com o ok do usuário, substituir a original após guardar cópia. Atualizar as fases 0, 4 e 5, a descrição e a lista de arquivos para usar o `rodolfo-second-brain-mcp`, mantendo a regra de nunca editar notas do usuário. Verificar: nenhuma menção a Obsidian, Anki ou `TARGET DECK` permanece.
+- [ ] 10.2 Preparar em `docs/skill-aula/SKILL.md` uma versão de `C:\Users\rodol\.agents\skills\aula\SKILL.md` e, só com o ok do usuário, substituir a original após guardar cópia. Atualizar as fases 0, 4 e 5, a descrição e a lista de arquivos para usar o `rodolfo-second-brain-mcp`, mantendo a regra de nunca editar notas do usuário. Verificar: nenhuma menção a Obsidian, Anki ou `TARGET DECK` permanece. **[PENDENTE: versão preparada em `docs/skill-aula/SKILL.md`; falta a revisão do usuário e o ok dele para substituir a original]**
 - [ ] 10.3 Atualizar `D:\dev\projects\aprendizados\AGENTS.md` e listar para o usuário os textos do roadmap e do Calendar que citam Obsidian ou Anki, sem alterar a agenda. Verificar: lista entregue e mudanças do `AGENTS.md` revisadas pelo usuário.
 - [ ] 10.4 Executar uma aula real do início ao fim com a skill atualizada. Verificar: nota no estudo certo, rascunhos aprovados e cards na fila.
 - [ ] 10.5 Rodar todos os testes, o script de cenários sem exceções e uma restauração de backup após duas semanas de uso. Verificar: tudo passa e o usuário confirma que o app atende ao uso diário.

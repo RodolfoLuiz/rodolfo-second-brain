@@ -617,3 +617,63 @@ fn restaurar_espera_a_geracao_de_cards_terminar() {
     assert_eq!(count(&home, "SELECT count(*) FROM card_draft"), 1);
     app.close();
 }
+
+#[test]
+fn sem_provedor_o_sync_ainda_grava_na_busca_e_a_exclusao_definitiva_apaga() {
+    let _serial = serial();
+    let home = Home::new();
+    {
+        let seed = Seed::days_ago(&home, 0);
+        let study = seed.study("ML");
+        seed.note(study, "Gradiente", "O gradiente aponta para a maior subida.");
+    }
+    let mut app = App::ready(&home);
+    open_sync(&mut app, "ML");
+    app.wait_text("#sync-preview", "Gradiente");
+    app.wait("document.getElementById('generate').disabled === true");
+
+    app.tab_to("Gravar só na busca, sem gerar cards");
+    app.enter();
+
+    wait_for("the excerpt in the brain", || {
+        (count(&home, "SELECT count(*) FROM chunk") == 1).then_some(())
+    });
+    app.wait_text("main", "Gravado na busca");
+    assert_eq!(count(&home, "SELECT count(*) FROM job"), 0);
+    app.close();
+
+    Seed::days_ago(&home, 40).trash_note_titled("Gradiente");
+    let app = App::ready(&home);
+    wait_for("the purge", || {
+        (count(&home, "SELECT count(*) FROM chunk") == 0).then_some(())
+    });
+    app.close();
+}
+
+#[test]
+fn rascunhos_parecidos_no_sentido_sao_sinalizados() {
+    let _serial = serial();
+    let home = Home::new();
+    let double = tempfile::tempdir().expect("double");
+    std::fs::write(double.path().join("installed"), "zees").expect("installed");
+    {
+        let seed = Seed::days_ago(&home, 0);
+        let ml = seed.study("ML");
+        seed.note(ml, "Capitais", "Paris.");
+        seed.propose(ml, "Qual a capital da França?", "Capitais");
+        seed.propose(ml, "Que cidade governa o país do Louvre?", "Capitais");
+        seed.propose(ml, "zzzzzzzz?", "Capitais");
+    }
+    let mut command = home.command();
+    command.env("BRAIN_TEST_EMBEDDER", double.path());
+    let mut app = App::spawn(&home, command);
+    app.wait("!!document.querySelector('nav')");
+    open_sync(&mut app, "ML");
+    drafts_screen(&mut app, "ML");
+
+    app.wait(
+        "[...document.querySelectorAll('li.draft')].filter(e => e.innerText.includes('Muito parecido')).length === 2",
+    );
+    app.wait("document.querySelectorAll('li.draft').length === 3");
+    app.close();
+}

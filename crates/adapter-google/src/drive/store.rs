@@ -9,9 +9,10 @@ use kernel::{Clock, Sha256};
 use serde_json::json;
 use sha2::Digest;
 
-use super::api::{APP_PROPERTY, APP_QUERY, Api, Backoff, FOLDER_MIME, KEY_PROPERTY, Remote, Wait};
+use super::api::{APP_PROPERTY, APP_QUERY, Api, FOLDER_MIME, KEY_PROPERTY, Remote, Wait, pause};
 use super::lease::{self, Held, Lease};
 use super::upload::{MAX_SESSIONS, Sent, Start, Upload, initiate};
+use crate::retry::Backoff;
 use crate::{Cancellation, GoogleAuth};
 
 pub const FOLDER_NAME: &str = "rodolfo-second-brain-backup";
@@ -229,7 +230,7 @@ impl DriveStore {
             if remote.sha256.is_some() {
                 break;
             }
-            backoff.pause(&*self.api.wait, StoreError::Transient, None)?;
+            pause(&mut backoff, &*self.api.wait, StoreError::Transient, None)?;
             match self.api.get(&remote.id, None)? {
                 Some(found) => remote = found,
                 None => return Ok(None),

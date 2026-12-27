@@ -6,6 +6,7 @@ mod tools;
 
 use std::path::PathBuf;
 
+use brain::{ChunkIndex, Embedder};
 use cards::Proposals;
 use kernel::{NoteId, SpaceId};
 use notes::Notes;
@@ -21,6 +22,9 @@ pub struct Session<'a> {
     pub spaces: Spaces<'a>,
     pub notes: Notes<'a>,
     pub proposals: Proposals<'a>,
+    pub index: &'a dyn ChunkIndex,
+    // Loads the model on the first use, and only then.
+    pub embedder: &'a dyn Embedder,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

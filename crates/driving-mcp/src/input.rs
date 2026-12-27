@@ -7,6 +7,7 @@ use crate::refusal::Refusal;
 
 pub(crate) const MAX_BODY_CHARS: usize = 100_000;
 pub(crate) const MAX_TAGS: usize = 20;
+pub(crate) const MAX_QUESTION_CHARS: usize = 2_000;
 pub(crate) const LIST_DEFAULT: usize = 50;
 pub(crate) const LIST_MAX: usize = 100;
 pub(crate) const PAGE_DEFAULT: usize = 20_000;
@@ -54,6 +55,13 @@ pub(crate) struct UpdateNote {
     pub title: Option<String>,
     pub body: Option<String>,
     pub tags: Option<Vec<String>>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct SearchBrain {
+    pub space: Option<String>,
+    pub question: String,
 }
 
 #[derive(Deserialize)]
@@ -118,6 +126,13 @@ pub(crate) fn limit(asked: Option<usize>, default: usize, max: usize) -> Result<
         limit if (1..=max).contains(&limit) => Ok(limit),
         _ => Err(invalid(format!("O campo limit precisa ficar entre 1 e {max}."))),
     }
+}
+
+pub(crate) fn question(text: &str) -> Result<(), Refusal> {
+    if text.chars().count() > MAX_QUESTION_CHARS {
+        return Err(invalid(format!("A pergunta passa de {MAX_QUESTION_CHARS} caracteres.")));
+    }
+    Ok(())
 }
 
 pub(crate) fn body(text: &str) -> Result<(), Refusal> {

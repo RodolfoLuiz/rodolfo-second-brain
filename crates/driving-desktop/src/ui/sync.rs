@@ -36,6 +36,9 @@ pub struct SyncState {
     consent: Option<Consent>,
     workers: usize,
     closing: bool,
+    // One indexing at a time; a request made meanwhile runs after it.
+    indexing: Option<CancelToken>,
+    index_again: bool,
 }
 
 const CLOSE_LIMIT: Duration = Duration::from_secs(10);
@@ -72,11 +75,83 @@ impl Ctl {
         let mut state = self.sync.write();
         state.closing = true;
         state.jobs.values().for_each(|job| job.cancel.cancel());
+        state.indexing.iter().for_each(CancelToken::cancel);
         state.workers > 0
     }
 
     pub(super) fn working(&self) -> bool {
-        self.sync.peek().workers > 0 || self.importing.peek().as_ref().is_some_and(Importing::running)
+        self.calendar_host().busy()
+            || self.sync.peek().workers > 0
+            || self.importing.peek().as_ref().is_some_and(Importing::running)
+    }
+
+    pub(super) fn indexing_now(&self) -> bool {
+        self.sync.peek().indexing.is_some()
+    }
+
+    pub(super) fn indexing(&self) -> bool {
+        self.sync.read().indexing.is_some()
+    }
+
+    pub(super) fn cancel_indexing(mut self) {
+        let mut state = self.sync.write();
+        state.index_again = false;
+        state.indexing.iter().for_each(CancelToken::cancel);
+    }
+
+    // Counts as work: the app waits for it when closing, and no backup is restored meanwhile.
+    pub(super) fn index(mut self, catch_up: bool) {
+        if self.sync.peek().closing {
+            return;
+        }
+        if self.sync.peek().indexing.is_some() {
+            self.sync.write().index_again = true;
+            return;
+        }
+        let cancel = CancelToken::default();
+        {
+            let mut state = self.sync.write();
+            state.indexing = Some(cancel.clone());
+            state.workers += 1;
+        }
+        let assistant = self.services().assistant.clone();
+        let spaces = self.services().spaces().list().unwrap_or_default();
+        let spaces: Vec<SpaceId> = spaces.into_iter().map(|space| space.id).collect();
+        spawn_forever(async move {
+            let outcome = off(move || assistant.index(&spaces, catch_up, &cancel)).await;
+            let again = {
+                let mut state = self.sync.write();
+                state.workers -= 1;
+                state.indexing = None;
+                std::mem::take(&mut state.index_again)
+            };
+            if !matches!(outcome, Some(Ok(()))) {
+                self.services().journal.record("brain.index", Subject::App, "failed");
+                self.warn("A indexação para a busca não terminou. Ela é retomada no próximo Sync.");
+            }
+            if again {
+                self.index(false);
+            }
+        });
+    }
+
+    fn write_only(mut self, space: SpaceId, preview: Preview, excluded: Vec<SourceRef>) {
+        self.dismiss();
+        self.sync.write().workers += 1;
+        let assistant = self.services().assistant.clone();
+        spawn_forever(async move {
+            let outcome = off(move || assistant.sync(|sync| sync.write(space, &preview, &excluded))).await;
+            self.sync.write().workers -= 1;
+            match outcome {
+                Some(Ok(())) => {
+                    self.inform("Gravado na busca. Os cards continuam pendentes para um próximo Sync.");
+                    self.index(false);
+                    self.changed();
+                }
+                Some(Err(error)) => self.sync_failed("sync.write", space, &error),
+                None => {}
+            }
+        });
     }
 
     pub(super) async fn work_stopped(self) {
@@ -127,6 +202,8 @@ impl Ctl {
             })
             .await;
             self.sync.write().workers -= 1;
+            // The brain was written before anything that needs the provider.
+            self.index(false);
             match outcome {
                 Some(Ok(Some(run))) => {
                     if !self.sync.peek().closing {
@@ -225,6 +302,12 @@ impl Ctl {
         }
         self.changed();
     }
+}
+
+fn left_out(preview: &Preview, excluded: &BTreeSet<String>) -> Vec<SourceRef> {
+    let items = preview.items.iter();
+    let unchecked = items.filter(|item| excluded.contains(&item.source.to_string()));
+    unchecked.map(|item| item.source.clone()).collect()
 }
 
 fn sum(earlier: &Progress, mut progress: Progress) -> Progress {
@@ -344,6 +427,7 @@ pub fn SyncView(id: ReadSignal<SpaceId>) -> Element {
                     let provider = provider_name(&preview.provider);
                     let sent = preview.clone();
                     let confirmed = preview.clone();
+                    let written = preview.clone();
                     rsx! {
                         p { id: "sync-summary", {summary(&pending)} }
                         p { class: "muted",
@@ -419,15 +503,20 @@ pub fn SyncView(id: ReadSignal<SpaceId>) -> Element {
                                     class: "primary",
                                     disabled: !ready || !known || running || (chosen == 0 && removed == 0),
                                     onclick: move |_| {
-                                        let left_out: Vec<SourceRef> = confirmed
-                                            .items
-                                            .iter()
-                                            .filter(|item| excluded.peek().contains(&item.source.to_string()))
-                                            .map(|item| item.source.clone())
-                                            .collect();
+                                        let left_out = left_out(&confirmed, &excluded.peek());
                                         ctl.generate(id, sent.clone(), left_out, false);
                                     },
                                     "Gerar cards dos selecionados"
+                                }
+                                if (!ready || !known) && (chosen > 0 || removed > 0) {
+                                    button {
+                                        disabled: running,
+                                        onclick: move |_| {
+                                            let left_out = left_out(&written, &excluded.peek());
+                                            ctl.write_only(id, written.clone(), left_out);
+                                        },
+                                        "Gravar só na busca, sem gerar cards"
+                                    }
                                 }
                                 span { class: "muted", "Envia ao {provider}." }
                             }

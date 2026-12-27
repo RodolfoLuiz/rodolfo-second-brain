@@ -42,8 +42,8 @@ impl Ctl {
         let done = if self.working() {
             host.discard();
             Err(
-                "Há cards sendo gerados ou livros sendo importados: espere terminar, ou cancele, antes de trocar os \
-                 dados."
+                "Há cards sendo gerados, livros sendo importados, conteúdo sendo indexado para a busca ou a agenda \
+                 sendo lida: espere terminar, ou cancele, antes de trocar os dados."
                     .to_owned(),
             )
         } else {
@@ -53,6 +53,7 @@ impl Ctl {
             self.warn(reason);
             return;
         }
+        self.calendar_host().shutdown();
         host.shutdown();
         host.relaunch();
         self.services().journal.record("app.close", Subject::App, "relaunch");

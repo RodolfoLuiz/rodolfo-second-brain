@@ -16,14 +16,17 @@ use sync::ProviderStatus;
 use super::backup::Reverting;
 use super::cards::CardForm;
 use super::drafts::{DraftForm, Preview};
+use super::evaluation::EvaluationState;
 use super::reading::{Reader, SharedAccess};
 use super::review::Session;
+use super::search::SearchState;
 use super::shelf::{Importing, Removing};
 use super::sync::SyncState;
 use crate::draft::Draft;
 use crate::frame::Shown;
 use crate::journal::{Subject, note_code, space_code};
 use crate::messages::{self, FrameMessage, HostMessage, ViewMode};
+use crate::relations::Item;
 use crate::services::Services;
 use crate::wording::{note_message, sentence, space_message};
 
@@ -47,6 +50,9 @@ pub enum Screen {
     Projects,
     Review,
     Search,
+    // Of the item in `related`.
+    Relations,
+    Evaluation,
     Settings,
     Backup,
     Space(SpaceId),
@@ -58,6 +64,8 @@ pub enum Screen {
     Session(Scope),
     Sync(SpaceId),
     Drafts(SpaceId),
+    Calendar,
+    Classes(SpaceId),
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -104,6 +112,9 @@ pub struct Ctl {
     pub(super) present: Signal<bool>,
     pub(super) provider: Signal<Option<ProviderStatus>>,
     pub(super) sync: Signal<SyncState>,
+    pub(super) search: Signal<SearchState>,
+    pub(super) related: Signal<Option<Item>>,
+    pub(super) evaluation: Signal<EvaluationState>,
     pub(super) draft_form: Signal<DraftForm>,
     pub(super) preview: Signal<Option<Preview>>,
     pub(super) jump: Signal<Option<String>>,
@@ -150,6 +161,9 @@ impl Ctl {
             present: Signal::new(true),
             provider: Signal::new(None),
             sync: Signal::new(SyncState::default()),
+            search: Signal::new(SearchState::default()),
+            related: Signal::new(None),
+            evaluation: Signal::new(EvaluationState::default()),
             draft_form: Signal::new(DraftForm::default()),
             preview: Signal::new(None),
             jump: Signal::new(None),
@@ -267,7 +281,7 @@ impl Ctl {
             Screen::Space(id) => Some(id),
             Screen::Note(_) => self.editor.peek().as_ref().map(|editor| editor.draft.space),
             Screen::Library(id) | Screen::Book(id, _) | Screen::Cards(id) | Screen::Stats(id) => Some(id),
-            Screen::Sync(id) | Screen::Drafts(id) => Some(id),
+            Screen::Sync(id) | Screen::Drafts(id) | Screen::Classes(id) => Some(id),
             Screen::Session(Scope::Study(id)) => Some(id),
             _ => None,
         }
@@ -425,6 +439,10 @@ impl Ctl {
                     }
                 } else if let Screen::Book(space, _) = self.screen() {
                     self.request(Action::Go(Screen::Library(space)));
+                } else if self.screen() == Screen::Evaluation {
+                    self.request(Action::Go(Screen::Search));
+                } else if self.screen() == Screen::Relations {
+                    self.leave_relations();
                 } else if let Screen::Library(space) = self.screen() {
                     self.request(Action::Go(Screen::Space(space)));
                 } else if self.quick.peek().is_some() {
@@ -443,8 +461,10 @@ impl Ctl {
                     if !self.cancel_draft_step() {
                         self.request(Action::Go(Screen::Space(space)));
                     }
-                } else if let Screen::Stats(space) = self.screen() {
+                } else if let Screen::Stats(space) | Screen::Classes(space) = self.screen() {
                     self.request(Action::Go(Screen::Space(space)));
+                } else if self.screen() == Screen::Calendar {
+                    self.request(Action::Go(Screen::Settings));
                 } else if let (Screen::Note(_), Some(space)) = (self.screen(), self.current_space()) {
                     self.request(Action::Go(Screen::Space(space)));
                 } else if let Screen::Space(_) = self.screen() {
@@ -522,6 +542,11 @@ impl Ctl {
     }
 
     pub fn tick(self) {
+        self.tick_calendar();
+        if self.services().model.take_arrival() {
+            self.index(false);
+        }
+        self.release_idle_model();
         self.tick_reader();
         self.tick_session();
         let due = self.editor.peek().as_ref().is_some_and(|editor| {
@@ -755,7 +780,7 @@ impl Ctl {
                     });
                 }
             }
-            Screen::Cards(_) | Screen::Stats(_) | Screen::Sync(_) | Screen::Drafts(_) => {
+            Screen::Cards(_) | Screen::Stats(_) | Screen::Sync(_) | Screen::Drafts(_) | Screen::Classes(_) => {
                 self.module.set(Screen::Studies)
             }
             Screen::Session(scope) => {
@@ -770,7 +795,9 @@ impl Ctl {
                 self.start_session(scope, back);
                 return;
             }
-            Screen::Backup => self.module.set(Screen::Settings),
+            Screen::Backup | Screen::Calendar => self.module.set(Screen::Settings),
+            Screen::Relations => {}
+            Screen::Evaluation => self.module.set(Screen::Search),
             module => self.module.set(module),
         }
         if let Screen::Cards(space) = screen {
@@ -907,6 +934,7 @@ impl Ctl {
         let window = window();
         // The window leaves first: closing may wait for a backup to let go of the Drive.
         window.set_visible(false);
+        self.calendar_host().shutdown();
         self.backup_host().shutdown();
         self.services().journal.record("app.close", Subject::App, "ok");
         window.set_close_behavior(WindowCloseBehaviour::WindowCloses);

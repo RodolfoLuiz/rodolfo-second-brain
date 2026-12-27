@@ -19,7 +19,10 @@ use backup::{
     AreaError, BackupId, Backups, CheckError, Completed, ManifestError, Payload, Ports, ReadFailed, RestoreError,
     Restored, Restorer, Snapshot, SnapshotError, SnapshotSource,
 };
-use brain::{Authorship, Chunk, ChunkIndex, GraphRepository, Model, ModelName, Node, NodeKind};
+use brain::{
+    Authorship, Chunk, ChunkIndex, GraphRepository, Interval, Language, Model, ModelName, Node, NodeKind, Question,
+    QuestionSet, Run,
+};
 use kernel::{BlobStore, ChunkId, IdGenerator, NodeId, NoteId, Secret, SecretStore, Sha256, SourceRef, SpaceId};
 use notes::{NoteDraft, NoteEdit, Notes};
 use rusqlite::Connection;
@@ -27,6 +30,7 @@ use rusqlite::types::Value;
 use spaces::{SpaceKind, Spaces};
 use tempfile::TempDir;
 use testkit::InMemorySecretStore;
+use time::macros::datetime;
 
 const CHILD_ROOT: &str = "BRAIN_TEST_RESTORE_ROOT";
 const CHILD_STORE: &str = "BRAIN_TEST_RESTORE_STORE";
@@ -230,6 +234,12 @@ fn seed(world: &World) {
          INSERT INTO note VALUES ('{built}', '{project}', 'Camadas', 'camadas', 'ports', 'user', 0, 1, 1, NULL, 1);
          INSERT INTO project_note VALUES ('{built}', '{project}', 'done', 2, '{image}', 3);
          INSERT INTO project_repo VALUES ('{built}', '{project}', 'C:\\exemplo\\um', 'https://example.org/um.git');
+         INSERT INTO calendar_source VALUES ('aulas@exemplo.invalid', 'marcador', 90);
+         INSERT INTO class_rule VALUES ('{ml}', 'Álgebra');
+         INSERT INTO class_event VALUES ('{note}', 'aulas@exemplo.invalid', 'um', 'Álgebra T1', 1, 2, 0, 0, '{ml}',
+             '{note}', '{ml}', NULL, NULL);
+         INSERT INTO class_event VALUES ('{other}', 'aulas@exemplo.invalid', 'dois', 'Álgebra T2', 3, 4, 1, 1, NULL,
+             NULL, NULL, '{cloze}', '{ml}');
          INSERT INTO setting VALUES ('tema', 'claro');
          INSERT INTO book VALUES ('{book}', 8, 'Um', 'Autora', 'pt', '{cover}', 'image/png');
          INSERT INTO book VALUES ('{plain}', 10, NULL, '', NULL, NULL, NULL);
@@ -297,7 +307,7 @@ fn seed_brain(world: &World, space: &str, note: &str, hash: &str) {
     };
     brain.register_model(&model).expect("model");
     brain
-        .store_vectors(space, &model.name, &[(chunk.id, vec![1.0, 0.0])])
+        .store_vectors(space, &model.name, &[(chunk.clone(), vec![1.0, 0.0])])
         .expect("vector");
     brain.activate_model(&model.name).expect("active");
     let nodes = [(NodeKind::Note, "nota"), (NodeKind::Concept, "posto")].map(|(kind, key)| {
@@ -895,4 +905,46 @@ fn backup_durante_edicao() {
         )
         .expect("note");
     assert_eq!(body, tag, "nota pela metade");
+}
+
+#[test]
+fn as_perguntas_de_avaliacao_voltam_do_backup() {
+    let world = world();
+    let database = world.open();
+    let space = Spaces::new(&database.spaces(), &ids())
+        .create(SpaceKind::Study, "ML")
+        .expect("study")
+        .id;
+    let question = Question {
+        id: ids().next_id().to_string(),
+        language: Language::Portuguese,
+        space,
+        text: "o que é posto?".to_owned(),
+        expected: vec![SourceRef::note(NoteId::from(ids().next_id()))],
+    };
+    let run = Run {
+        id: ids().next_id().to_string(),
+        at: datetime!(2026-12-27 10:00 UTC),
+        variants: ["words".to_owned(), "hybrid".to_owned()],
+        model: None,
+        rows: Vec::new(),
+        difference: Interval {
+            mean: 0.0,
+            low: 0.0,
+            high: 0.0,
+        },
+        skipped: 0,
+        absent: 0,
+    };
+    database.evaluation().add(&question, run.at).expect("question");
+    database.evaluation().record(&run).expect("run");
+    drop(database);
+    let id = world.backup();
+    world.open().evaluation().remove(&question.id).expect("removed");
+
+    restore(&world.data(), &world.folder, id).expect("restored");
+
+    let restored = world.open().evaluation();
+    assert_eq!(restored.questions(), Ok(vec![question]));
+    assert_eq!(restored.runs(), Ok(vec![run]));
 }

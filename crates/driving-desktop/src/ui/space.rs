@@ -93,6 +93,10 @@ pub fn SpaceView(id: ReadSignal<SpaceId>) -> Element {
             .map_or(0, |shelf| shelf.len()),
         SpaceKind::Project => 0,
     };
+    let classes = match space.kind {
+        SpaceKind::Study => ctl.services().classes().list(id).map_or(0, |found| found.len()),
+        SpaceKind::Project => 0,
+    };
     let (card_count, due) = match space.kind {
         SpaceKind::Study => (
             ctl.services().cards().list(id).map_or(0, |cards| cards.len()),
@@ -117,6 +121,11 @@ pub fn SpaceView(id: ReadSignal<SpaceId>) -> Element {
                         "Livros ({books})"
                     }
                     if !space.archived {
+                        button {
+                            id: "classes",
+                            onclick: move |_| ctl.request(Action::Go(Screen::Classes(id))),
+                            "Aulas ({classes})"
+                        }
                         button {
                             id: "cards",
                             onclick: move |_| ctl.request(Action::Go(Screen::Cards(id))),

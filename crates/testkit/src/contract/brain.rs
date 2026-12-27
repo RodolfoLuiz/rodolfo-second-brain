@@ -285,7 +285,7 @@ pub fn vetores_exigem_modelo_e_dimensao<B: ChunkIndex, S: SpaceRepository>(world
     let three = model("três", 3);
 
     assert_eq!(
-        world.brain.store_vectors(ml, &unknown, &[(chunk.id, vec![1.0])]),
+        world.brain.store_vectors(ml, &unknown, &[(chunk.clone(), vec![1.0])]),
         Err(IndexError::UnknownModel)
     );
     assert_eq!(
@@ -300,7 +300,9 @@ pub fn vetores_exigem_modelo_e_dimensao<B: ChunkIndex, S: SpaceRepository>(world
     );
     for bad in [vec![1.0, 0.0], vec![0.0, 0.0, 0.0], vec![1.0, f32::NAN, 0.0]] {
         assert_eq!(
-            world.brain.store_vectors(ml, &three.name, &[(chunk.id, bad.clone())]),
+            world
+                .brain
+                .store_vectors(ml, &three.name, &[(chunk.clone(), bad.clone())]),
             Err(IndexError::InvalidVector)
         );
         assert_eq!(
@@ -313,7 +315,7 @@ pub fn vetores_exigem_modelo_e_dimensao<B: ChunkIndex, S: SpaceRepository>(world
     assert_eq!(
         world
             .brain
-            .store_vectors(ml, &three.name, &[(theirs.id, vec![1.0, 0.0, 0.0])]),
+            .store_vectors(ml, &three.name, &[(theirs.clone(), vec![1.0, 0.0, 0.0])]),
         Err(IndexError::WrongOwner)
     );
     Ok(())
@@ -326,14 +328,16 @@ pub fn so_troca_de_modelo_com_todos_os_vetores<B: ChunkIndex, S: SpaceRepository
     let (old, new) = (model("antigo", 2), model("novo", 3));
     assert_eq!(world.brain.active_model()?, None);
     world.brain.register_model(&old)?;
-    world.brain.store_vectors(ml, &old.name, &[(one.id, vec![1.0, 0.0])])?;
+    world
+        .brain
+        .store_vectors(ml, &old.name, &[(one.clone(), vec![1.0, 0.0])])?;
     assert_eq!(
         world.brain.activate_model(&old.name),
         Err(IndexError::Incomplete { missing: 1 })
     );
     world
         .brain
-        .store_vectors(french, &old.name, &[(two.id, vec![1.0, 0.0])])?;
+        .store_vectors(french, &old.name, &[(two.clone(), vec![1.0, 0.0])])?;
     world.brain.activate_model(&old.name)?;
 
     world.brain.register_model(&new)?;
@@ -343,7 +347,7 @@ pub fn so_troca_de_modelo_com_todos_os_vetores<B: ChunkIndex, S: SpaceRepository
     );
     world
         .brain
-        .store_vectors(ml, &new.name, &[(one.id, vec![1.0, 0.0, 0.0])])?;
+        .store_vectors(ml, &new.name, &[(one.clone(), vec![1.0, 0.0, 0.0])])?;
 
     assert_eq!(world.brain.missing_vectors(ml, &new.name, 10)?, []);
     assert_eq!(
@@ -357,7 +361,7 @@ pub fn so_troca_de_modelo_com_todos_os_vetores<B: ChunkIndex, S: SpaceRepository
     assert_eq!(ids(still), [two.id]);
     world
         .brain
-        .store_vectors(french, &new.name, &[(two.id, vec![0.0, 1.0, 0.0])])?;
+        .store_vectors(french, &new.name, &[(two.clone(), vec![0.0, 1.0, 0.0])])?;
     world.brain.activate_model(&new.name)?;
     assert_eq!(world.brain.active_model()?, Some(new));
     Ok(())
@@ -373,7 +377,7 @@ pub fn busca_vetorial_ordena_por_cosseno_dentro_do_escopo<B: ChunkIndex, S: Spac
         let chunk = world.index(space, "texto")?;
         world
             .brain
-            .store_vectors(space, &model.name, &[(chunk.id, vector.to_vec())])?;
+            .store_vectors(space, &model.name, &[(chunk.clone(), vector.to_vec())])?;
         Ok(chunk.id)
     };
     let far = put(ml, [0.0, 1.0, 0.0])?;
@@ -406,12 +410,16 @@ pub fn titulo_alterado_pede_novo_vetor_e_remover_apaga<B: ChunkIndex, S: SpaceRe
     world.brain.replace(ml, &source, std::slice::from_ref(&chunk))?;
     world
         .brain
-        .store_vectors(ml, &model.name, &[(chunk.id, vec![1.0, 0.0])])?;
+        .store_vectors(ml, &model.name, &[(chunk.clone(), vec![1.0, 0.0])])?;
     let search = |question: &str| world.found(ml, question);
     assert_eq!(search("Título")?, [chunk.id]);
 
+    let outdated = chunk.clone();
     chunk.title = "Renomeada".to_owned();
     world.brain.replace(ml, &source, std::slice::from_ref(&chunk))?;
+    world
+        .brain
+        .store_vectors(ml, &model.name, &[(outdated, vec![1.0, 0.0])])?;
 
     assert_eq!(search("Título")?, []);
     assert_eq!(search("Renomeada")?, [chunk.id]);
@@ -421,7 +429,7 @@ pub fn titulo_alterado_pede_novo_vetor_e_remover_apaga<B: ChunkIndex, S: SpaceRe
     );
     world
         .brain
-        .store_vectors(ml, &model.name, &[(chunk.id, vec![1.0, 0.0])])?;
+        .store_vectors(ml, &model.name, &[(chunk.clone(), vec![1.0, 0.0])])?;
     world.brain.remove(ml, &source)?;
     let left = world
         .brain
@@ -429,7 +437,7 @@ pub fn titulo_alterado_pede_novo_vetor_e_remover_apaga<B: ChunkIndex, S: SpaceRe
     assert_eq!(ids(left), []);
     world
         .brain
-        .store_vectors(ml, &model.name, &[(chunk.id, vec![1.0, 0.0])])?;
+        .store_vectors(ml, &model.name, &[(chunk.clone(), vec![1.0, 0.0])])?;
     let left = world
         .brain
         .search_vectors(&world.scope(ml), &model.name, &[1.0, 0.0], 5)?;

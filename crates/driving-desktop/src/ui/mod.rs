@@ -1,16 +1,22 @@
 mod background;
 mod backup;
 mod book;
+mod calendar;
 mod cards;
+mod classes;
 mod controller;
 mod drafts;
+mod evaluation;
 mod lists;
 mod llm;
+mod model;
 mod note;
 mod origin;
 mod projects;
 mod reading;
+mod relations;
 mod review;
+mod search;
 mod settings;
 mod shelf;
 mod space;
@@ -108,6 +114,7 @@ fn Shell(services: controller::Handle) -> Element {
             ctl.inform(notice);
         }
         host.start_daily();
+        ctl.index(true);
     });
     use_wry_event_handler(move |event, _| {
         let TaoEvent::WindowEvent { event, window_id, .. } = event else {
@@ -133,12 +140,13 @@ fn Shell(services: controller::Handle) -> Element {
                     Screen::Studies => rsx! { lists::SpaceList { key: "{SpaceKind::Study:?}", kind: SpaceKind::Study } },
                     Screen::Projects => rsx! { lists::SpaceList { key: "{SpaceKind::Project:?}", kind: SpaceKind::Project } },
                     Screen::Review => rsx! { review::ReviewHome {} },
-                    Screen::Search => rsx! {
-                        lists::Unavailable { title: "Busca",
-                            text: "A busca no conteúdo ainda não existe nesta versão. Para abrir uma nota pelo título, entre em um estudo ou projeto e use Ctrl+P." }
-                    },
+                    Screen::Search => rsx! { search::SearchView {} },
+                    Screen::Relations => rsx! { relations::RelationsView {} },
+                    Screen::Evaluation => rsx! { evaluation::EvaluationView {} },
                     Screen::Settings => rsx! { settings::Settings {} },
                     Screen::Backup => rsx! { backup::Backup {} },
+                    Screen::Calendar => rsx! { calendar::Calendar {} },
+                    Screen::Classes(id) => rsx! { classes::Classes { key: "{id}", id } },
                     Screen::Space(id) => rsx! { space::SpaceView { key: "{id}", id } },
                     Screen::Note(_) => rsx! { note::NoteHead {} },
                     Screen::Library(space) => rsx! { shelf::Shelf { key: "{space}", space } },

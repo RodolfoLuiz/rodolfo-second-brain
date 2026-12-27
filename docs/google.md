@@ -1,7 +1,8 @@
 # Seu próprio cliente OAuth do Google
 
-O app não traz um cliente OAuth embutido. Para enviar o backup ao seu Google Drive, crie um cliente no seu
-projeto do Google Cloud. Sem isso, o resto do app funciona, inclusive o backup em uma pasta do computador.
+O app não traz um cliente OAuth embutido. Para enviar o backup ao seu Google Drive ou ler a sua agenda, crie um
+cliente no seu projeto do Google Cloud; o mesmo cliente serve às duas funções. Sem isso, o resto do app
+funciona, inclusive o backup em uma pasta do computador.
 
 Passos conferidos na documentação oficial do Google em 27/12/2026. As páginas não informavam a data da última
 atualização, e os nomes dos menus podem mudar.
@@ -11,9 +12,10 @@ atualização, e os nomes dos menus podem mudar.
 | Função | Escopo | O que permite |
 | --- | --- | --- |
 | Backup | `https://www.googleapis.com/auth/drive.file` | Ver e alterar apenas os arquivos que o próprio app criou no Drive. É classificado pelo Google como não sensível. |
-| Agenda (ainda não está no app) | `https://www.googleapis.com/auth/calendar.readonly` | Ler a agenda. Só será pedido quando essa função for ativada. |
+| Agenda | `https://www.googleapis.com/auth/calendar.readonly` | Ver e baixar as agendas a que a conta tem acesso, sem alterar nada. Só é pedido quando você conecta a agenda. |
 
-Nenhum outro escopo é necessário.
+Nenhum outro escopo é necessário. Cada função pede a própria autorização: conectar a agenda não dá acesso ao
+Drive, e o contrário também não.
 
 ## Passo a passo
 
@@ -36,10 +38,32 @@ Nenhum outro escopo é necessário.
 O client secret fica no Cofre de Credenciais do Windows, assim como a autorização recebida. Eles não vão para o
 banco, para os registros nem para o backup. Não os coloque em arquivos do repositório.
 
+## Agenda das aulas
+
+Com o cliente do passo a passo acima:
+
+1. No mesmo projeto, em **APIs & Services > Library**, ative a **Google Calendar API**.
+2. Em **Google Auth platform > Data Access**, clique em **Add or Remove Scopes**, marque também
+   `calendar.readonly` e salve.
+3. No app, abra **Configurações > Agenda do Google**, clique em **Conectar ao Google**, aprove no navegador e
+   marque as agendas das aulas. Se o cliente ainda não foi salvo, a tela leva ao cadastro (o mesmo do backup).
+4. Em cada estudo, abra **Aulas** e crie a regra pelo começo do título dos eventos.
+
+A página de escopos da Calendar API não diz em que categoria o `calendar.readonly` cai; a tela **Data Access**
+mostra. Se ele aparecer como sensível, um app publicado e não verificado exibe um aviso na aprovação e fica
+limitado a 100 usuários, o que não impede o uso pessoal.
+
+O app só faz leituras. De cada evento guarda o identificador, o título e o horário, além do identificador das
+agendas escolhidas (o da agenda principal é o próprio e-mail da conta). Descrição, participantes e local não são
+pedidos ao Google. Esses dados entram no backup; a autorização não.
+
+A agenda é lida ao conectar, ao mudar a escolha, em **Atualizar agora** e a cada 30 minutos com o app aberto, na
+janela de 30 dias atrás a 90 dias à frente.
+
 ## Publicar ou deixar em teste
 
 Com o app em **Testing**, só entram as contas cadastradas em **Audience > Test users**, e a autorização **expira em
-7 dias**: o backup para até você conectar de novo. Por isso o passo 5 publica o app.
+7 dias**: o backup e a agenda param até você conectar de novo. Por isso o passo 5 publica o app.
 
 Publicado, o Google pode avisar que o app não foi verificado quando ele pede escopos sensíveis ou restritos, e
 apps não verificados nessa situação têm limite de 100 usuários. O `drive.file` não é sensível.
@@ -58,5 +82,10 @@ revogação não foi confirmada, remova o acesso em <https://myaccount.google.co
 - <https://developers.google.com/identity/protocols/oauth2>
 - <https://developers.google.com/workspace/guides/configure-oauth-consent>
 - <https://developers.google.com/workspace/drive/api/guides/api-specific-auth>
+- <https://developers.google.com/workspace/calendar/api/auth>
+- <https://developers.google.com/workspace/calendar/api/v3/reference/events/list>
+- <https://developers.google.com/workspace/calendar/api/guides/sync>
+- <https://developers.google.com/workspace/calendar/api/guides/errors>
+- <https://developers.google.com/workspace/calendar/api/guides/quota>
 - <https://support.google.com/cloud/answer/15549945>
 - <https://support.google.com/cloud/answer/15549257>

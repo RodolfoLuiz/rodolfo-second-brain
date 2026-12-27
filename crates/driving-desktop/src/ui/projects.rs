@@ -1,16 +1,18 @@
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
 use dioxus_desktop::window;
 use kernel::{NoteId, SpaceId};
-use projects::{Category, Health, ProjectError, Repository, web_address};
+use projects::{BrainState, Category, Health, ProjectError, Repository, web_address};
 use time::OffsetDateTime;
 
 use super::controller::focus;
 use super::space::{Row, rows};
 use super::{Action, Ctl, Screen};
 use crate::journal::{Subject, project_code};
+use crate::project_brain::{self, Choice};
 use crate::wording::project_message;
 
 fn done<T>(ctl: Ctl, operation: &'static str, space: SpaceId, outcome: Result<T, ProjectError>) -> Option<T> {
@@ -40,6 +42,7 @@ pub(super) fn Board(id: SpaceId) -> Element {
     let ctl = use_context::<Ctl>();
     ctl.watch_data();
     let moved = use_signal(|| None::<NoteId>);
+    let chosen = use_signal(BTreeSet::<NoteId>::new);
     let columns = ctl.services().projects().board(id).unwrap_or_else(|error| {
         let services = ctl.services();
         services
@@ -48,7 +51,17 @@ pub(super) fn Board(id: SpaceId) -> Element {
         Vec::new()
     });
     let notes = rows(ctl, id);
+    let states: BTreeMap<NoteId, BrainState> = project_brain::states(&ctl.services(), id)
+        .unwrap_or_else(|_| {
+            ctl.services()
+                .journal
+                .record("project.brain", Subject::Space(id), "failed");
+            Vec::new()
+        })
+        .into_iter()
+        .collect();
     rsx! {
+        BrainSummary { space: id, states: states.clone(), chosen }
         div { id: "board",
             for column in columns {
                 section { key: "{column.category:?}", id: "column-{slug(column.category)}",
@@ -63,11 +76,94 @@ pub(super) fn Board(id: SpaceId) -> Element {
                                 space: id,
                                 category: column.category,
                                 concluded: done_at.map(|at| day(ctl, at)),
+                                state: states.get(&note.id).copied(),
                                 note,
                                 moved,
+                                chosen,
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+fn record(ctl: Ctl, space: SpaceId, choice: Choice, mut chosen: Signal<BTreeSet<NoteId>>) {
+    ctl.dismiss();
+    match project_brain::record(&ctl.services(), space, &choice) {
+        Ok(()) => {
+            chosen.write().clear();
+            ctl.inform("Gravado na busca.");
+            ctl.changed();
+            ctl.index(false);
+        }
+        Err(message) => {
+            ctl.services()
+                .journal
+                .record("project.record", Subject::Space(space), "failed");
+            ctl.warn(message);
+        }
+    }
+}
+
+#[component]
+fn BrainSummary(space: SpaceId, states: BTreeMap<NoteId, BrainState>, chosen: Signal<BTreeSet<NoteId>>) -> Element {
+    let ctl = use_context::<Ctl>();
+    let different = states.values().filter(|state| **state != BrainState::UpToDate).count();
+    let removed: Vec<NoteId> = states
+        .iter()
+        .filter(|(_, state)| **state == BrainState::Removed)
+        .map(|(note, _)| *note)
+        .collect();
+    let trashed = if removed.is_empty() {
+        Vec::new()
+    } else {
+        ctl.services().notes().trashed(space).unwrap_or_default()
+    };
+    let left: Vec<String> = removed
+        .iter()
+        .map(|id| {
+            let found = trashed.iter().find(|note| note.id == *id);
+            found.map_or_else(|| "nota excluída".to_owned(), |note| note.title.as_str().to_owned())
+        })
+        .collect();
+    // A note that left after being picked is no longer a choice.
+    let picked: Vec<NoteId> = chosen
+        .read()
+        .iter()
+        .copied()
+        .filter(|note| states.get(note).is_some_and(|state| *state != BrainState::Removed))
+        .collect();
+    let count = picked.len();
+    rsx! {
+        section { id: "brain",
+            h2 { "Busca" }
+            p { class: "muted",
+                "Só entra na busca o que você grava aqui. Nada é enviado ao provedor e nenhum card é gerado." }
+            p {
+                if different == 0 {
+                    "A busca está em dia com as notas."
+                } else if different == 1 {
+                    "1 nota diferente do que está na busca."
+                } else {
+                    "{different} notas diferentes do que está na busca."
+                }
+            }
+            if !left.is_empty() {
+                p { class: "muted",
+                    "Saíram do projeto e continuam na busca: {left.join(\", \")}. Gravar o projeto inteiro as retira." }
+            }
+            div { class: "row",
+                button {
+                    disabled: count == 0,
+                    onclick: move |_| record(ctl, space, Choice::Notes(picked.clone()), chosen),
+                    "Gravar escolhidas ({count})"
+                }
+                button {
+                    disabled: states.is_empty(),
+                    onclick: move |_| record(ctl, space, Choice::Project, chosen),
+                    "Gravar o projeto inteiro"
                 }
             }
         }
@@ -104,12 +200,27 @@ fn BoardNote(
     concluded: Option<String>,
     note: Row,
     moved: Signal<Option<NoteId>>,
+    state: Option<BrainState>,
+    chosen: Signal<BTreeSet<NoteId>>,
 ) -> Element {
     let ctl = use_context::<Ctl>();
-    let mut chosen = use_signal(|| category);
+    let mut kind = use_signal(|| category);
     let id = note.id;
     rsx! {
         li {
+            input {
+                r#type: "checkbox",
+                aria_label: "Escolher {note.title}",
+                checked: chosen.read().contains(&id),
+                onchange: move |event| {
+                    let mut chosen = chosen.write();
+                    if event.checked() {
+                        chosen.insert(id);
+                    } else {
+                        chosen.remove(&id);
+                    }
+                },
+            }
             button {
                 class: "title",
                 onmounted: move |event| {
@@ -129,21 +240,26 @@ fn BoardNote(
             if let Some(date) = concluded {
                 span { class: "muted", "Concluído em {date}" }
             }
+            match state {
+                Some(BrainState::UpToDate) => rsx! { span { class: "brain muted", "na busca" } },
+                Some(BrainState::Changed) => rsx! { span { class: "brain badge", "alterada desde a gravação" } },
+                _ => rsx! { span { class: "brain muted", "fora da busca" } },
+            }
             select {
                 aria_label: "Tipo de {note.title}",
                 onchange: move |event| {
                     let picked = Category::ALL.into_iter().find(|one| slug(*one) == event.value());
-                    chosen.set(picked.unwrap_or(category));
+                    kind.set(picked.unwrap_or(category));
                 },
                 for one in Category::ALL {
                     option { value: slug(one), selected: one == category, "{one.name()}" }
                 }
             }
-            if chosen() != category {
+            if kind() != category {
                 button {
                     onclick: move |_| {
                         moved.set(Some(id));
-                        let outcome = ctl.services().projects().move_to(space, id, chosen());
+                        let outcome = ctl.services().projects().move_to(space, id, kind());
                         done(ctl, "project.move", space, outcome);
                     },
                     "Mover"

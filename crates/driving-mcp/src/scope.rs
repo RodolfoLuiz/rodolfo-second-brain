@@ -6,7 +6,7 @@ use spaces::{Space, SpaceError, SpaceName, Spaces};
 
 use crate::refusal::Refusal;
 
-// Extension point for the scope given by the repository the server starts in (phase 7).
+// The scope given by the repository the server starts in, used when none is configured.
 pub trait RepositoryScope {
     fn spaces(&self, directory: &Path) -> Vec<String>;
 }
@@ -35,9 +35,9 @@ impl Scope {
         if self.configured.is_empty() {
             return Err(Refusal::new(
                 "no_scope",
-                "Nenhum espaço foi autorizado nesta conexão. Configure o servidor com --space <nome ou \
-                 identificador>, repetindo a opção para autorizar mais de um. O escopo pelo repositório do \
-                 diretório atual ainda não está disponível.",
+                "Nenhum espaço foi autorizado nesta conexão. Inicie o servidor dentro de um repositório ligado a \
+                 um projeto (no app, abra o projeto e use \"Ligar repositório\") ou configure --space <nome ou \
+                 identificador>, repetindo a opção para autorizar mais de um. Detalhes em docs/mcp.md.",
             ));
         }
         let all = spaces.list()?;

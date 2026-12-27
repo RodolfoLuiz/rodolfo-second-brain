@@ -1,3 +1,4 @@
+mod brain_index;
 mod check;
 mod config;
 mod decode;
@@ -10,6 +11,7 @@ mod synchronizer;
 mod task;
 mod worker;
 
+pub use brain_index::{BrainIndex, EMBED_BATCH, IndexingError, embed_pending, note_fingerprint};
 pub use check::{ProviderCheck, ProviderStatus};
 pub use config::{
     ConfigError, DEFAULT_MODEL, DEFAULT_PROVIDER, DEFAULT_TIMEOUT, Effort, LlmConfig, ProviderId, TaskConfig, TaskKind,
@@ -21,7 +23,7 @@ pub use excerpt::{
     Chunk, EXCERPT_LIMIT_CHARS, EXCERPT_MIN_CHARS, EXCERPT_TARGET_CHARS, MAX_BLOCK_CHARS, Split, find_excerpt, split,
 };
 pub use handoff::{RECEIPT_VARIABLE, TASK_VARIABLE, TaskEnvelope};
-pub use library::{Library, SyncKind};
+pub use library::{Library, Listed, SyncKind};
 pub use provider::{CardGenerator, CardOutput, ConceptExtractor, ProviderError, Providers, UnknownProvider};
 pub use queue::{
     Claim, ExcerptRef, Failure, JobState, MAX_ATTEMPTS, NewItem, QueueError, Release, Run, SyncRepository, Task,

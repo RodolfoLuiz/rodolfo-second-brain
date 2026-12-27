@@ -90,6 +90,8 @@ impl Home {
         command.env("BRAIN_TEST_MEMORY_VAULT", "1");
         // No window test may reach the Claude Code of this machine.
         command.env("BRAIN_TEST_CLAUDE", self.path().join("fake").join("claude.exe"));
+        // Nor the hub the search model comes from.
+        command.env("BRAIN_TEST_MODEL_ORIGIN", "http://127.0.0.1:1");
         command
     }
 }

@@ -87,6 +87,7 @@ impl Desk {
             config: LlmConfig::new(&self.settings),
             clock: &self.clock,
             ids: &self.ids,
+            meaning: None,
         })
     }
 

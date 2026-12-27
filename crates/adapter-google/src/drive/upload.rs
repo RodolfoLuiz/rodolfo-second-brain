@@ -1,9 +1,10 @@
 use backup::{Payload, StoreError};
 use serde_json::Value;
 
-use super::api::{Api, Backoff, Call, FIELDS, Fault, Remote, invalid, proceed, success, unexpected};
+use super::api::{Api, Call, FIELDS, Fault, Remote, invalid, pause, proceed, success, unexpected};
 use crate::Cancellation;
 use crate::encode::form;
+use crate::retry::Backoff;
 
 pub(super) const MAX_SESSIONS: u32 = 3;
 
@@ -93,19 +94,19 @@ impl Upload<'_> {
                             backoff.reset();
                             renewed = false;
                         } else if !ask {
-                            backoff.pause(&*self.api.wait, StoreError::Transient, None)?;
+                            pause(&mut backoff, &*self.api.wait, StoreError::Transient, None)?;
                         }
                         offset = accepted;
                         ask = total > 0 && offset >= total;
                         if ask {
-                            backoff.pause(&*self.api.wait, StoreError::Transient, None)?;
+                            pause(&mut backoff, &*self.api.wait, StoreError::Transient, None)?;
                         }
                     }
                     404 | 410 => return Ok(Sent::Expired),
                     status => return Err(unexpected(status)),
                 },
                 Err(Fault::Retry { error, after }) => {
-                    backoff.pause(&*self.api.wait, error, after)?;
+                    pause(&mut backoff, &*self.api.wait, error, after)?;
                     ask = true;
                 }
                 Err(Fault::Unauthorized) if !renewed => {

@@ -6,6 +6,10 @@ pre-commit:
     clippy:
       glob: "*.{rs,toml,lock}"
       run: cargo clippy --locked --all-targets --all-features -- -D warnings
+    web:
+      root: "web/"
+      glob: "*"
+      run: npm run check
 pre-push:
   commands:
     test:

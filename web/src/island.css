@@ -1,0 +1,77 @@
+.sb-island,
+.sb-source,
+.sb-preview {
+  height: 100%;
+}
+
+.sb-island [hidden] {
+  display: none;
+}
+
+.sb-preview {
+  box-sizing: border-box;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 12px 16px;
+  color: #1a1a1a;
+  background-color: #ffffff;
+  font-family: "Segoe UI", sans-serif;
+  line-height: 1.6;
+}
+
+.sb-preview ::selection {
+  background-color: #d6e6ff;
+}
+
+.sb-preview h1,
+.sb-preview h2,
+.sb-preview h3,
+.sb-preview h4,
+.sb-preview h5,
+.sb-preview h6 {
+  color: #0b3d91;
+}
+
+.sb-preview pre,
+.sb-preview code {
+  color: #7a3e00;
+  background-color: #f6f8fa;
+  font-family: Consolas, monospace;
+}
+
+.sb-preview pre {
+  overflow: auto;
+  padding: 8px 12px;
+}
+
+.sb-preview blockquote {
+  margin-inline: 0;
+  padding-inline-start: 12px;
+  border-inline-start: 3px solid #57606a;
+  color: #57606a;
+}
+
+.sb-preview table {
+  border-collapse: collapse;
+}
+
+.sb-preview th,
+.sb-preview td {
+  border: 1px solid #57606a;
+  padding: 4px 10px;
+}
+
+.sb-preview img {
+  max-width: 100%;
+}
+
+.sb-preview a {
+  color: #0550ae;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.sb-preview a.sb-missing {
+  color: #a40e26;
+  text-decoration-style: dashed;
+}

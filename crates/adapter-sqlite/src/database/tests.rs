@@ -392,7 +392,7 @@ fn a_migracao_003_preserva_os_dados_e_cria_a_copia() {
         .expect("seed");
     drop(old);
 
-    let upgraded = Database::open(&path).expect("upgrade");
+    let upgraded = open(&path, &MIGRATIONS[..3]);
 
     assert_eq!(version(&upgraded.connection()), 3);
     for table in ["space", "note", "book", "study_book", "annotation"] {
@@ -405,4 +405,28 @@ fn a_migracao_003_preserva_os_dados_e_cria_a_copia() {
     let copy = Connection::open(&copies[0]).expect("backup");
     assert_eq!((version(&copy), count(&copy, "annotation")), (2, 1));
     assert!(copy.prepare("SELECT 1 FROM card").is_err());
+}
+
+#[test]
+fn a_migracao_004_preserva_os_dados_e_cria_a_copia() {
+    let (_dir, path) = scratch();
+    let space = "0190b8a4-7c2e-7f31-9a4b-000000000001";
+    let old = open(&path, &MIGRATIONS[..3]);
+    old.connection()
+        .execute_batch(&format!(
+            "INSERT INTO space VALUES ('{space}', 'study', 'ML', 'ml', 0);"
+        ))
+        .expect("seed");
+    drop(old);
+
+    let upgraded = Database::open(&path).expect("upgrade");
+
+    assert_eq!(version(&upgraded.connection()), 4);
+    assert_eq!(count(&upgraded.connection(), "space"), 1);
+    assert_eq!(count(&upgraded.connection(), "backup_run"), 0);
+    let copies = backups(&path);
+    assert_eq!(copies.len(), 1);
+    let copy = Connection::open(&copies[0]).expect("backup");
+    assert_eq!((version(&copy), count(&copy, "space")), (3, 1));
+    assert!(copy.prepare("SELECT 1 FROM backup_run").is_err());
 }

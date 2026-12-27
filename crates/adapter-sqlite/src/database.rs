@@ -6,17 +6,19 @@ use std::time::Duration;
 use rusqlite::{Connection, MAIN_DB, OpenFlags};
 use rusqlite_migration::{M, Migrations};
 
-use crate::{SqliteBooks, SqliteCards, SqliteNotes, SqliteSpaces};
+use crate::{SqliteBackupLog, SqliteBooks, SqliteCards, SqliteNotes, SqliteSpaces};
 
 #[cfg(test)]
 mod tests;
 
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
-const MIGRATIONS: &[M<'static>] = &[
+pub(crate) const MIGRATIONS: &[M<'static>] = &[
     M::up(include_str!("../migrations/001_foundation.sql")).foreign_key_check(),
     M::up(include_str!("../migrations/002_reading.sql")).foreign_key_check(),
     M::up(include_str!("../migrations/003_cards.sql")).foreign_key_check(),
+    M::up(include_str!("../migrations/004_backup.sql")).foreign_key_check(),
 ];
+pub const SCHEMA_VERSION: u32 = MIGRATIONS.len() as u32;
 
 #[derive(Debug, thiserror::Error)]
 pub enum OpenError {
@@ -59,7 +61,7 @@ fn latest(migrations: &[M<'_>]) -> i64 {
     i64::try_from(migrations.len()).unwrap_or(i64::MAX)
 }
 
-fn user_version(connection: &Connection) -> rusqlite::Result<i64> {
+pub(crate) fn user_version(connection: &Connection) -> rusqlite::Result<i64> {
     connection.query_row("PRAGMA user_version", [], |row| row.get(0))
 }
 
@@ -177,6 +179,10 @@ impl Database {
 
     pub fn spaces(&self) -> SqliteSpaces {
         SqliteSpaces::new(self.clone())
+    }
+
+    pub fn backup_log(&self) -> SqliteBackupLog {
+        SqliteBackupLog::new(self.clone())
     }
 
     pub fn books(&self) -> SqliteBooks {

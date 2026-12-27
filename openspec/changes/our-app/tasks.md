@@ -62,9 +62,9 @@ Já se sabe que dependem do usuário: 4.6 e 8.3 (credenciais do Google), 6.10 (p
 
 ## 4. Backup e restauração
 
-- [ ] 4.1 Implementar o contexto `backup`: manifesto com hashes, retenção de 10 e regra de limpeza de livros e imagens (`backup-restore`). Verificar: testes de propriedade de que nenhum arquivo citado por backup mantido é removido.
-- [ ] 4.2 Implementar o retrato do banco pela API de backup do SQLite e o destino em pasta local. Verificar: backup durante escritas concorrentes passa em `PRAGMA integrity_check` e não contém credenciais nem modelos.
-- [ ] 4.3 Implementar a restauração com validação, troca de diretórios e cópia dos dados atuais. Verificar: ida e volta com todos os tipos de conteúdo existentes, backup corrompido recusado e interrupção no meio da troca recuperável.
+- [x] 4.1 Implementar o contexto `backup`: manifesto com hashes, retenção de 10 e regra de limpeza de livros e imagens (`backup-restore`). Verificar: testes de propriedade de que nenhum arquivo citado por backup mantido é removido.
+- [x] 4.2 Implementar o retrato do banco pela API de backup do SQLite e o destino em pasta local. Verificar: backup durante escritas concorrentes passa em `PRAGMA integrity_check` e não contém credenciais nem modelos.
+- [x] 4.3 Implementar a restauração com validação, troca de diretórios e cópia dos dados atuais. Verificar: ida e volta com todos os tipos de conteúdo existentes, backup corrompido recusado e interrupção no meio da troca recuperável.
 - [ ] 4.4 Implementar em `adapter-google` o OAuth com PKCE e retorno local, tokens no cofre do Windows e desconexão. Verificar: testes contra servidor falso para sucesso, negação, expiração e revogação; nenhum token em banco ou log.
 - [ ] 4.5 Implementar o envio ao Drive com `drive.file`, retomada, verificação e tratamento de cota. Verificar: servidor falso com queda, arquivo incompleto e Drive cheio.
 - [ ] 4.6 Implementar a tela de backup, a execução diária e `docs/google.md` com o passo a passo do cliente OAuth. Verificar: com a conta do usuário e a autorização dele, enviar um backup, restaurá-lo em um perfil limpo e comparar o conteúdo.

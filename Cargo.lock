@@ -27,6 +27,7 @@ dependencies = [
 name = "adapter-sqlite"
 version = "0.1.0"
 dependencies = [
+ "backup",
  "cards",
  "kernel",
  "notes",
@@ -44,6 +45,7 @@ dependencies = [
 name = "adapter-system"
 version = "0.1.0"
 dependencies = [
+ "backup",
  "getrandom",
  "kernel",
  "notes",
@@ -65,11 +67,14 @@ version = "0.1.0"
 dependencies = [
  "adapter-sqlite",
  "adapter-system",
+ "backup",
  "kernel",
  "notes",
  "rusqlite",
  "spaces",
  "tempfile",
+ "testkit",
+ "thiserror",
 ]
 
 [[package]]
@@ -84,6 +89,19 @@ name = "autocfg"
 version = "1.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
+
+[[package]]
+name = "backup"
+version = "0.1.0"
+dependencies = [
+ "kernel",
+ "proptest",
+ "serde_json",
+ "sha2",
+ "testkit",
+ "thiserror",
+ "time",
+]
 
 [[package]]
 name = "bitflags"
@@ -912,6 +930,7 @@ dependencies = [
 name = "testkit"
 version = "0.1.0"
 dependencies = [
+ "backup",
  "cards",
  "kernel",
  "notes",

@@ -1,3 +1,4 @@
+mod backup;
 mod blobs;
 mod books_repository;
 mod cards_repository;
@@ -12,6 +13,7 @@ mod secrets;
 mod spaces_repository;
 mod world;
 
+pub use backup::{FakeSnapshotSource, InMemoryBackupLog, InMemoryBackupStore};
 pub use blobs::InMemoryBlobs;
 pub use books_repository::InMemoryBooks;
 pub use cards_repository::InMemoryCards;

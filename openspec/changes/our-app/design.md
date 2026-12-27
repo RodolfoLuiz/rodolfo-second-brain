@@ -68,7 +68,7 @@ driving-desktop   driving-mcp           (entrada)
 | `projects` | `ProjectBoard`, `RepoLink` | `ProjectRepository`, `RepoLocator` |
 | `classes` | `ClassEvent`, `ClassRule` | `CalendarSource`, `ClassRepository` |
 | `sync` | `SyncRun`, `SyncItem` | `CardGenerator`, `ConceptExtractor`, `SyncRepository` |
-| `backup` | `BackupSnapshot` | `SnapshotSource`, `BackupStore` |
+| `backup` | `Manifest` | `SnapshotSource`, `BackupStore`, `BackupLog`, `RestoreArea`, `DatabaseCheck` |
 
 `kernel` contém identificadores (UUIDv7), `SpaceId`, `SourceRef` e as portas `Clock`, `IdGenerator`, `SecretStore` e `BlobStore`. `BlobStore` fica aqui porque `notes` e `reading` a usam e um contexto não depende do outro. `SpaceReach` informa a `notes` os espaços ao alcance, e `app` a implementa sobre `spaces`.
 
@@ -204,6 +204,10 @@ O repositório não traz credenciais: cada usuário cria seu cliente OAuth, com 
 ### 14. Backup
 
 Um arquivo com o retrato do banco (API de backup do SQLite) e um manifesto com hashes. Livros e imagens são enviados uma vez, por hash, e referenciados pelo manifesto; só são removidos quando nenhum backup mantido os cita. A verificação compara o tamanho e o hash informados pelo Drive. A restauração valida em pasta temporária e troca os diretórios no fim.
+
+Os dados ficam em `<raiz>/data` (banco e blobs), a pasta trocada na restauração; logs e modelos ficam fora dela. Um diário no disco permite que a próxima abertura termine ou desfaça uma troca interrompida. Essa recuperação também apaga pastas temporárias, então só roda depois de garantida a instância única, e nunca no `rodolfo-second-brain-mcp`. Os dados substituídos ficam em `<raiz>/previous` até o usuário removê-los.
+
+Um livro ou imagem ausente ou corrompido na origem faz o backup falhar, com a lista do que falta, em vez de concluir incompleto. Uma tentativa incompleta com mais de 7 dias é removida do destino depois que um novo backup conclui.
 
 ### 15. Qualidade e repositório
 

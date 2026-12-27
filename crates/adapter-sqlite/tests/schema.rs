@@ -83,6 +83,7 @@ fn migracoes_criam_as_tabelas_estritas_do_design() {
         [
             "annotation",
             "attachment",
+            "backup_run",
             "book",
             "card",
             "card_state",
@@ -101,7 +102,7 @@ fn migracoes_criam_as_tabelas_estritas_do_design() {
     );
     assert_eq!(
         fixture.strings("SELECT CAST(user_version AS TEXT) FROM pragma_user_version"),
-        ["3"]
+        ["4"]
     );
 }
 

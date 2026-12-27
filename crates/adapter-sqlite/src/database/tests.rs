@@ -3,11 +3,15 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::thread;
 
+use kernel::{NoteId, SpaceId, UuidV7};
+use notes::{Author, Note, NoteChange, NoteRepository, StoredLink, Tag, Text, Title};
 use rusqlite::Connection;
 use rusqlite_migration::M;
+use spaces::{Space, SpaceKind, SpaceName, SpaceRepository};
 use tempfile::TempDir;
+use time::macros::datetime;
 
-use super::{Database, OpenError, lock};
+use super::{Database, MIGRATIONS, OpenError, lock};
 
 const FIRST: M<'static> = M::up(
     "CREATE TABLE parent (id INTEGER PRIMARY KEY, label TEXT NOT NULL);
@@ -314,4 +318,58 @@ fn processos_simultaneos_migram_uma_unica_vez() {
         .query_row("PRAGMA integrity_check", [], |row| row.get(0))
         .expect("integrity");
     assert_eq!(check, "ok");
+}
+
+#[test]
+fn a_migracao_002_preserva_as_notas_e_cria_a_copia() {
+    let (_dir, path) = scratch();
+    let space = Space {
+        id: SpaceId::from(UuidV7::from_parts(1, [1; 10])),
+        kind: SpaceKind::Study,
+        name: SpaceName::new("ML").expect("name"),
+        archived: false,
+    };
+    let note = Note {
+        id: NoteId::from(UuidV7::from_parts(2, [2; 10])),
+        space: space.id,
+        title: Title::new("Álgebra").expect("title"),
+        body: Text::new("corpo sintético\r\n$x$ [[Outra]]"),
+        tags: vec![Tag::new("prova").expect("tag")],
+        author: Author::User,
+        edited_by_user: false,
+        created_at: datetime!(2026-03-10 12:00 UTC),
+        updated_at: datetime!(2026-03-10 12:00 UTC),
+        deleted_at: None,
+        revision: 3,
+    };
+    let links = [StoredLink {
+        title: Title::new("Outra").expect("title"),
+        target: None,
+    }];
+    let old = open(&path, &MIGRATIONS[..1]);
+    old.spaces().insert(&space).expect("space");
+    let change = NoteChange {
+        note: &note,
+        links: &links,
+        bindings: &[],
+        attachments: &[],
+    };
+    old.notes().insert(change).expect("note");
+    drop(old);
+
+    let upgraded = Database::open(&path).expect("upgrade");
+
+    assert_eq!(version(&upgraded.connection()), 2);
+    assert_eq!(upgraded.spaces().find(space.id).expect("find"), Some(space));
+    assert_eq!(upgraded.notes().find(note.id).expect("find"), Some(note.clone()));
+    assert_eq!(upgraded.notes().links(note.id).expect("links"), links);
+    assert_eq!(count(&upgraded.connection(), "book"), 0);
+    let copies = backups(&path);
+    assert_eq!(copies.len(), 1);
+    let copy = Connection::open(&copies[0]).expect("backup");
+    assert_eq!(
+        (version(&copy), count(&copy, "note"), count(&copy, "note_tag")),
+        (1, 1, 1)
+    );
+    assert!(copy.prepare("SELECT 1 FROM book").is_err());
 }

@@ -42,9 +42,9 @@ Já se sabe que dependem do usuário: 4.6 e 8.3 (credenciais do Google), 6.10 (p
 ## 2. Leitor de EPUB
 
 - [x] 2.1 Rever esta fase e a spec `epub-reader` com o que o protótipo ensinou. Verificar: diferenças registradas nos artefatos da change e `openspec validate our-app --strict` passa.
-- [ ] 2.2 Implementar o contexto `reading`: `Book` por SHA-256, `StudyBook`, posição, marcações, notas no trecho e âncora com citação e contexto. Verificar: testes dos cenários de isolamento entre estudos e de âncora perdida.
-- [ ] 2.3 Implementar `adapter-epub`: metadados, capa, detecção de DRM e recusa de arquivo inválido, com limites contra arquivos compactados maliciosos. Verificar: fixtures de EPUB válido, corrompido, com DRM e com caminho que tenta sair da pasta.
-- [ ] 2.4 Criar a migração 002 e os repositórios de leitura. Verificar: suíte de contrato e mesmo livro em dois estudos com um único arquivo guardado.
+- [x] 2.2 Implementar o contexto `reading`: `Book` por SHA-256, `StudyBook`, posição, marcações, notas no trecho e âncora com citação e contexto. Verificar: testes dos cenários de isolamento entre estudos e de âncora perdida.
+- [x] 2.3 Implementar `adapter-epub`: metadados, capa, detecção de DRM e recusa de arquivo inválido, com limites contra arquivos compactados maliciosos. Verificar: fixtures de EPUB válido, corrompido, com DRM e com caminho que tenta sair da pasta.
+- [x] 2.4 Criar a migração 002 e os repositórios de leitura. Verificar: suíte de contrato e mesmo livro em dois estudos com um único arquivo guardado.
 - [ ] 2.5 Integrar o foliate-js ao app com protocolo local, CSP, sandbox, saneamento de atributos, regra de host e mensagens tipadas (`docs/decisoes/0001-leitor.md`). Verificar: testes de serialização das mensagens e teste de script e rede no repositório, com contagem de conexões TCP e controle positivo.
 - [ ] 2.6 Implementar a biblioteca e a tela de leitura: sumário, tamanho da letra, busca no livro e retomada. Verificar: reabrir na mesma posição e buscar um termo conhecido.
 - [ ] 2.7 Implementar realce, sublinhado, marcadores, notas no trecho e retorno à origem. Verificar: marcar, mudar o tamanho da letra, reiniciar e conferir o mesmo trecho; remover marcação com nota pede confirmação.

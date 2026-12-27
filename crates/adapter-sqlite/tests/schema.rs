@@ -71,7 +71,7 @@ impl Fixture {
 }
 
 #[test]
-fn migracao_001_cria_as_tabelas_estritas_do_design() {
+fn migracoes_criam_as_tabelas_estritas_do_design() {
     let fixture = fixture();
 
     let tables = fixture.strings(
@@ -81,19 +81,22 @@ fn migracao_001_cria_as_tabelas_estritas_do_design() {
     assert_eq!(
         tables,
         [
+            "annotation",
             "attachment",
+            "book",
             "note",
             "note_link",
             "note_tag",
             "note_template",
             "setting",
             "space",
-            "space_link"
+            "space_link",
+            "study_book"
         ]
     );
     assert_eq!(
         fixture.strings("SELECT CAST(user_version AS TEXT) FROM pragma_user_version"),
-        ["1"]
+        ["2"]
     );
 }
 
@@ -101,7 +104,15 @@ fn migracao_001_cria_as_tabelas_estritas_do_design() {
 fn toda_tabela_de_conteudo_exige_space_id() {
     let fixture = fixture();
 
-    for table in ["attachment", "note", "note_link", "note_tag", "note_template"] {
+    for table in [
+        "annotation",
+        "attachment",
+        "note",
+        "note_link",
+        "note_tag",
+        "note_template",
+        "study_book",
+    ] {
         let columns = fixture.strings(&format!(
             "SELECT name FROM pragma_table_info('{table}') WHERE name = 'space_id' AND \"notnull\" = 1"
         ));
@@ -224,4 +235,83 @@ fn o_banco_garante_nome_unico_entre_ativos_e_nao_apaga_espaco_com_conteudo() {
     fixture.ok(&insert(1));
     fixture.refused(&format!("UPDATE space SET archived = 0 WHERE id = '{other}'"));
     fixture.refused(&format!("DELETE FROM space WHERE id = '{ML}'"));
+}
+
+const ANNOTATION: &str = "0190b8a4-7c2e-7f31-9a4b-000000000041";
+
+fn book_hash() -> String {
+    "c".repeat(64)
+}
+
+fn annotation(id: &str, space: &str, kind: &str, color: &str) -> String {
+    let hash = book_hash();
+    format!(
+        "INSERT INTO annotation VALUES \
+         ('{id}', '{space}', '{hash}', '{kind}', {color}, 'epubcfi(/6/4)', 'q', '', '', '', NULL, 1, 1, 1)"
+    )
+}
+
+fn with_book() -> Fixture {
+    let fixture = fixture();
+    let hash = book_hash();
+    fixture.ok(&format!(
+        "INSERT INTO book VALUES ('{hash}', 10, 't', '', NULL, NULL, NULL)"
+    ));
+    fixture.ok(&format!(
+        "INSERT INTO study_book VALUES ('{ML}', '{hash}', 'a', NULL, 1)"
+    ));
+    fixture
+}
+
+#[test]
+fn anotacao_nao_cruza_estudos() {
+    let fixture = with_book();
+    let hash = book_hash();
+
+    fixture.refused(&annotation(ANNOTATION, STATS, "underline", "NULL"));
+    fixture.ok(&format!(
+        "INSERT INTO study_book VALUES ('{STATS}', '{hash}', 'b', NULL, 1)"
+    ));
+    fixture.ok(&annotation(ANNOTATION, ML, "underline", "NULL"));
+    fixture.refused(&format!(
+        "UPDATE annotation SET space_id = '{STATS}' WHERE id = '{ANNOTATION}'"
+    ));
+    fixture.refused(&format!(
+        "UPDATE study_book SET space_id = '{FRENCH}' WHERE space_id = '{STATS}'"
+    ));
+}
+
+#[test]
+fn so_estudo_recebe_livro() {
+    let fixture = with_book();
+    let hash = book_hash();
+    let project = "0190b8a4-7c2e-7f31-9a4b-000000000005";
+    fixture.ok(&format!(
+        "INSERT INTO space VALUES ('{project}', 'project', 'p', 'p', 0)"
+    ));
+
+    fixture.refused(&format!(
+        "INSERT INTO study_book VALUES ('{project}', '{hash}', 'a', NULL, 1)"
+    ));
+}
+
+#[test]
+fn livro_com_anotacoes_nao_pode_ser_apagado_por_baixo() {
+    let fixture = with_book();
+    fixture.ok(&annotation(ANNOTATION, ML, "bookmark", "NULL"));
+
+    fixture.refused(&format!("DELETE FROM study_book WHERE space_id = '{ML}'"));
+    fixture.refused(&format!("DELETE FROM book WHERE sha256 = '{}'", book_hash()));
+    assert_eq!(fixture.count("annotation"), 1);
+}
+
+#[test]
+fn so_o_realce_tem_cor() {
+    let fixture = with_book();
+
+    fixture.refused(&annotation(ANNOTATION, ML, "highlight", "NULL"));
+    fixture.refused(&annotation(ANNOTATION, ML, "underline", "'yellow'"));
+    fixture.refused(&annotation(ANNOTATION, ML, "highlight", "'black'"));
+    fixture.refused(&annotation(ANNOTATION, ML, "strike", "NULL"));
+    fixture.ok(&annotation(ANNOTATION, ML, "highlight", "'yellow'"));
 }

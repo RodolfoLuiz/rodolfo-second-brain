@@ -9,12 +9,16 @@ license = "MIT OR Apache-2.0"
 publish = false
 
 [workspace.dependencies]
+adapter-epub = { path = "crates/adapter-epub" }
 adapter-sqlite = { path = "crates/adapter-sqlite" }
 adapter-system = { path = "crates/adapter-system" }
 cargo_metadata = "=0.23.1"
+flate2 = "=1.1.11"
 getrandom = "=0.4.4"
 kernel = { path = "crates/kernel" }
 notes = { path = "crates/notes" }
+reading = { path = "crates/reading" }
+quick-xml = "=0.43.0"
 spaces = { path = "crates/spaces" }
 testkit = { path = "crates/testkit" }
 proptest = { version = "=1.12.0", default-features = false, features = ["std"] }

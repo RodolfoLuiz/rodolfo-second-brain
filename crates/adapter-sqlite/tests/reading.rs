@@ -1,0 +1,65 @@
+#![cfg(test)]
+
+use adapter_sqlite::{Database, SqliteSpaces};
+use kernel::SpaceId;
+use reading::{EpubInfo, Ports, Reading, SpaceState, StudySpaces, StudySpacesError};
+use rusqlite::Connection;
+use spaces::{SpaceKind, SpaceRepository, Spaces};
+use testkit::{FakeClock, FakeInspector, InMemoryBlobs, SequentialIds};
+use time::UtcOffset;
+use time::macros::datetime;
+
+struct Studies(SqliteSpaces);
+
+impl StudySpaces for Studies {
+    fn state(&self, space: SpaceId) -> Result<SpaceState, StudySpacesError> {
+        let found = self.0.find(space).map_err(|_| StudySpacesError::NotFound)?;
+        match found.ok_or(StudySpacesError::NotFound)?.kind {
+            SpaceKind::Study => Ok(SpaceState::ActiveStudy),
+            SpaceKind::Project => Ok(SpaceState::NotStudy),
+        }
+    }
+}
+
+#[test]
+fn mesmo_livro_em_dois_estudos_com_um_unico_arquivo_guardado() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("brain.db");
+    let database = Database::open(&path).expect("open");
+    let (spaces, books) = (database.spaces(), database.books());
+    let ids = SequentialIds::default();
+    let create = |name| {
+        let created = Spaces::new(&spaces, &ids).create(SpaceKind::Study, name);
+        created.expect("study").id
+    };
+    let (ml, stats) = (create("ML"), create("Estatística"));
+    let studies = Studies(database.spaces());
+    let inspector = FakeInspector::default();
+    inspector.knows(b"livro sintetico", Ok(EpubInfo::default()));
+    let blobs = InMemoryBlobs::default();
+    let clock = FakeClock::new(datetime!(2026-03-10 01:30 UTC), UtcOffset::UTC);
+    let reading = Reading::new(Ports {
+        repository: &books,
+        studies: &studies,
+        inspector: &inspector,
+        blobs: &blobs,
+        clock: &clock,
+        ids: &ids,
+    });
+
+    let first = reading.add(ml, "a.epub", b"livro sintetico").expect("ml");
+    let second = reading.add(stats, "b.epub", b"livro sintetico").expect("stats");
+
+    assert_eq!(first.book, second.book);
+    assert_eq!(blobs.len(), 1);
+    let raw = Connection::open(&path).expect("raw");
+    let count = |table: &str| -> i64 {
+        let sql = format!("SELECT count(*) FROM {table}");
+        raw.query_row(&sql, [], |row| row.get(0)).expect("count")
+    };
+    assert_eq!((count("book"), count("study_book")), (1, 2));
+    assert_eq!(
+        reading.content(stats, second.book.sha256).expect("content"),
+        b"livro sintetico"
+    );
+}

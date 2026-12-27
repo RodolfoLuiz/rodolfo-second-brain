@@ -1,6 +1,7 @@
 use kernel::SpaceId;
 use notes::{Reach, ReachError, SpaceReach};
-use spaces::{SpaceError, SpaceKind, Spaces};
+use reading::{SpaceState, StudySpaces, StudySpacesError};
+use spaces::{SpaceError, SpaceKind, SpaceRepository, Spaces};
 
 use crate::{InMemorySpaces, SequentialIds};
 
@@ -16,9 +17,17 @@ impl FakeSpaces {
     }
 
     pub fn study(&self, name: &str) -> SpaceId {
-        match self.spaces().create(SpaceKind::Study, name) {
+        self.create(SpaceKind::Study, name)
+    }
+
+    pub fn project(&self, name: &str) -> SpaceId {
+        self.create(SpaceKind::Project, name)
+    }
+
+    fn create(&self, kind: SpaceKind, name: &str) -> SpaceId {
+        match self.spaces().create(kind, name) {
             Ok(space) => space.id,
-            Err(error) => panic!("study {name}: {error}"),
+            Err(error) => panic!("space {name}: {error}"),
         }
     }
 
@@ -52,6 +61,20 @@ impl SpaceReach for FakeSpaces {
             Err(SpaceError::Archived) => Ok(Reach::archived(space)),
             Err(SpaceError::NotFound) => Err(ReachError::NotFound),
             Err(error) => Err(ReachError::Unavailable(error.to_string())),
+        }
+    }
+}
+
+impl StudySpaces for FakeSpaces {
+    fn state(&self, space: SpaceId) -> Result<SpaceState, StudySpacesError> {
+        match self.repository.find(space) {
+            Ok(Some(found)) => Ok(match (found.kind, found.archived) {
+                (SpaceKind::Project, _) => SpaceState::NotStudy,
+                (SpaceKind::Study, false) => SpaceState::ActiveStudy,
+                (SpaceKind::Study, true) => SpaceState::ArchivedStudy,
+            }),
+            Ok(None) => Err(StudySpacesError::NotFound),
+            Err(error) => Err(StudySpacesError::Unavailable(error.to_string())),
         }
     }
 }

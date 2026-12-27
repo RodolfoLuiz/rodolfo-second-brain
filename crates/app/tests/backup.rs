@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
@@ -782,6 +783,18 @@ fn credenciais_e_modelos_nao_entram_no_backup() {
     );
 }
 
+fn slowest_sync(path: &Path, done: &AtomicBool) -> Duration {
+    let mut file = std::fs::File::create(path).expect("probe");
+    let mut slowest = Duration::ZERO;
+    while !done.load(Ordering::Relaxed) {
+        let before = Instant::now();
+        file.write_all(&[7; 4096]).expect("write");
+        file.sync_all().expect("sync");
+        slowest = slowest.max(before.elapsed());
+    }
+    slowest
+}
+
 #[test]
 fn backup_durante_edicao() {
     let world = seeded();
@@ -817,12 +830,14 @@ fn backup_durante_edicao() {
     let done = AtomicBool::new(false);
     let other = world.open();
 
-    let (completed, edits) = thread::scope(|scope| {
+    let (completed, edits, slowest, disk) = thread::scope(|scope| {
         let backup = scope.spawn(|| {
             let completed = take_backup_from(&snapshots(&world.data()), &world.data(), &world.folder, &other);
             done.store(true, Ordering::Relaxed);
             completed
         });
+        let disk = scope.spawn(|| slowest_sync(&world.data().database().with_extension("probe"), &done));
+        let mut slowest = Duration::ZERO;
         let mut edits = 0;
         let mut revision = 1;
         while !done.load(Ordering::Relaxed) {
@@ -836,10 +851,20 @@ fn backup_durante_edicao() {
             };
             let before = Instant::now();
             revision = notes.save(note, revision, edit).expect("save").revision;
-            assert!(before.elapsed() < Duration::from_secs(2), "edição bloqueada");
+            slowest = slowest.max(before.elapsed());
         }
-        (backup.join().expect("backup"), edits)
+        (
+            backup.join().expect("backup"),
+            edits,
+            slowest,
+            disk.join().expect("probe"),
+        )
     });
+    // A save syncs a few times, so it may wait for a stalled disk, never for the backup.
+    assert!(
+        slowest < Duration::from_secs(2) + disk * 4,
+        "edição bloqueada: {slowest:?}, com o disco em {disk:?}"
+    );
 
     assert!(edits > 1);
     let copy = world.backup_path(completed.id).join("database.db");

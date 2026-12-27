@@ -12,7 +12,7 @@ mod templates;
 mod text;
 mod trash;
 
-pub use export::{Entry, ExportError, ExportReport, ExportTarget, Overwrite, Paths, TargetError};
+pub use export::{Document, Entry, ExportError, ExportReport, ExportTarget, Overwrite, Paths, TargetError};
 pub use image::{ImageType, MAX_IMAGE_BYTES, attachment_reference};
 pub use note::{
     Attachment, Author, LinkTarget, LinkedNote, Note, NoteLink, NoteSummary, NoteTemplate, StoredLink, TRASH_DAYS,

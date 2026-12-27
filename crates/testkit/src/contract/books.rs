@@ -3,8 +3,8 @@ use std::thread;
 
 use kernel::{AnnotationId, Cfi, IdGenerator, Sha256, SpaceId};
 use reading::{
-    Anchor, Annotation, Book, BookRepository, BookRepositoryError, Color, Cover, CoverType, Mark, Removal, ShelfBook,
-    StudyBook, Text,
+    Anchor, Annotation, Book, BookRemoval, BookRepository, BookRepositoryError, Color, Cover, CoverType, Mark, Marks,
+    Removal, ShelfBook, StudyBook, Text,
 };
 use spaces::{Space, SpaceKind, SpaceName, SpaceRepository};
 use time::macros::datetime;
@@ -29,7 +29,8 @@ macro_rules! book_repository_contract {
             atualizacao_muda_so_estilo_e_nota,
             marcacao_de_outro_estudo_nao_e_alcancada,
             remocao_de_marcacao_com_nota_exige_confirmacao,
-            inclusoes_simultaneas_gravam_um_so_livro
+            inclusoes_simultaneas_gravam_um_so_livro,
+            remocao_de_livro_confere_a_contagem_e_so_alcanca_o_estudo
         );
     };
     (@cases $store:expr; $($case:ident),+) => {$(
@@ -343,6 +344,51 @@ pub fn remocao_de_marcacao_com_nota_exige_confirmacao<S: SpaceRepository + 'stat
     assert_eq!(world.books.remove_annotation(space, noted.id, true)?, Removal::Removed);
     assert_eq!(world.books.remove_annotation(space, bare.id, false)?, Removal::Removed);
     assert_eq!(world.books.annotations(space, shared.sha256)?, Vec::new());
+    Ok(())
+}
+
+pub fn remocao_de_livro_confere_a_contagem_e_so_alcanca_o_estudo<S: SpaceRepository + 'static, B: BookRepository>(
+    open: &dyn Fn() -> (S, B),
+) -> Outcome {
+    let world = world(open);
+    let ml = world.space("ML");
+    let stats = world.space("Estatística");
+    let shared = book(1);
+    let other = book(2);
+    world.books.add(&shared, &study(ml, &shared, 0))?;
+    world.books.add(&shared, &study(stats, &shared, 1))?;
+    world.books.add(&other, &study(ml, &other, 2))?;
+    world.books.set_position(stats, shared.sha256, &cfi("/6/8"))?;
+    let noted = world.annotation(ml, &shared, Some("nota"));
+    let bare = world.annotation(ml, &shared, None);
+    let elsewhere = world.annotation(stats, &shared, Some("outra"));
+    let neighbour = world.annotation(ml, &other, None);
+    for one in [&noted, &bare, &elsewhere, &neighbour] {
+        world.books.insert_annotation(one)?;
+    }
+    let kept = world.books.find(stats, shared.sha256)?;
+
+    let now = Marks { total: 2, notes: 1 };
+    for stale in [
+        Marks::default(),
+        Marks { total: 2, notes: 0 },
+        Marks { total: 1, notes: 1 },
+    ] {
+        let removal = world.books.remove_book(ml, shared.sha256, stale)?;
+        assert_eq!(removal, BookRemoval::Changed(now));
+    }
+    assert_eq!(world.books.annotations(ml, shared.sha256)?.len(), 2);
+
+    assert_eq!(world.books.remove_book(ml, shared.sha256, now)?, BookRemoval::Removed);
+    assert_eq!(world.books.find(ml, shared.sha256)?, None);
+    assert_eq!(world.books.annotations(ml, shared.sha256)?, Vec::new());
+    assert_eq!(world.books.find(stats, shared.sha256)?, kept);
+    assert_eq!(world.books.annotations(stats, shared.sha256)?, vec![elsewhere]);
+    assert_eq!(world.books.annotations(ml, other.sha256)?, vec![neighbour]);
+    let again = world.books.remove_book(ml, shared.sha256, Marks::default());
+    assert_eq!(again, Err(BookRepositoryError::NotFound));
+    let readded = world.books.add(&shared, &study(ml, &shared, 3))?;
+    assert_eq!((readded.book, readded.study.position), (shared.clone(), None));
     Ok(())
 }
 

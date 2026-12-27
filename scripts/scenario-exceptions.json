@@ -1,13 +1,4 @@
 {
-  "2.8": [
-    "epub-reader/Remover livro sem marcações",
-    "epub-reader/Remover livro com marcações",
-    "epub-reader/Livro usado em outro estudo",
-    "epub-reader/Cards de livro removido"
-  ],
-  "2.9": [
-    "notes/Exportar marcações dos livros"
-  ],
   "4.6": [
     "backup-restore/Backup diário",
     "backup-restore/Falha no envio",

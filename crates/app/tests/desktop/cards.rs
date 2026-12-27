@@ -5,11 +5,11 @@ use std::time::Duration;
 
 use adapter_fsrs::FsrsScheduler;
 use adapter_sqlite::Database;
-use adapter_system::{FsBlobStore, UuidV7Generator};
+use adapter_system::{FsBlobStore, SystemClock, UuidV7Generator};
 use app::{CardStudies, Layout, SpacesReach};
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
-use cards::{CardContent, Cards, Ports, Rating, UnitId};
+use cards::{CardContent, Cards, Ports, Rating, UnitId, next_rollover};
 use kernel::{CardId, Clock, IdGenerator, SpaceId};
 use serde_json::{Value, json};
 use spaces::{SpaceKind, Spaces};
@@ -290,9 +290,23 @@ fn responder_um_card() {
     app.close();
 }
 
+fn until_rollover() -> i64 {
+    let now = SystemClock.now_utc();
+    (next_rollover(&SystemClock, now) - now).whole_seconds()
+}
+
+// The real study day must not turn in the middle of a session.
+fn clear_of_the_rollover() {
+    let left = until_rollover();
+    if left < 120 {
+        thread::sleep(Duration::from_secs(left.unsigned_abs() + 2));
+    }
+}
+
 #[test]
 fn sessao_de_revisao_pelo_teclado() {
     let _serial = serial();
+    clear_of_the_rollover();
     let home = Home::new();
     {
         let seed = Seed::days_ago(&home, 0);
@@ -328,8 +342,24 @@ fn sessao_de_revisao_pelo_teclado() {
     wait_card(&mut app, "cachorro");
 
     reveal(&mut app);
+    let left = until_rollover();
     app.enter();
-    app.wait_text("#session-waiting", "volta em 10 min");
+    app.wait_text("#session-waiting", "volta em ");
+    let step = count(&home, "SELECT step_seconds FROM review_log WHERE rating = 'again'");
+    // Ten minutes, unless the study day ends first.
+    let expected = left.min(600);
+    assert!(
+        (expected - 60..=expected).contains(&step) && (step == 600 || left < 660),
+        "{step} de {left}"
+    );
+    let minutes = (step - 1) / 60 + 1;
+    let shown = app.text("#session-waiting");
+    assert!(
+        [minutes, minutes - 1]
+            .iter()
+            .any(|one| shown.contains(&format!("volta em {one} min"))),
+        "{shown} com passo de {step} s"
+    );
     app.screenshot("13-passo");
 
     app.key("u", "KeyU", 85, "u");
@@ -342,8 +372,6 @@ fn sessao_de_revisao_pelo_teclado() {
 
     assert_eq!(count(&home, "SELECT count(*) FROM review_log WHERE kind = 'answer'"), 4);
     assert_eq!(count(&home, "SELECT count(*) FROM review_log WHERE kind = 'undo'"), 1);
-    let again = "SELECT step_seconds FROM review_log WHERE rating = 'again'";
-    assert_eq!(count(&home, again), 600);
 
     app.escape();
     app.wait("document.activeElement?.id === 'new-note'");

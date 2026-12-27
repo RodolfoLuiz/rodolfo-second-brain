@@ -188,7 +188,14 @@ fn exportacao_no_disco_com_titulos_problematicos_e_recusa_de_sobrescrita() {
 
     let report = app.notes(&reach).export(space, &folder, Overwrite::Refuse);
 
-    assert_eq!(report, Ok(ExportReport { notes: 8, images: 1 }));
+    assert_eq!(
+        report,
+        Ok(ExportReport {
+            notes: 8,
+            images: 1,
+            documents: 0
+        })
+    );
     let image = format!("imagens/{}.png", attachment.sha256);
     assert_eq!(std::fs::read(out.join(&image)).expect("image"), PNG);
     assert_eq!(

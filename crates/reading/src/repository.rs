@@ -20,6 +20,18 @@ pub enum Removal {
     KeptForNote,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Marks {
+    pub total: usize,
+    pub notes: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BookRemoval {
+    Removed,
+    Changed(Marks),
+}
+
 pub trait BookRepository: Send + Sync {
     // Atomic and idempotent: rows already stored win over the given ones.
     fn add(&self, book: &Book, study: &StudyBook) -> Result<ShelfBook, BookRepositoryError>;
@@ -39,4 +51,6 @@ pub trait BookRepository: Send + Sync {
         id: AnnotationId,
         with_note: bool,
     ) -> Result<Removal, BookRepositoryError>;
+    // Counts and removes in one transaction; the shared book and its file stay.
+    fn remove_book(&self, space: SpaceId, book: Sha256, expected: Marks) -> Result<BookRemoval, BookRepositoryError>;
 }

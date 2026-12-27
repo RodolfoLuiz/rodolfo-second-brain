@@ -27,6 +27,21 @@ pub enum Overwrite {
 pub struct ExportReport {
     pub notes: usize,
     pub images: usize,
+    pub documents: usize,
+}
+
+// A file composed outside this context, exported beside the notes.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Document {
+    pub folder: String,
+    pub name: String,
+    pub body: String,
+}
+
+impl fmt::Debug for Document {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "Document({} bytes)", self.body.len())
+    }
 }
 
 // Paths carry note titles, so `Debug` only counts them.
@@ -60,6 +75,13 @@ pub enum ExportError {
     WouldOverwrite(Paths),
     #[error("há uma pasta ou um arquivo no caminho de {} item(ns) da exportação", .0.0.len())]
     Blocked(Paths),
+    #[error("a exportação não terminou ({cause}); {written} de {total} arquivo(s) gravado(s)")]
+    Incomplete {
+        path: Paths,
+        written: usize,
+        total: usize,
+        cause: TargetError,
+    },
     #[error("{0}")]
     Target(#[from] TargetError),
 }
@@ -75,6 +97,16 @@ impl Notes<'_> {
         space: SpaceId,
         target: &dyn ExportTarget,
         overwrite: Overwrite,
+    ) -> Result<ExportReport, NoteError> {
+        self.export_with(space, target, overwrite, &[])
+    }
+
+    pub fn export_with(
+        &self,
+        space: SpaceId,
+        target: &dyn ExportTarget,
+        overwrite: Overwrite,
+        documents: &[Document],
     ) -> Result<ExportReport, NoteError> {
         self.reach(space)?;
         let mut notes = self.ports.repository.in_space(space)?;
@@ -93,7 +125,15 @@ impl Notes<'_> {
         let report = ExportReport {
             notes: files.len(),
             images: images.len(),
+            documents: documents.len(),
         };
+        for document in documents {
+            let folder = file_name(&document.folder);
+            files.push(File {
+                path: unique(&format!("{folder}/{}", file_name(&document.name)), &mut names),
+                bytes: document.body.clone().into_bytes(),
+            });
+        }
         let images = images.into_iter().map(|(path, bytes)| File { path, bytes });
         write_all(target, &images.chain(files).collect::<Vec<_>>(), overwrite)?;
         Ok(report)
@@ -137,12 +177,17 @@ fn write_all(target: &dyn ExportTarget, files: &[File], overwrite: Overwrite) ->
     if !replace && !existing.is_empty() {
         return Err(ExportError::WouldOverwrite(Paths(existing)));
     }
-    for file in files {
+    for (written, file) in files.iter().enumerate() {
         target
             .write(&file.path, &file.bytes, replace)
             .map_err(|error| match error {
                 TargetError::AlreadyExists => ExportError::WouldOverwrite(Paths(vec![file.path.clone()])),
-                other => ExportError::Target(other),
+                cause => ExportError::Incomplete {
+                    path: Paths(vec![file.path.clone()]),
+                    written,
+                    total: files.len(),
+                    cause,
+                },
             })?;
     }
     Ok(())

@@ -5,9 +5,6 @@
   ],
   "5.10": [
   ],
-  "6.5": [
-    "backup-restore/Restaurar em outro computador"
-  ],
   "6.10": [
     {"cenario": "brain-search/Outra formulação", "motivo": "depende do modelo BGE-M3 real: verificado só pelo teste ignorado por padrão de crates/app/tests/search.rs"},
     {"cenario": "brain-search/Idiomas diferentes", "motivo": "depende do modelo BGE-M3 real: verificado só pelo teste ignorado por padrão de crates/app/tests/search.rs"},

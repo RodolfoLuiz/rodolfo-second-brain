@@ -29,9 +29,9 @@ pasta, que os testes não acionam.
   concluído muda sozinha.
 - **Escolher pasta…** abre o diálogo do Windows e preenche o campo com a pasta escolhida.
 
-## 6.5: modelo de busca por significado real
+## Modelo de busca por significado na sua pasta de dados
 
-**O que falta.** O BGE-M3 real já foi baixado para uma pasta de teste, carregou e teve tempos e memória medidos. Falta
+**O que falta.** A tarefa 6.5 está concluída; esta é uma conferência com os seus dados. O BGE-M3 real já foi baixado para uma pasta de teste, carregou e teve tempos e memória medidos. Falta
 baixá-lo pela tela do app, na sua pasta de dados, e conferir a retomada de um download interrompido.
 
 **Passo a passo.**
@@ -46,7 +46,7 @@ baixá-lo pela tela do app, na sua pasta de dados, e conferir a retomada de um d
 
 - No passo 3 o progresso continua de onde parou, e não do zero.
 - Em `%LOCALAPPDATA%\rodolfo-second-brain\models` ficam os sete arquivos, sem nenhum `.part`.
-- As medições na placa de vídeo estão em `docs/decisoes/0003-embeddings.md`; as de CPU ainda faltam.
+- As medições na placa de vídeo e na CPU estão em `docs/decisoes/0003-embeddings.md`.
 
 ## 6.7: busca por significado com o seu conteúdo
 

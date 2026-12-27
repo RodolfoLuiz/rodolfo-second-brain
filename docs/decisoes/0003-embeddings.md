@@ -80,16 +80,17 @@ Download de 2,12 GB pelo `ModelStore`: cerca de 4 minutos, com os sete arquivos 
 
 | | GPU (DirectML) | CPU |
 |---|---:|---:|
-| Carga e primeiro cálculo | 6,1 s | 6,9 s |
-| Pergunta curta, mediana | 116 ms | 135 ms |
-| 100 trechos de cerca de 400 tokens | 7,3 s | mais de 90 s (provisório) |
+| Carga e primeiro cálculo | 6,1 s | 6,3 s |
+| Pergunta curta, mediana | 116 ms | 69 ms |
+| 100 trechos de cerca de 400 tokens | 7,3 s | 55,8 s |
 | Pico de RAM física na carga | 5,3 GB | 5,2 GB |
-| Memória privada em uso, depois da carga | 2,9 GB | 2,7 GB |
+| Memória privada em uso, depois da carga | 2,9 GB | 2,6 GB |
 | Memória de vídeo a mais | 2,5 GB | nenhuma |
-| Memória privada depois de `release` | 0,3 GB | não medida |
+| Memória privada depois de `release` | 0,3 GB | menos de 0,1 GB |
 
-A coluna da CPU foi medida com outros programas ocupando o processador, e a rodada foi interrompida antes de terminar os
-100 trechos. É preciso repetir com a máquina livre. Com a máquina ocupada, a carga pela GPU levou 17 s.
+A coluna da CPU foi medida com a máquina livre (3% de uso por outros programas) em 27/12/2026. A da GPU é de uma rodada
+anterior, então a diferença na pergunta curta não serve de comparação fina entre as duas. Com a máquina ocupada, a carga
+pela GPU levou 17 s.
 
 Amostra de cinco frases, só para ver se o significado atravessa idiomas: “como evitar que o modelo decore os dados de
 treino?” ficou com 0,575 para a frase em inglês sobre overfitting e 0,568 para a francesa sobre surapprentissage, contra

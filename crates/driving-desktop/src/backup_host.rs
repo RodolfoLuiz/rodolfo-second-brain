@@ -81,5 +81,5 @@ pub trait BackupHost: Send + Sync {
     fn relaunch(&self);
     fn start_daily(&self);
     fn shutdown(&self);
-    fn take_notice(&self) -> Option<String>;
+    fn take_notice(&self, model_installed: bool) -> Option<String>;
 }

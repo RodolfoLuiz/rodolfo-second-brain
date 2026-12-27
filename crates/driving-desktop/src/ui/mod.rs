@@ -34,6 +34,7 @@ use dioxus_desktop::{WindowCloseBehaviour, WindowEvent, tao::event::Event as Tao
 use spaces::SpaceKind;
 
 use crate::frame::Shown;
+use crate::model_host::ModelState;
 use crate::services::Services;
 use crate::theme;
 use crate::window::About;
@@ -111,7 +112,8 @@ fn Shell(services: controller::Handle) -> Element {
     use_hook(|| window().set_close_behavior(WindowCloseBehaviour::WindowHides));
     use_hook(move || {
         let host = ctl.backup_host();
-        if let Some(notice) = host.take_notice() {
+        let model_installed = ctl.services().model.state() == ModelState::Installed;
+        if let Some(notice) = host.take_notice(model_installed) {
             ctl.inform(notice);
         }
         host.start_daily();

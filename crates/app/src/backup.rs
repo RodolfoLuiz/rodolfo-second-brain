@@ -816,16 +816,22 @@ impl BackupHost for BackupCenter {
         self.memory().ready = None;
     }
 
-    fn take_notice(&self) -> Option<String> {
-        let text = match self.setting(NOTICE).as_str() {
+    fn take_notice(&self, model_installed: bool) -> Option<String> {
+        let mut text = match self.setting(NOTICE).as_str() {
             "restored" => {
                 "Backup restaurado. Reconecte o Google em Configurações > Backup e restauração, se você o usa. Os dados \
                  que estavam aqui foram guardados: para voltar atrás, use “Voltar aos dados anteriores” na mesma tela."
+                    .to_owned()
             }
-            "reverted" => "Os dados anteriores voltaram. Os que estavam em uso foram guardados.",
+            "reverted" => "Os dados anteriores voltaram. Os que estavam em uso foram guardados.".to_owned(),
             _ => return None,
         };
+        if !model_installed {
+            text.push_str(
+                " Baixe o modelo de busca em Configurações > Busca por significado, se quiser buscar por significado.",
+            );
+        }
         self.save(NOTICE, "");
-        Some(text.to_owned())
+        Some(text)
     }
 }

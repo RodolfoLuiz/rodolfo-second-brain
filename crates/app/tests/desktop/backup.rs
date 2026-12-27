@@ -131,6 +131,38 @@ fn backup_em_pasta_pela_tela_restaurar_reabre_e_permite_voltar() {
     app.close();
 }
 
+#[test]
+fn restaurar_em_outro_computador() {
+    let _serial = serial();
+    let chosen = tempfile::tempdir().expect("chosen");
+    let old = Home::new();
+    let mut app = App::ready(&old);
+    study_with_note(&mut app, "Vinda do computador antigo");
+    open_backup(&mut app);
+    fill(&mut app, "backup-folder", &chosen.path().display().to_string());
+    press(&mut app, "Fazer backup agora");
+    app.wait_text("#backup-report", "Backup concluído em");
+    app.close();
+
+    let new = Home::new();
+    let mut app = App::ready(&new);
+    open_backup(&mut app);
+    fill(&mut app, "backup-folder", &chosen.path().display().to_string());
+    press(&mut app, "Ver backups da pasta");
+    app.wait("document.querySelector('.list button') !== null");
+    app.page.eval("document.querySelector('.list button').click()");
+    app.wait("document.getElementById('restore-now') !== null");
+    let mut app = app.relaunched(&new, |app| confirm(app, "Restaurar e reabrir"));
+
+    app.wait_text("main", "Reconecte o Google");
+    app.wait_text("main", "Baixe o modelo de busca");
+    app.screenshot("07-restaurado-em-outro-computador");
+    assert_eq!(titles(&new), "Vinda do computador antigo");
+    app.control('5');
+    app.wait_text("#model-offer", "Baixar modelo…");
+    app.close();
+}
+
 fn approve(google: &FakeGoogle, url: &str) {
     let redirect = google.authorize(url);
     let rest = redirect.trim_start_matches("http://");

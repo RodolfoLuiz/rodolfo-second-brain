@@ -405,15 +405,16 @@ fn restaurar_mostra_o_conteudo_guarda_a_copia_e_permite_voltar() {
     let after = world.center.overview();
     assert_eq!(after.cloud, Cloud::Reconnect);
     assert_eq!(after.previous.len(), 1);
-    let notice = world.center.take_notice().expect("notice");
+    let notice = world.center.take_notice(false).expect("notice");
     assert!(notice.contains("Reconecte o Google"), "{notice}");
+    assert!(notice.contains("Baixe o modelo de busca"), "{notice}");
     assert!(notice.contains("Voltar aos dados anteriores"), "{notice}");
-    assert_eq!(world.center.take_notice(), None);
+    assert_eq!(world.center.take_notice(true), None);
 
     world.center.revert(&after.previous[0].id).expect("revert");
     assert_eq!(world.titles(), ["Depois", "Gradiente"]);
-    let back = world.center.take_notice().expect("notice");
-    assert!(back.contains("anteriores"), "{back}");
+    let back = world.center.take_notice(true).expect("notice");
+    assert!(back.contains("anteriores") && !back.contains("modelo"), "{back}");
 }
 
 #[test]

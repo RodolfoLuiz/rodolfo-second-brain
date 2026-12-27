@@ -10,6 +10,7 @@ use crate::assistant::Assistant;
 use crate::backup_host::BackupHost;
 use crate::journal::Journal;
 use crate::library::Library;
+use crate::model_host::ModelHost;
 
 pub struct Services {
     pub spaces: Arc<dyn SpaceRepository>,
@@ -28,6 +29,7 @@ pub struct Services {
     pub backup: Arc<dyn BackupHost>,
     pub assistant: Assistant,
     pub card_images: Arc<dyn cards::CardImages>,
+    pub model: Arc<dyn ModelHost>,
 }
 
 impl Services {

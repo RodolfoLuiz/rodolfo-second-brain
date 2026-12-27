@@ -13,5 +13,6 @@ mod notes;
 mod origins;
 mod reader;
 mod reading;
+mod search_model;
 mod shell;
 mod study_sync;

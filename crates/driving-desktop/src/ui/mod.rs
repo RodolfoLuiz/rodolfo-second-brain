@@ -6,6 +6,7 @@ mod controller;
 mod drafts;
 mod lists;
 mod llm;
+mod model;
 mod note;
 mod origin;
 mod reading;

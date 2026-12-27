@@ -19,6 +19,7 @@ fake-google = ["adapter-google/test-endpoints"]
 
 [dependencies]
 adapter-google.workspace = true
+adapter-embeddings.workspace = true
 adapter-epub.workspace = true
 adapter-fsrs.workspace = true
 adapter-llm.workspace = true

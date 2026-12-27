@@ -28,3 +28,23 @@ pasta, que os testes não acionam.
 - O backup diário: deixe o app aberto e conectado mais de 24 horas depois do último envio; a data do último backup
   concluído muda sozinha.
 - **Escolher pasta…** abre o diálogo do Windows e preenche o campo com a pasta escolhida.
+
+## 6.5: modelo de busca por significado real
+
+**O que falta.** Nenhum modelo foi baixado. O download e o cálculo foram testados só com um servidor local e um modelo
+mínimo. Falta baixar o BGE-M3, confirmar que ele carrega e medir tempos e memória.
+
+**Passo a passo.**
+
+1. Abra o app, vá em **Configurações > Busca por significado** e clique em **Baixar modelo…**.
+2. Confira tamanho, origem e licença, e clique em **Baixar agora** (2,12 GB).
+3. No meio do download, feche o app, abra de novo e baixe outra vez.
+4. Espere "O modelo BGE-M3 está instalado".
+5. Os tempos e a memória dependem de o app calcular vetores, o que começa com a indexação (6.6).
+
+**Como conferir.**
+
+- No passo 3 o progresso continua de onde parou, e não do zero.
+- Em `%LOCALAPPDATA%\rodolfo-second-brain\models` ficam os sete arquivos, sem nenhum `.part`.
+- Com a 6.6, anote em `docs/decisoes/0003-embeddings.md`, na CPU e na GPU: tempo da primeira carga, tempo de indexar
+  100 trechos e o pico de memória no Gerenciador de Tarefas.

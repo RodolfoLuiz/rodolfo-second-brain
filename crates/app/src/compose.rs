@@ -17,6 +17,7 @@ use spaces::Spaces;
 
 use crate::assistant::assistant;
 use crate::google_setup::google_setup;
+use crate::model::LocalModel;
 use crate::{BackupCenter, BackupParts, CardStudies, DataError, ReadingStudies, SpacesReach, open_data};
 
 const HOME_ARGUMENT: &str = "--home";
@@ -28,6 +29,13 @@ pub struct Layout {
     pub data: DataRoot,
     pub logs: PathBuf,
     pub webview: PathBuf,
+}
+
+impl Layout {
+    // Outside the data folder: a downloaded model is never part of a backup.
+    pub fn models(&self) -> PathBuf {
+        self.root.join("models")
+    }
 }
 
 impl Layout {
@@ -173,6 +181,7 @@ pub fn compose(layout: &Layout, log: FileLog) -> Result<Services, StartupFailure
         backup,
         assistant: assistant(&database, layout, Arc::clone(&studies), &clock, &ids),
         library,
+        model: Arc::new(LocalModel::new(layout, journal.clone())),
         cards: Arc::new(database.cards()),
         studies,
         card_images: Arc::new(database.cards()),

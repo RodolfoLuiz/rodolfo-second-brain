@@ -4,6 +4,7 @@ mod compose;
 mod data;
 mod google_setup;
 mod mcp;
+mod model;
 mod reach;
 mod studies;
 

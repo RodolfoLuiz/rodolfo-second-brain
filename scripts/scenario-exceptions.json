@@ -24,7 +24,6 @@
     "brain-search/Espaços ligados",
     "brain-search/Resultado vindo de livro",
     "brain-search/Modelo ausente",
-    "brain-search/Download corrompido",
     {"cenario": "knowledge-spaces/Arquivar um estudo", "motivo": "saída do escopo e da fila de cards verificadas; falta a busca"},
     "knowledge-spaces/Termo existente em dois estudos",
     {"cenario": "knowledge-spaces/Ligar um projeto a um estudo", "motivo": "só o escopo é verificado; faltam a busca e a origem de cada resultado"},

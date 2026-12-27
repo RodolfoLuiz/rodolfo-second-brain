@@ -6,6 +6,7 @@ pub mod frame;
 pub mod journal;
 pub mod library;
 pub mod messages;
+pub mod model_host;
 pub mod reader;
 pub mod review;
 pub mod services;

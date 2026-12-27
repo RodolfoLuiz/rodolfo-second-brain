@@ -75,7 +75,12 @@ impl Home {
     pub fn logs(&self) -> String {
         let entries = std::fs::read_dir(self.path().join("logs")).expect("logs");
         entries
-            .map(|entry| std::fs::read_to_string(entry.expect("entry").path()).expect("log"))
+            .map(|entry| entry.expect("entry").path())
+            .flat_map(|path| match std::fs::read_dir(&path) {
+                Ok(inner) => inner.map(|entry| entry.expect("entry").path()).collect(),
+                Err(_) => vec![path],
+            })
+            .map(|path| std::fs::read_to_string(path).expect("log"))
             .collect()
     }
 
@@ -83,6 +88,8 @@ impl Home {
         let mut command = Command::new(env!("CARGO_BIN_EXE_rodolfo-second-brain"));
         command.arg("--home").arg(self.path()).env("BRAIN_TEST_DEBUG_PORT", "1");
         command.env("BRAIN_TEST_MEMORY_VAULT", "1");
+        // No window test may reach the Claude Code of this machine.
+        command.env("BRAIN_TEST_CLAUDE", self.path().join("fake").join("claude.exe"));
         command
     }
 }

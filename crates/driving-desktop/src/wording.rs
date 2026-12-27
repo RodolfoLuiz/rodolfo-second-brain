@@ -3,6 +3,7 @@ use kernel::BlobError;
 use notes::{ExportError, NoteError, NoteRepositoryError, ReachError, TargetError};
 use reading::{BookRepositoryError, Color, Mark, ReadingError, StudySpacesError};
 use spaces::{SpaceError, SpaceRepositoryError};
+use sync::{Failure, QueueError, SyncError};
 
 pub fn kind_name(mark: Mark) -> &'static str {
     match mark {
@@ -76,5 +77,32 @@ pub fn card_message(error: &CardError) -> String {
         }
         CardError::Studies(StudiesError::Unavailable(_)) => "Não foi possível consultar o estudo.".to_owned(),
         other => sentence(&other.to_string()),
+    }
+}
+
+pub fn sync_message(error: &SyncError) -> String {
+    match error {
+        SyncError::Cards(error) => card_message(error),
+        SyncError::Queue(QueueError::Storage(_)) => "Não foi possível acessar a fila de tarefas.".to_owned(),
+        SyncError::Library(_) => "Não foi possível ler o material do estudo.".to_owned(),
+        SyncError::Brain(_) => "Não foi possível gravar no brain.".to_owned(),
+        SyncError::Settings(_) => "Não foi possível ler ou salvar a configuração.".to_owned(),
+        other => sentence(&other.to_string()),
+    }
+}
+
+pub fn failure_message(failure: Failure) -> &'static str {
+    match failure {
+        Failure::Quota => "A cota do provedor acabou.",
+        Failure::TimedOut => "O provedor não respondeu no tempo limite.",
+        Failure::Unavailable => "O provedor não está disponível.",
+        Failure::NotAuthenticated => "O provedor não está conectado à assinatura.",
+        Failure::UnknownProvider => "O provedor configurado é desconhecido.",
+        Failure::InvalidResponse => "O provedor devolveu uma resposta ilegível.",
+        Failure::TooLarge => "A resposta do provedor é grande demais.",
+        Failure::OffSchema => "A resposta do provedor está fora do formato.",
+        Failure::Failed => "O provedor falhou.",
+        Failure::SourceGone => "A origem mudou ou foi excluída.",
+        Failure::Interrupted => "A geração foi interrompida várias vezes.",
     }
 }

@@ -9,9 +9,9 @@ use crate::reading::{
 };
 use crate::shell::window_state;
 
-const LAST: &str = "A convexidade garante um mínimo global.";
+pub const LAST: &str = "A convexidade garante um mínimo global.";
 
-fn ml_with_novel(home: &Home) -> App {
+pub fn ml_with_novel(home: &Home) -> App {
     let mut app = launch(home, &[("otimizacao.epub", &novel())], "");
     study_library(&mut app, "ML");
     import(&mut app);
@@ -23,7 +23,7 @@ fn annotations(home: &Home) -> i64 {
     count(home, "SELECT count(*) FROM annotation")
 }
 
-fn wait_annotations(home: &Home, expected: i64) {
+pub fn wait_annotations(home: &Home, expected: i64) {
     wait_for("the annotations", || (annotations(home) == expected).then_some(()));
 }
 
@@ -67,7 +67,7 @@ fn click_button(app: &mut App, scope: &str, label: &str) {
     app.wait(&script);
 }
 
-fn mark_last_phrase(app: &mut App) {
+pub fn mark_last_phrase(app: &mut App) {
     app.key("t", "KeyT", 84, "t");
     app.wait("document.getElementById('toc') !== null");
     click_button(app, "#toc", "Convergência");

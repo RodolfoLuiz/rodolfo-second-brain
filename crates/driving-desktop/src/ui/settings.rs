@@ -54,6 +54,7 @@ pub fn Settings() -> Element {
                     }
                 }
             }
+            super::llm::LlmSection {}
             h2 { "Backup" }
             div { class: "row",
                 button { id: "open-backup", onclick: move |_| ctl.request(Action::Go(Screen::Backup)),

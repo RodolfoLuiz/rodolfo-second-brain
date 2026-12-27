@@ -1,14 +1,19 @@
+mod background;
 mod backup;
 mod book;
 mod cards;
 mod controller;
+mod drafts;
 mod lists;
+mod llm;
 mod note;
+mod origin;
 mod reading;
 mod review;
 mod settings;
 mod shelf;
 mod space;
+mod sync;
 
 use dioxus_desktop::tao::window::UserAttentionType;
 use std::cell::Cell;
@@ -140,6 +145,8 @@ fn Shell(services: controller::Handle) -> Element {
                     Screen::Cards(id) => rsx! { cards::CardList { key: "{id}", id } },
                     Screen::Stats(id) => rsx! { cards::Statistics { key: "{id}", id } },
                     Screen::Session(_) => rsx! { review::SessionHead {} },
+                    Screen::Sync(id) => rsx! { sync::SyncView { key: "{id}", id } },
+                    Screen::Drafts(id) => rsx! { drafts::DraftList { key: "{id}", id } },
                 }
                 iframe {
                     id: "editor-frame",

@@ -11,12 +11,15 @@ use dioxus_desktop::{WindowCloseBehaviour, window};
 use kernel::{NoteId, Sha256, SpaceId};
 use notes::{NoteError, Title};
 use spaces::{SpaceError, SpaceKind};
+use sync::ProviderStatus;
 
 use super::backup::Reverting;
 use super::cards::CardForm;
+use super::drafts::DraftForm;
 use super::reading::{Reader, SharedAccess};
 use super::review::Session;
 use super::shelf::{Importing, Removing};
+use super::sync::SyncState;
 use crate::draft::Draft;
 use crate::frame::Shown;
 use crate::journal::{Subject, note_code, space_code};
@@ -53,6 +56,8 @@ pub enum Screen {
     Cards(SpaceId),
     Stats(SpaceId),
     Session(Scope),
+    Sync(SpaceId),
+    Drafts(SpaceId),
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -97,6 +102,10 @@ pub struct Ctl {
     pub(super) session: Signal<Option<Session>>,
     pub(super) card_form: Signal<CardForm>,
     pub(super) present: Signal<bool>,
+    pub(super) provider: Signal<Option<ProviderStatus>>,
+    pub(super) sync: Signal<SyncState>,
+    pub(super) draft_form: Signal<DraftForm>,
+    pub(super) jump: Signal<Option<String>>,
     screen: Signal<Screen>,
     module: Signal<Screen>,
     editor: Signal<Option<Editor>>,
@@ -138,6 +147,10 @@ impl Ctl {
             session: Signal::new(None),
             card_form: Signal::new(CardForm::default()),
             present: Signal::new(true),
+            provider: Signal::new(None),
+            sync: Signal::new(SyncState::default()),
+            draft_form: Signal::new(DraftForm::default()),
+            jump: Signal::new(None),
             screen: Signal::new(Screen::Studies),
             module: Signal::new(Screen::Studies),
             editor: Signal::new(None),
@@ -252,6 +265,7 @@ impl Ctl {
             Screen::Space(id) => Some(id),
             Screen::Note(_) => self.editor.peek().as_ref().map(|editor| editor.draft.space),
             Screen::Library(id) | Screen::Book(id, _) | Screen::Cards(id) | Screen::Stats(id) => Some(id),
+            Screen::Sync(id) | Screen::Drafts(id) => Some(id),
             Screen::Session(Scope::Study(id)) => Some(id),
             _ => None,
         }
@@ -416,6 +430,14 @@ impl Ctl {
                     self.leave_session();
                 } else if let Screen::Cards(space) = self.screen() {
                     if !self.cancel_card_step() {
+                        self.request(Action::Go(Screen::Space(space)));
+                    }
+                } else if let Screen::Sync(space) = self.screen() {
+                    if !self.decline_consent() {
+                        self.request(Action::Go(Screen::Space(space)));
+                    }
+                } else if let Screen::Drafts(space) = self.screen() {
+                    if !self.cancel_draft_step() {
                         self.request(Action::Go(Screen::Space(space)));
                     }
                 } else if let Screen::Stats(space) = self.screen() {
@@ -729,7 +751,9 @@ impl Ctl {
                     });
                 }
             }
-            Screen::Cards(_) | Screen::Stats(_) => self.module.set(Screen::Studies),
+            Screen::Cards(_) | Screen::Stats(_) | Screen::Sync(_) | Screen::Drafts(_) => {
+                self.module.set(Screen::Studies)
+            }
             Screen::Session(scope) => {
                 let back = match previous {
                     Screen::Space(_) | Screen::Cards(_) => previous,
@@ -747,6 +771,12 @@ impl Ctl {
         }
         if let Screen::Cards(space) = screen {
             self.open_cards(space);
+        }
+        if let Screen::Drafts(space) = screen {
+            self.open_drafts(space);
+        }
+        if matches!(screen, Screen::Sync(_)) {
+            self.open_sync();
         }
         self.new_note.set(None);
         self.screen.set(screen);
@@ -857,6 +887,19 @@ impl Ctl {
                 self.services().journal.record("settings.save", Subject::App, "storage");
             }
         }
+        if self.stop_work() {
+            self.inform("Encerrando as tarefas em andamento…");
+            spawn_forever(async move {
+                self.work_stopped().await;
+                self.quit();
+            });
+        } else {
+            self.quit();
+        }
+    }
+
+    fn quit(self) {
+        let window = window();
         // The window leaves first: closing may wait for a backup to let go of the Drive.
         window.set_visible(false);
         self.backup_host().shutdown();

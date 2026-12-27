@@ -36,8 +36,19 @@ impl Ctl {
         ready
     }
 
-    fn reopen_app(self, done: Result<(), String>) {
+    // The exchange swaps the database under every thread still using it.
+    fn exchange_data(self, run: impl FnOnce(&dyn BackupHost) -> Result<(), String>) {
         let host = self.backup_host();
+        let done = if self.working() {
+            host.discard();
+            Err(
+                "Há cards sendo gerados ou livros sendo importados: espere terminar, ou cancele, antes de trocar os \
+                 dados."
+                    .to_owned(),
+            )
+        } else {
+            run(host.as_ref())
+        };
         if let Err(reason) = done {
             self.warn(reason);
             return;
@@ -305,8 +316,7 @@ fn Confirmation(state: Overview) -> Element {
                     button { onmounted: focus, onclick: move |_| ctl.backup_host().discard(), "Cancelar" }
                     button { class: "danger", id: "restore-now",
                         onclick: move |_| {
-                            let done = ctl.backup_host().restore();
-                            ctl.reopen_app(done);
+                            ctl.exchange_data(|host| host.restore());
                         },
                         "Restaurar e reabrir" }
                 }
@@ -324,9 +334,8 @@ fn Confirmation(state: Overview) -> Element {
                 button { onmounted: focus, onclick: move |_| ctl.reverting.set(None), "Cancelar" }
                 button { class: "danger", id: "revert-now",
                     onclick: move |_| {
-                        let done = ctl.backup_host().revert(&reverting.id);
                         ctl.reverting.set(None);
-                        ctl.reopen_app(done);
+                        ctl.exchange_data(|host| host.revert(&reverting.id));
                     },
                     "Voltar e reabrir" }
             }

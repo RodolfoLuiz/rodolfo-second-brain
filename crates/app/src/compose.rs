@@ -15,6 +15,7 @@ use kernel::{Clock, IdGenerator, SpaceId};
 use notes::{ExportTarget, Reach, ReachError, SpaceReach};
 use spaces::Spaces;
 
+use crate::assistant::assistant;
 use crate::google_setup::google_setup;
 use crate::{BackupCenter, BackupParts, CardStudies, DataError, ReadingStudies, SpacesReach, open_data};
 
@@ -164,14 +165,16 @@ pub fn compose(layout: &Layout, log: FileLog) -> Result<Services, StartupFailure
         journal: journal.clone(),
         google: google_setup(),
     }));
+    let studies: Arc<dyn Studies> = Arc::new(OwnedStudies {
+        spaces: database.spaces(),
+        ids: Arc::clone(&ids),
+    });
     Ok(Services {
         backup,
+        assistant: assistant(&database, layout, Arc::clone(&studies), &clock, &ids),
         library,
         cards: Arc::new(database.cards()),
-        studies: Arc::new(OwnedStudies {
-            spaces: database.spaces(),
-            ids: Arc::clone(&ids),
-        }),
+        studies,
         scheduler: Arc::new(FsrsScheduler),
         spaces: Arc::new(database.spaces()),
         notes: Arc::new(database.notes()),

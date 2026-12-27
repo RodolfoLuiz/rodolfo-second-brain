@@ -3,6 +3,7 @@ use kernel::{CardId, NoteId, SpaceId};
 use notes::{NoteError, NoteRepositoryError};
 use reading::{BookRepositoryError, ReadingError};
 use spaces::SpaceError;
+use sync::SyncError;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Subject {
@@ -85,6 +86,19 @@ pub fn card_code(error: &CardError) -> &'static str {
         CardError::Repository(CardRepositoryError::Storage(_)) => "storage",
         CardError::Repository(_) => "repository",
         CardError::Studies(_) => "studies",
+    }
+}
+
+pub fn sync_code(error: &SyncError) -> &'static str {
+    match error {
+        SyncError::Cards(error) => card_code(error),
+        SyncError::Queue(_) => "queue",
+        SyncError::Config(_) => "config",
+        SyncError::ConsentNeeded(_) => "consent_needed",
+        SyncError::OtherSpace => "other_space",
+        SyncError::Library(_) => "library",
+        SyncError::Brain(_) => "brain",
+        SyncError::Settings(_) => "settings",
     }
 }
 

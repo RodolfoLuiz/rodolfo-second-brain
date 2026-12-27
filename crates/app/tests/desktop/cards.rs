@@ -20,7 +20,7 @@ use crate::harness::{App, Home, serial};
 
 const PIXEL: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==";
 
-struct Seed {
+pub struct Seed {
     layout: Layout,
     database: Database,
     clock: Arc<FakeClock>,
@@ -28,7 +28,7 @@ struct Seed {
 }
 
 impl Seed {
-    fn days_ago(home: &Home, days: i64) -> Self {
+    pub fn days_ago(home: &Home, days: i64) -> Self {
         let layout = Layout::new(home.path().to_owned());
         let database = Database::open(&layout.data.database()).expect("database");
         let start = OffsetDateTime::now_utc() - time::Duration::days(days);
@@ -42,13 +42,13 @@ impl Seed {
         }
     }
 
-    fn study(&self, name: &str) -> SpaceId {
+    pub fn study(&self, name: &str) -> SpaceId {
         let repository = self.database.spaces();
         let spaces = Spaces::new(&repository, self.ids.as_ref());
         spaces.create(SpaceKind::Study, name).expect("study").id
     }
 
-    fn cards<T>(&self, work: impl FnOnce(Cards<'_>) -> T) -> T {
+    pub fn cards<T>(&self, work: impl FnOnce(Cards<'_>) -> T) -> T {
         let (repository, spaces) = (self.database.cards(), self.database.spaces());
         let studies = CardStudies(Spaces::new(&spaces, self.ids.as_ref()));
         work(Cards::new(Ports {
@@ -60,7 +60,7 @@ impl Seed {
         }))
     }
 
-    fn basic(&self, space: SpaceId, front: &str, back: &str) -> CardId {
+    pub fn basic(&self, space: SpaceId, front: &str, back: &str) -> CardId {
         let content = CardContent::Basic {
             front: front.to_owned(),
             back: back.to_owned(),
@@ -68,7 +68,7 @@ impl Seed {
         self.cards(|cards| cards.create(space, content, None)).expect("card").id
     }
 
-    fn answer(&self, space: SpaceId, card: CardId, rating: Rating) {
+    pub fn answer(&self, space: SpaceId, card: CardId, rating: Rating) {
         self.cards(|cards| {
             let found = cards.card(space, card).expect("card");
             let unit: UnitId = found.units().next().expect("unit");
@@ -77,7 +77,47 @@ impl Seed {
         });
     }
 
-    fn image_note(&self, space: SpaceId, padding: u8) -> String {
+    pub fn note(&self, space: SpaceId, title: &str, body: &str) -> kernel::NoteId {
+        let (repository, spaces) = (self.database.notes(), self.database.spaces());
+        let reach = SpacesReach(Spaces::new(&spaces, self.ids.as_ref()));
+        let blobs = FsBlobStore::new(self.layout.data.blobs());
+        let notes = notes::Notes::new(notes::Ports {
+            repository: &repository,
+            reach: &reach,
+            blobs: &blobs,
+            clock: self.clock.as_ref(),
+            ids: self.ids.as_ref(),
+        });
+        let draft = notes::NoteDraft { title, body, tags: &[] };
+        notes.create(space, draft).expect("note").id
+    }
+
+    pub fn consented(&self) {
+        let settings = adapter_sqlite::SqliteSettings::new(self.database.clone());
+        kernel::SettingStore::set(&settings, "llm.consent.claude-code", "granted").expect("consent");
+    }
+
+    pub fn llm(&self, task: sync::TaskKind, config: sync::TaskConfig) {
+        let settings = adapter_sqlite::SqliteSettings::new(self.database.clone());
+        sync::LlmConfig::new(&settings).set(task, config).expect("llm config");
+    }
+
+    pub fn space_named(&self, name: &str) -> SpaceId {
+        let repository = self.database.spaces();
+        let spaces = Spaces::new(&repository, self.ids.as_ref());
+        let found = spaces.list().expect("spaces");
+        found
+            .iter()
+            .find(|space| space.name.as_str() == name)
+            .expect("space")
+            .id
+    }
+
+    pub fn note_in(&self, study: &str, title: &str, body: &str) {
+        self.note(self.space_named(study), title, body);
+    }
+
+    pub fn image_note(&self, space: SpaceId, padding: u8) -> String {
         let (repository, spaces) = (self.database.notes(), self.database.spaces());
         let reach = SpacesReach(Spaces::new(&spaces, self.ids.as_ref()));
         let blobs = FsBlobStore::new(self.layout.data.blobs());
@@ -101,11 +141,11 @@ impl Seed {
     }
 }
 
-fn count(home: &Home, sql: &str) -> i64 {
+pub fn count(home: &Home, sql: &str) -> i64 {
     home.sql().query_row(sql, [], |row| row.get(0)).expect("count")
 }
 
-fn wait_focus(app: &mut App, id: &str) {
+pub fn wait_focus(app: &mut App, id: &str) {
     app.wait(&format!("document.activeElement?.id === '{id}'"));
 }
 
@@ -502,7 +542,7 @@ fn imagem_e_formula_no_card_passam_pela_moldura() {
     app.close();
 }
 
-fn assert_fits(app: &mut App, what: &str) {
+pub fn assert_fits(app: &mut App, what: &str) {
     let fits = app.page.eval(
         "[...document.querySelectorAll('main, .page, .review-head, .review-foot, .row, ul.list li')]\
          .every(e => e.scrollWidth <= e.clientWidth + 1) && \

@@ -1,24 +1,9 @@
 {
   "5.7": [
-    "llm-providers/Claude Code ausente",
-    "llm-providers/Primeiro uso"
   ],
   "5.9": [
-    "card-authoring/Aprovar com edição",
-    "card-authoring/Descartar",
-    "card-authoring/Correção recorrente",
-    "card-authoring/Origem alterada",
-    "llm-providers/Trocar o modelo",
-    "llm-providers/Provedor desconhecido",
-    "llm-providers/Chave presente no sistema",
-    "llm-providers/Sem cota",
-    "study-sync/Sync parcial",
-    "desktop-shell/Escrever durante um Sync",
-    "desktop-shell/Fechar durante uma tarefa",
-    "mcp-access/Propor cards"
   ],
   "5.10": [
-    "llm-providers/Instrução escondida em livro"
   ],
   "6.5": [
     "backup-restore/Restaurar em outro computador"

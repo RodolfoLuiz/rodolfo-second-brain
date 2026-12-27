@@ -7,7 +7,7 @@ use testkit::FakeGoogle;
 
 use crate::harness::{App, Home, serial, wait_for};
 
-fn open_backup(app: &mut App) {
+pub fn open_backup(app: &mut App) {
     app.control('5');
     app.wait("document.getElementById('open-backup') !== null");
     app.tab_to("Backup e restauração");
@@ -35,7 +35,7 @@ fn confirm(app: &mut App, label: &str) {
     app.enter_and_leave();
 }
 
-fn fill(app: &mut App, id: &str, text: &str) {
+pub fn fill(app: &mut App, id: &str, text: &str) {
     app.wait(&format!("document.getElementById('{id}') !== null"));
     app.page.eval(&format!("document.getElementById('{id}').focus()"));
     app.wait(&format!("document.activeElement?.id === '{id}'"));

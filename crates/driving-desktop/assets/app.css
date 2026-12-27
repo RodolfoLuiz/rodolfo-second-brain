@@ -666,3 +666,35 @@ form.options {
 form.options button {
   grid-column: 2;
 }
+
+.problem {
+  color: var(--danger);
+}
+
+h3 {
+  margin: 12px 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+form.options h3,
+form.options p {
+  grid-column: 1 / -1;
+}
+
+#llm form.options {
+  grid-template-columns: max-content minmax(0, 260px);
+}
+
+.list li.draft {
+  display: block;
+}
+
+.origin {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.origin .badge {
+  margin-left: 6px;
+}

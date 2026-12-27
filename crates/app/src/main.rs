@@ -1,8 +1,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::ffi::OsString;
+use std::path::Path;
 use std::process::{Command, ExitCode};
 use std::rc::Rc;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use adapter_system::{FileLog, Instance, request_focus};
 use app::{Layout, compose, home_folder, log_panics_without_their_message, webview_overrides};
@@ -11,6 +14,7 @@ use driving_desktop::window::{About, Launch, run};
 
 const LOG_BYTES: u64 = 1024 * 1024;
 const LOG_FILES: u32 = 5;
+const HANDOVER: Duration = Duration::from_secs(20);
 
 // The workspace forbids `unsafe`, so the variables leave through a child process instead of `remove_var`.
 fn start_again_without(overrides: &[OsString]) -> ExitCode {
@@ -28,6 +32,18 @@ fn start_again_without(overrides: &[OsString]) -> ExitCode {
     }
 }
 
+// After a restore the app starts again while the previous process is still leaving.
+fn acquire(root: &Path) -> std::io::Result<Option<Instance>> {
+    let relaunched = std::env::var_os(app::RELAUNCHED).is_some();
+    let started = Instant::now();
+    loop {
+        match Instance::acquire(root) {
+            Ok(None) if relaunched && started.elapsed() < HANDOVER => thread::sleep(Duration::from_millis(50)),
+            outcome => return outcome,
+        }
+    }
+}
+
 fn main() -> ExitCode {
     let overrides = webview_overrides(std::env::vars_os().map(|(name, _)| name));
     if !cfg!(debug_assertions) && !overrides.is_empty() {
@@ -39,7 +55,7 @@ fn main() -> ExitCode {
     let layout = Layout::new(home);
     let log = FileLog::new(layout.logs.clone(), LOG_BYTES, LOG_FILES);
     log_panics_without_their_message(log.clone());
-    let instance = match Instance::acquire(&layout.root) {
+    let instance = match acquire(&layout.root) {
         Ok(Some(instance)) => instance,
         Ok(None) => {
             let outcome = match request_focus(&layout.root) {

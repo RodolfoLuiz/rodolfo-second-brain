@@ -213,6 +213,24 @@ impl Database {
         Ok(Self::wrap(connection))
     }
 
+    // Swaps the file for an empty memory database in every clone, so the data folder can be moved.
+    pub fn close(&self) -> Result<(), OpenError> {
+        let idle = Connection::open_in_memory()?;
+        let open = std::mem::replace(&mut *self.connection(), idle);
+        open.close().map_err(|(_, error)| error.into())
+    }
+
+    pub fn reopen(&self, path: &Path) -> Result<(), OpenError> {
+        // Migrating takes a lock that another program holding the current database would never release.
+        let fresh = match Self::unmigrated(path, latest(MIGRATIONS)) {
+            Err(OpenError::OlderVersion { .. }) => Self::open(path),
+            opened => opened,
+        }?;
+        let fresh = Arc::try_unwrap(fresh.connection).map_err(|_| OpenError::Missing(path.to_owned()))?;
+        *self.connection() = fresh.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner);
+        Ok(())
+    }
+
     pub fn spaces(&self) -> SqliteSpaces {
         SqliteSpaces::new(self.clone())
     }

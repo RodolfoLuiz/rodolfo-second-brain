@@ -1,4 +1,5 @@
 pub mod assistant;
+pub mod backup_host;
 pub mod draft;
 pub mod export;
 pub mod frame;

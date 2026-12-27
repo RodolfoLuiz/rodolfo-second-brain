@@ -10,6 +10,7 @@ use tokio::sync::mpsc;
 use super::background::off;
 use super::controller::focus;
 use super::llm::{ProviderLine, provider_name};
+use super::shelf::Importing;
 use super::{Action, Ctl, Screen};
 use crate::journal::{Subject, sync_code};
 use crate::wording::{failure_message, sync_message};
@@ -72,6 +73,10 @@ impl Ctl {
         state.closing = true;
         state.jobs.values().for_each(|job| job.cancel.cancel());
         state.workers > 0
+    }
+
+    pub(super) fn working(&self) -> bool {
+        self.sync.peek().workers > 0 || self.importing.peek().as_ref().is_some_and(Importing::running)
     }
 
     pub(super) async fn work_stopped(self) {

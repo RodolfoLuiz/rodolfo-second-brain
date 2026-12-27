@@ -3,6 +3,7 @@ use std::process::Command;
 use serde_json::{Value, json};
 use sync::{DEFAULT_MODEL, ProviderId, TaskConfig, TaskKind};
 
+use crate::backup::{fill, open_backup};
 use crate::cards::{Seed, assert_fits, count, wait_focus};
 use crate::harness::{App, Home, serial, wait_for};
 use crate::llm::{Fake, generate, open_sync};
@@ -579,5 +580,40 @@ fn o_rascunho_em_foco_aparece_como_na_revisao() {
     app.create_note("Depois");
     app.type_text("O editor volta.");
     app.wait_saved();
+    app.close();
+}
+
+#[test]
+fn restaurar_espera_a_geracao_de_cards_terminar() {
+    let _serial = serial();
+    let home = seeded(&["ML"]);
+    let chosen = tempfile::tempdir().expect("chosen");
+    let fake = Fake::ready();
+    fake.proposes_cards(&["Para onde aponta o gradiente?"]);
+    fake.write("wait", "");
+    let mut app = fake.launch(&home);
+    open_backup(&mut app);
+    fill(&mut app, "backup-folder", &chosen.path().display().to_string());
+    press(&mut app, "Fazer backup agora");
+    app.wait_text("#backup-report", "Backup concluído em");
+    app.control('1');
+    app.wait("document.getElementById('spaces') !== null");
+    running_generation(&mut app, &fake);
+
+    open_backup(&mut app);
+    press(&mut app, "Ver backups da pasta");
+    app.wait("document.querySelector('.list button') !== null");
+    app.page.eval("document.querySelector('.list button').click()");
+    app.wait("document.getElementById('restore-now') !== null");
+    app.page.eval("document.getElementById('restore-now').click()");
+    app.wait_text("main", "espere terminar");
+    assert!(!home.logs().contains("backup.restore"), "{}", home.logs());
+    assert_eq!(home.text("SELECT state FROM job").as_deref(), Some("running"));
+
+    fake.write("release", "");
+    wait_for("the task to finish", || {
+        (home.text("SELECT state FROM job")? == "done").then_some(())
+    });
+    assert_eq!(count(&home, "SELECT count(*) FROM card_draft"), 1);
     app.close();
 }

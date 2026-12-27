@@ -142,6 +142,7 @@ dependencies = [
  "adapter-llm",
  "adapter-sqlite",
  "adapter-system",
+ "app",
  "backup",
  "base64 0.23.1",
  "brain",

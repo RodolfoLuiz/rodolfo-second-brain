@@ -92,6 +92,11 @@ pub struct Prepared {
 }
 
 impl Prepared {
+    // The verified copy, still apart from the data in use.
+    pub fn database(&self) -> &Path {
+        self.staging.database()
+    }
+
     // The caller must have closed the database before this.
     pub fn apply(self) -> Result<Restored, RestoreError> {
         Ok(Restored {

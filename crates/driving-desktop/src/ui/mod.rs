@@ -1,4 +1,5 @@
 mod background;
+mod backup;
 mod book;
 mod cards;
 mod controller;
@@ -100,6 +101,13 @@ fn Shell(services: controller::Handle) -> Element {
     let boot = use_context::<Boot>();
     let ctl = use_context_provider(|| Ctl::new(services.0, boot.shown.clone(), boot.access.clone()));
     use_hook(|| window().set_close_behavior(WindowCloseBehaviour::WindowHides));
+    use_hook(move || {
+        let host = ctl.backup_host();
+        if let Some(notice) = host.take_notice() {
+            ctl.inform(notice);
+        }
+        host.start_daily();
+    });
     use_wry_event_handler(move |event, _| {
         let TaoEvent::WindowEvent { event, window_id, .. } = event else {
             return;
@@ -129,6 +137,7 @@ fn Shell(services: controller::Handle) -> Element {
                             text: "A busca no conteúdo ainda não existe nesta versão. Para abrir uma nota pelo título, entre em um estudo ou projeto e use Ctrl+P." }
                     },
                     Screen::Settings => rsx! { settings::Settings {} },
+                    Screen::Backup => rsx! { backup::Backup {} },
                     Screen::Space(id) => rsx! { space::SpaceView { key: "{id}", id } },
                     Screen::Note(_) => rsx! { note::NoteHead {} },
                     Screen::Library(space) => rsx! { shelf::Shelf { key: "{space}", space } },

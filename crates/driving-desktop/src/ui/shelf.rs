@@ -25,6 +25,12 @@ pub struct Importing {
     cancel: Arc<AtomicBool>,
 }
 
+impl Importing {
+    pub fn running(&self) -> bool {
+        self.running
+    }
+}
+
 #[derive(Clone)]
 pub struct Removing {
     space: SpaceId,

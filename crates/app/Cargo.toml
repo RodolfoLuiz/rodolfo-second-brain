@@ -13,7 +13,12 @@ path = "src/main.rs"
 name = "rodolfo-second-brain-mcp"
 path = "src/mcp_main.rs"
 
+[features]
+# Points the app at a fake Google server; only debug builds of the tests read it.
+fake-google = ["adapter-google/test-endpoints"]
+
 [dependencies]
+adapter-google.workspace = true
 adapter-epub.workspace = true
 adapter-fsrs.workspace = true
 adapter-llm.workspace = true
@@ -29,10 +34,12 @@ reading.workspace = true
 spaces.workspace = true
 sync.workspace = true
 thiserror.workspace = true
+time.workspace = true
 
 [dev-dependencies]
+app = { path = ".", features = ["fake-google"] }
 brain.workspace = true
-time.workspace = true
+time = { workspace = true, features = ["macros"] }
 base64.workspace = true
 flate2.workspace = true
 adapter-google = { workspace = true, features = ["test-endpoints"] }

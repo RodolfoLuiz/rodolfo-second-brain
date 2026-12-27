@@ -156,6 +156,21 @@ impl GoogleAuth {
         }
     }
 
+    pub fn has_client_secret(&self) -> Result<bool, AuthError> {
+        Ok(self.read(CLIENT_SECRET)?.is_some())
+    }
+
+    // Drops the tokens kept here without revoking the grant, so the person connects again.
+    pub fn require_reconnect(&self, feature: Feature) -> Result<(), AuthError> {
+        let mut cache = self.cache();
+        if self.read(feature.refresh_key())?.is_some() {
+            self.write(feature.reconnect_key(), &Secret::new("1".to_owned()))?;
+            self.erase(feature.refresh_key())?;
+        }
+        cache.remove(&feature);
+        Ok(())
+    }
+
     pub fn status(&self, feature: Feature) -> Result<Status, AuthError> {
         Ok(if self.read(feature.refresh_key())?.is_some() {
             Status::Connected

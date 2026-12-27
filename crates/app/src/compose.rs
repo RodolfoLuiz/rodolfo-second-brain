@@ -16,7 +16,8 @@ use notes::{ExportTarget, Reach, ReachError, SpaceReach};
 use spaces::Spaces;
 
 use crate::assistant::assistant;
-use crate::{CardStudies, DataError, ReadingStudies, SpacesReach, open_data};
+use crate::google_setup::google_setup;
+use crate::{BackupCenter, BackupParts, CardStudies, DataError, ReadingStudies, SpacesReach, open_data};
 
 const HOME_ARGUMENT: &str = "--home";
 const HOME_VARIABLE: &str = "RODOLFO_SECOND_BRAIN_HOME";
@@ -156,11 +157,20 @@ pub fn compose(layout: &Layout, log: FileLog) -> Result<Services, StartupFailure
         clock: Arc::clone(&clock),
         ids: Arc::clone(&ids),
     };
+    let backup = Arc::new(BackupCenter::new(BackupParts {
+        data: layout.data.clone(),
+        database: database.clone(),
+        clock: Arc::clone(&clock),
+        ids: Arc::clone(&ids),
+        journal: journal.clone(),
+        google: google_setup(),
+    }));
     let studies: Arc<dyn Studies> = Arc::new(OwnedStudies {
         spaces: database.spaces(),
         ids: Arc::clone(&ids),
     });
     Ok(Services {
+        backup,
         assistant: assistant(&database, layout, Arc::clone(&studies), &clock, &ids),
         library,
         cards: Arc::new(database.cards()),

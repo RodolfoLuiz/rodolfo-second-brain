@@ -11,6 +11,8 @@ use sync::{
     SyncError, SyncPorts, SyncRepository, Synchronizer, embed_pending,
 };
 
+use crate::search::ModelLease;
+
 #[derive(Clone)]
 pub struct Assistant {
     pub queue: Arc<dyn SyncRepository>,
@@ -21,6 +23,7 @@ pub struct Assistant {
     pub books: Arc<dyn BookRepository>,
     pub index: Arc<dyn ChunkIndex>,
     pub embedder: Arc<dyn Embedder>,
+    pub model_lease: Arc<ModelLease>,
     pub providers: Arc<Providers>,
     pub provider_check: Arc<dyn ProviderCheck>,
     pub settings: Arc<dyn SettingStore>,
@@ -70,7 +73,8 @@ impl Assistant {
                 caught = Err(IndexingError::Index(IndexError::Storage(error.to_string())));
             }
         }
-        embed_pending(self.index.as_ref(), self.embedder.as_ref(), spaces, cancel, &mut |_| {})?;
+        let embedder = self.model_lease.sparing(self.embedder.as_ref());
+        embed_pending(self.index.as_ref(), &embedder, spaces, cancel, &mut |_| {})?;
         caught
     }
 

@@ -6,9 +6,11 @@ use adapter_epub::ZipEpubInspector;
 use adapter_fsrs::FsrsScheduler;
 use adapter_sqlite::{OpenError, SqliteSettings, SqliteSpaces};
 use adapter_system::{DataRoot, FileLog, FolderTarget, FsBlobStore, SystemClock, UuidV7Generator};
+use brain::Embedder;
 use cards::{Studies, StudiesError, StudyState};
 use driving_desktop::journal::{Journal, Subject};
 use driving_desktop::library::Library;
+use driving_desktop::model_host::ModelHost;
 use driving_desktop::services::Services;
 use driving_desktop::window::{APP_NAME, StartupFailure};
 use kernel::{Clock, IdGenerator, SpaceId};
@@ -18,6 +20,8 @@ use spaces::Spaces;
 use crate::assistant::assistant;
 use crate::google_setup::google_setup;
 use crate::model::LocalModel;
+#[cfg(debug_assertions)]
+use crate::test_model::TestModel;
 use crate::{BackupCenter, BackupParts, CardStudies, DataError, ReadingStudies, SpacesReach, open_data};
 
 const HOME_ARGUMENT: &str = "--home";
@@ -177,8 +181,7 @@ pub fn compose(layout: &Layout, log: FileLog) -> Result<Services, StartupFailure
         spaces: database.spaces(),
         ids: Arc::clone(&ids),
     });
-    let model = Arc::new(LocalModel::new(layout, journal.clone()));
-    let embedder = Arc::new(model.embedder());
+    let (model, embedder) = search_model(layout, journal.clone());
     Ok(Services {
         backup,
         assistant: assistant(&database, layout, Arc::clone(&studies), &clock, &ids, embedder),
@@ -201,6 +204,19 @@ pub fn compose(layout: &Layout, log: FileLog) -> Result<Services, StartupFailure
         export_target,
         journal,
     })
+}
+
+type SearchModel = (Arc<dyn ModelHost>, Arc<dyn Embedder>);
+
+fn search_model(layout: &Layout, journal: Arc<dyn Journal>) -> SearchModel {
+    #[cfg(debug_assertions)]
+    if let Some(double) = TestModel::from_environment() {
+        let double = Arc::new(double);
+        return (double.clone(), double);
+    }
+    let model = Arc::new(LocalModel::new(layout, journal));
+    let embedder = Arc::new(model.embedder());
+    (model, embedder)
 }
 
 // The migration cause quotes whole SQL scripts, which would bury where the copy is.

@@ -114,7 +114,7 @@ fn embed_all(
             if vectors.len() != missing.len() {
                 return Err(EmbedError::Failed("número de vetores inesperado".to_owned()).into());
             }
-            let vectors: Vec<_> = missing.iter().map(|chunk| chunk.id).zip(vectors).collect();
+            let vectors: Vec<_> = missing.into_iter().zip(vectors).collect();
             index.store_vectors(space, &model.name, &vectors)?;
             embedded += vectors.len();
             observe(embedded);

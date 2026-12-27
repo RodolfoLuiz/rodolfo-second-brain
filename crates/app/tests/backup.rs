@@ -294,7 +294,7 @@ fn seed_brain(world: &World, space: &str, note: &str, hash: &str) {
     };
     brain.register_model(&model).expect("model");
     brain
-        .store_vectors(space, &model.name, &[(chunk.id, vec![1.0, 0.0])])
+        .store_vectors(space, &model.name, &[(chunk.clone(), vec![1.0, 0.0])])
         .expect("vector");
     brain.activate_model(&model.name).expect("active");
     let nodes = [(NodeKind::Note, "nota"), (NodeKind::Concept, "posto")].map(|(kind, key)| {

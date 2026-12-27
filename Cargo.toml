@@ -27,7 +27,7 @@ dioxus-desktop = { version = "=0.7.10", default-features = false, features = ["d
 driving-desktop = { path = "crates/driving-desktop" }
 driving-mcp = { path = "crates/driving-mcp" }
 # Without its hub client, fastembed only reads what it is handed and never downloads a model.
-fastembed = { version = "=8.1.2", default-features = false, features = ["directml", "ort-download-binaries-native-tls"] }
+fastembed = { version = "=8.1.2", default-features = false, features = ["directml", "fancy-regex", "ort-download-binaries-native-tls"] }
 flate2 = "=1.1.11"
 fsrs = "=7.0.0"
 getrandom = "=0.4.4"

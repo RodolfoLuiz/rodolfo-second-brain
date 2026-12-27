@@ -1,6 +1,6 @@
 # 0003: modelo de embeddings local
 
-Tarefa 6.5, 27/12/2026. **Nenhum modelo foi baixado.** O que depende dos pesos reais está como não medido.
+Tarefa 6.5, 27/12/2026. Modelo baixado e medido no mesmo dia, com a autorização do usuário.
 
 ## Decisão
 
@@ -73,12 +73,29 @@ arquivo estragado depois de instalado, falta de espaço (injetada), cancelamento
 pelos testes, com pesos externos: inferência real pelo `fastembed`, na CPU e por DirectML nesta máquina, carga no
 primeiro uso e liberação. A queda para a CPU sem GPU foi testada com o carregamento simulado.
 
-## Não medido
+## Medido com o modelo real
 
-- Tempo de download, de carga e de cálculo com o BGE-M3, na CPU e na GPU.
-- Memória em uso com o modelo carregado. O `fastembed` recebe os arquivos em memória, então o pico da carga deve
-  passar do tamanho dos pesos.
-- Se o BGE-M3 real funciona com o DirectML desta máquina.
-- Tempo para indexar o conteúdo sincronizado.
+Máquina: Ryzen 5 3600 (6 núcleos), 32 GB de RAM, RTX 2060 de 6 GB. Build de release, com o mesmo código do app.
+Download de 2,12 GB pelo `ModelStore`: cerca de 4 minutos, com os sete arquivos conferidos.
+
+| | GPU (DirectML) | CPU |
+|---|---:|---:|
+| Carga e primeiro cálculo | 6,1 s | 6,9 s |
+| Pergunta curta, mediana | 116 ms | 135 ms |
+| 100 trechos de cerca de 400 tokens | 7,3 s | mais de 90 s (provisório) |
+| Pico de RAM física na carga | 5,3 GB | 5,2 GB |
+| Memória privada em uso, depois da carga | 2,9 GB | 2,7 GB |
+| Memória de vídeo a mais | 2,5 GB | nenhuma |
+| Memória privada depois de `release` | 0,3 GB | não medida |
+
+A coluna da CPU foi medida com outros programas ocupando o processador, e a rodada foi interrompida antes de terminar os
+100 trechos. É preciso repetir com a máquina livre. Com a máquina ocupada, a carga pela GPU levou 17 s.
+
+Amostra de cinco frases, só para ver se o significado atravessa idiomas: “como evitar que o modelo decore os dados de
+treino?” ficou com 0,575 para a frase em inglês sobre overfitting e 0,568 para a francesa sobre surapprentissage, contra
+0,39 ou menos para as outras três. A qualidade da busca é avaliada na 6.10.
+
+**Defeito que só o modelo real mostrou:** o `tokenizer.json` do BGE-M3 usa expressão regular no normalizador, e o
+`fastembed` sem a feature `fancy-regex` se recusa a carregá-lo.
 
 Comparar com a versão int8, o Qwen3, o EmbeddingGemma e o reranker fica para a 6.10.

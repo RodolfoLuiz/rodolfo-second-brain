@@ -300,27 +300,26 @@ impl ChunkIndex for SqliteBrain {
         rows.map_err(storage)?.collect::<rusqlite::Result<_>>().map_err(storage)
     }
 
-    fn store_vectors(
-        &self,
-        space: SpaceId,
-        name: &ModelName,
-        vectors: &[(ChunkId, Vec<f32>)],
-    ) -> Result<(), IndexError> {
+    fn store_vectors(&self, space: SpaceId, name: &ModelName, vectors: &[(Chunk, Vec<f32>)]) -> Result<(), IndexError> {
         self.write(|transaction| {
             let (number, dimensions) = model(transaction, name)?;
             let table = vector_table(number);
-            for (id, vector) in vectors {
+            for (computed, vector) in vectors {
                 let bytes = blob(vector, dimensions)?;
-                let sql = "SELECT n, space_id FROM chunk WHERE id = ?1";
-                let chunk = transaction.query_row(sql, [id.to_string()], |row| {
-                    Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+                let sql = format!("SELECT {COLUMNS}, chunk.n FROM chunk WHERE id = ?1");
+                let held = transaction.query_row(&sql, [computed.id.to_string()], |row| {
+                    Ok((row.get::<_, i64>(7)?, read_chunk(row)?))
                 });
-                let Some((chunk, owner)) = chunk.optional().map_err(storage)? else {
+                let Some((chunk, held)) = held.optional().map_err(storage)? else {
                     continue;
                 };
-                if owner != space.to_string() {
+                if held.space != space {
                     return Err(IndexError::WrongOwner);
                 }
+                if (&held.title, &held.headings, &held.body) != (&computed.title, &computed.headings, &computed.body) {
+                    continue;
+                }
+                let owner = space.to_string();
                 let sql = format!("DELETE FROM {table} WHERE chunk = ?1");
                 transaction.execute(&sql, [chunk]).map_err(storage)?;
                 let sql = format!("INSERT INTO {table} (chunk, space_id, embedding) VALUES (?1, ?2, ?3)");

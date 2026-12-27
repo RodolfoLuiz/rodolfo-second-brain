@@ -604,3 +604,32 @@ impl Embedder for Removable {
         self.inner.release();
     }
 }
+
+#[test]
+fn o_vetor_de_um_trecho_que_mudou_durante_o_calculo_nao_e_gravado() {
+    let app = App::new();
+    let ml = app.world.study("ML");
+    app.world.note(ml, "Gradiente", "O gradiente desce.");
+    app.sync(ml);
+    let mut embedder = Fake::named("a");
+    let database = app.world.database.clone();
+    embedder.after_first = Box::new(move || {
+        let index = database.brain();
+        let mut chunk = index
+            .missing_vectors(ml, &ModelName("a".to_owned()), 1)
+            .expect("missing")
+            .remove(0);
+        chunk.title = "Descida".to_owned();
+        let source = chunk.source.clone();
+        index.replace(ml, &source, &[chunk]).expect("renamed meanwhile");
+    });
+
+    app.embed(&embedder, &CancelToken::default());
+
+    assert_eq!(
+        embedder.texts(),
+        ["Gradiente\nO gradiente desce.", "Descida\nO gradiente desce."],
+        "the vector of the old text is thrown away and the new one computed"
+    );
+    assert_eq!(app.missing(ml, "a"), 0);
+}

@@ -18,7 +18,7 @@ pub fn open_backup(app: &mut App) {
     app.wait_text("h1", "Backup e restauração");
 }
 
-fn press(app: &mut App, label: &str) {
+pub fn press(app: &mut App, label: &str) {
     let ready = format!(
         "[...document.querySelectorAll('button')].some(b => !b.disabled && \
          (b.getAttribute('aria-label') || b.innerText).trim() === {})",

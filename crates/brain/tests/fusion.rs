@@ -60,3 +60,10 @@ fn a_question_of_symbols_only_has_no_terms_and_a_huge_one_is_capped() {
     let huge: Vec<String> = (0..500).map(|index| format!("t{index}")).collect();
     assert_eq!(terms(&huge.join(" ")).len(), MAX_TERMS);
 }
+
+#[test]
+fn a_ligature_is_also_asked_for_spelled_out_and_the_other_way_round() {
+    assert_eq!(terms("cœur"), ["cœur", "coeur"]);
+    assert_eq!(terms("Coeur ex-æquo"), ["Coeur", "ex-æquo", "Cœur", "ex-aequo"]);
+    assert_eq!(terms("cœur coeur"), ["cœur", "coeur"]);
+}

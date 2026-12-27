@@ -9,6 +9,7 @@ pub mod messages;
 pub mod model_host;
 pub mod reader;
 pub mod review;
+pub mod search;
 pub mod services;
 pub mod theme;
 pub mod ui;

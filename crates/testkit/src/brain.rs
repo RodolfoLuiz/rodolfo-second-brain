@@ -190,19 +190,22 @@ impl ChunkIndex for InMemoryBrain {
         &self,
         space: SpaceId,
         model: &ModelName,
-        vectors: &[(ChunkId, Vec<f32>)],
+        vectors: &[(Chunk, Vec<f32>)],
     ) -> Result<(), IndexError> {
         let mut state = self.lock();
         let dimensions = state.dimensions(model)?;
-        for (id, vector) in vectors {
+        for (chunk, vector) in vectors {
             usable(vector, dimensions)?;
-            if state.chunks.get(id).is_some_and(|chunk| chunk.space != space) {
+            if state.chunks.get(&chunk.id).is_some_and(|held| held.space != space) {
                 return Err(IndexError::WrongOwner);
             }
         }
-        for (id, vector) in vectors {
-            if state.chunks.contains_key(id) {
-                state.vectors.insert((model.clone(), *id), vector.clone());
+        for (chunk, vector) in vectors {
+            let unchanged = state.chunks.get(&chunk.id).is_some_and(|held| {
+                (&held.title, &held.headings, &held.body) == (&chunk.title, &chunk.headings, &chunk.body)
+            });
+            if unchanged {
+                state.vectors.insert((model.clone(), chunk.id), vector.clone());
             }
         }
         Ok(())

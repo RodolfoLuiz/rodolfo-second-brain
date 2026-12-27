@@ -7,6 +7,8 @@ mod mcp;
 mod model;
 mod reach;
 mod studies;
+#[cfg(debug_assertions)]
+mod test_model;
 
 pub use backup::{BackupCenter, BackupParts, GoogleSetup, Waits};
 pub use compose::{Layout, compose, home_folder, log_panics_without_their_message, webview_overrides};

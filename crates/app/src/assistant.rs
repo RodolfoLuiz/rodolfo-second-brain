@@ -49,6 +49,7 @@ pub(crate) fn assistant(
         books: Arc::new(database.books()),
         index: Arc::new(database.brain()),
         embedder,
+        model_lease: Arc::default(),
         providers: Arc::new(providers),
         provider_check: claude,
         settings: Arc::new(SqliteSettings::new(database.clone())),

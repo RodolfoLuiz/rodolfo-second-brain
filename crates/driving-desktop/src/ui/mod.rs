@@ -11,6 +11,7 @@ mod note;
 mod origin;
 mod reading;
 mod review;
+mod search;
 mod settings;
 mod shelf;
 mod space;
@@ -134,10 +135,7 @@ fn Shell(services: controller::Handle) -> Element {
                     Screen::Studies => rsx! { lists::SpaceList { key: "{SpaceKind::Study:?}", kind: SpaceKind::Study } },
                     Screen::Projects => rsx! { lists::SpaceList { key: "{SpaceKind::Project:?}", kind: SpaceKind::Project } },
                     Screen::Review => rsx! { review::ReviewHome {} },
-                    Screen::Search => rsx! {
-                        lists::Unavailable { title: "Busca",
-                            text: "A busca no conteúdo ainda não existe nesta versão. Para abrir uma nota pelo título, entre em um estudo ou projeto e use Ctrl+P." }
-                    },
+                    Screen::Search => rsx! { search::SearchView {} },
                     Screen::Settings => rsx! { settings::Settings {} },
                     Screen::Backup => rsx! { backup::Backup {} },
                     Screen::Space(id) => rsx! { space::SpaceView { key: "{id}", id } },

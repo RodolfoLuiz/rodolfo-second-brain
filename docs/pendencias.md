@@ -31,8 +31,8 @@ pasta, que os testes não acionam.
 
 ## 6.5: modelo de busca por significado real
 
-**O que falta.** Nenhum modelo foi baixado. O download e o cálculo foram testados só com um servidor local e um modelo
-mínimo. Falta baixar o BGE-M3, confirmar que ele carrega e medir tempos e memória.
+**O que falta.** O BGE-M3 real já foi baixado para uma pasta de teste, carregou e teve tempos e memória medidos. Falta
+baixá-lo pela tela do app, na sua pasta de dados, e conferir a retomada de um download interrompido.
 
 **Passo a passo.**
 
@@ -46,5 +46,24 @@ mínimo. Falta baixar o BGE-M3, confirmar que ele carrega e medir tempos e memó
 
 - No passo 3 o progresso continua de onde parou, e não do zero.
 - Em `%LOCALAPPDATA%\rodolfo-second-brain\models` ficam os sete arquivos, sem nenhum `.part`.
-- Anote em `docs/decisoes/0003-embeddings.md`, na CPU e na GPU: tempo da primeira carga, tempo de indexar
-  100 trechos e o pico de memória no Gerenciador de Tarefas.
+- As medições na placa de vídeo estão em `docs/decisoes/0003-embeddings.md`; as de CPU ainda faltam.
+
+## 6.7: busca por significado com o seu conteúdo
+
+**O que falta.** "Outra formulação" e "Idiomas diferentes" de `brain-search` foram verificados uma vez com o BGE-M3
+real e sete notas sintéticas, por um teste que fica desligado por padrão. A nota em inglês sobre overfitting ficou em
+primeiro pelo significado, mas em quinto na lista combinada: a busca por palavras aceita qualquer palavra da pergunta,
+inclusive "de" e "que". Falta ver com o seu conteúdo e, na avaliação (6.9), decidir se palavras muito comuns saem da
+pergunta.
+
+**Passo a passo.**
+
+1. Para repetir o teste: `BRAIN_TEST_MODEL_FOLDER=<pasta com BAAI--bge-m3-5617a9f6> cargo test -p app --test search
+   -- --include-ignored --nocapture`.
+2. No app, com o modelo instalado, grave na busca algumas notas suas em português, inglês e francês
+   (**Gerar cards > Gravar só na busca** ou um Sync completo).
+3. Em **Busca**, pergunte com palavras diferentes das usadas nas notas e em outro idioma.
+
+**Como conferir.**
+
+- A nota certa aparece entre os primeiros resultados; anote as perguntas em que não aparece, para a avaliação.

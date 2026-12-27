@@ -18,6 +18,7 @@ use super::cards::CardForm;
 use super::drafts::{DraftForm, Preview};
 use super::reading::{Reader, SharedAccess};
 use super::review::Session;
+use super::search::SearchState;
 use super::shelf::{Importing, Removing};
 use super::sync::SyncState;
 use crate::draft::Draft;
@@ -104,6 +105,7 @@ pub struct Ctl {
     pub(super) present: Signal<bool>,
     pub(super) provider: Signal<Option<ProviderStatus>>,
     pub(super) sync: Signal<SyncState>,
+    pub(super) search: Signal<SearchState>,
     pub(super) draft_form: Signal<DraftForm>,
     pub(super) preview: Signal<Option<Preview>>,
     pub(super) jump: Signal<Option<String>>,
@@ -150,6 +152,7 @@ impl Ctl {
             present: Signal::new(true),
             provider: Signal::new(None),
             sync: Signal::new(SyncState::default()),
+            search: Signal::new(SearchState::default()),
             draft_form: Signal::new(DraftForm::default()),
             preview: Signal::new(None),
             jump: Signal::new(None),
@@ -525,6 +528,7 @@ impl Ctl {
         if self.services().model.take_arrival() {
             self.index(false);
         }
+        self.release_idle_model();
         self.tick_reader();
         self.tick_session();
         let due = self.editor.peek().as_ref().is_some_and(|editor| {

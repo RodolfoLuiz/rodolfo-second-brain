@@ -31,12 +31,9 @@ pub trait ChunkIndex: Send + Sync {
 
     fn register_model(&self, model: &Model) -> Result<(), IndexError>;
     fn missing_vectors(&self, space: SpaceId, model: &ModelName, limit: usize) -> Result<Vec<Chunk>, IndexError>;
-    fn store_vectors(
-        &self,
-        space: SpaceId,
-        model: &ModelName,
-        vectors: &[(ChunkId, Vec<f32>)],
-    ) -> Result<(), IndexError>;
+    // A vector is kept only if the excerpt still has the title, headings and body it was computed from.
+    fn store_vectors(&self, space: SpaceId, model: &ModelName, vectors: &[(Chunk, Vec<f32>)])
+    -> Result<(), IndexError>;
     fn activate_model(&self, model: &ModelName) -> Result<(), IndexError>;
     fn active_model(&self) -> Result<Option<Model>, IndexError>;
     fn search_vectors(

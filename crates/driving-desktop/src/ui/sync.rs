@@ -83,6 +83,10 @@ impl Ctl {
         self.sync.peek().workers > 0 || self.importing.peek().as_ref().is_some_and(Importing::running)
     }
 
+    pub(super) fn indexing_now(&self) -> bool {
+        self.sync.peek().indexing.is_some()
+    }
+
     pub(super) fn indexing(&self) -> bool {
         self.sync.read().indexing.is_some()
     }

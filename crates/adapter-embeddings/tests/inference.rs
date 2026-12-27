@@ -12,14 +12,20 @@ use support::{Files, hub, spec};
 use tempfile::TempDir;
 
 fn files() -> Files {
+    files_normalizing("null")
+}
+
+fn files_normalizing(normalizer: &str) -> Files {
     let (graph, weights) = model();
-    let tokenizer = br#"{"version":"1.0","truncation":null,"padding":null,"added_tokens":[],"normalizer":null,
-        "pre_tokenizer":{"type":"Whitespace"},"post_processor":null,"decoder":null,
-        "model":{"type":"WordLevel","vocab":{"[PAD]":0,"[UNK]":1,"um":3,"dois":4},"unk_token":"[UNK]"}}"#;
+    let tokenizer = format!(
+        r#"{{"version":"1.0","truncation":null,"padding":null,"added_tokens":[],"normalizer":{normalizer},
+        "pre_tokenizer":{{"type":"Whitespace"}},"post_processor":null,"decoder":null,
+        "model":{{"type":"WordLevel","vocab":{{"[PAD]":0,"[UNK]":1,"um":3,"dois":4}},"unk_token":"[UNK]"}}}}"#
+    );
     [
         ("onnx/model.onnx", graph),
         ("onnx/model.onnx_data", weights),
-        ("tokenizer.json", tokenizer.to_vec()),
+        ("tokenizer.json", tokenizer.into_bytes()),
         ("config.json", br#"{"pad_token_id":0}"#.to_vec()),
         ("special_tokens_map.json", b"{}".to_vec()),
         (
@@ -74,6 +80,17 @@ fn carrega_so_no_primeiro_uso_calcula_de_verdade_e_libera_a_memoria() {
     assert_eq!(embedder.loaded_on(), None);
     let again = embedder.embed(&texts(&["um"])).expect("loaded again");
     assert_vector(&again[0], 3.0);
+}
+
+#[test]
+fn um_tokenizador_com_expressao_regular_carrega_e_a_aplica() {
+    let normalizer = r#"{"type":"Replace","pattern":{"Regex":"[0-9]+"},"content":"um"}"#;
+    let (_dir, store) = installed(&files_normalizing(normalizer));
+    let embedder = LocalEmbedder::new(store, Device::Cpu);
+
+    let vectors = embedder.embed(&texts(&["2026"])).expect("vectors");
+
+    assert_vector(&vectors[0], 3.0);
 }
 
 #[test]

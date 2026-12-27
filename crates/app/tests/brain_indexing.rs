@@ -72,7 +72,7 @@ impl Embedder for Fake {
         })
     }
 
-    fn embed(&self, texts: &[String]) -> Result<Vec<Vec<f32>>, EmbedError> {
+    fn embed(&self, _: &Model, texts: &[String]) -> Result<Vec<Vec<f32>>, EmbedError> {
         let first = self.texts().is_empty();
         self.embedded.lock().expect("embedded").extend_from_slice(texts);
         if first {
@@ -90,6 +90,8 @@ impl Embedder for Fake {
     fn release(&self) {
         self.released.fetch_add(1, Ordering::SeqCst);
     }
+
+    fn retire(&self, _: &Model) {}
 }
 
 struct App {
@@ -596,12 +598,16 @@ impl Embedder for Removable {
         self.inner.installed().filter(|_| self.installed.load(Ordering::SeqCst))
     }
 
-    fn embed(&self, texts: &[String]) -> Result<Vec<Vec<f32>>, EmbedError> {
-        self.inner.embed(texts)
+    fn embed(&self, model: &Model, texts: &[String]) -> Result<Vec<Vec<f32>>, EmbedError> {
+        self.inner.embed(model, texts)
     }
 
     fn release(&self) {
         self.inner.release();
+    }
+
+    fn retire(&self, kept: &Model) {
+        self.inner.retire(kept);
     }
 }
 

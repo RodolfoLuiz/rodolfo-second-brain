@@ -73,7 +73,7 @@ impl Assistant {
                 caught = Err(IndexingError::Index(IndexError::Storage(error.to_string())));
             }
         }
-        let embedder = self.model_lease.sparing(self.embedder.as_ref());
+        let embedder = self.model_lease.sparing(self.embedder.as_ref(), cancel);
         embed_pending(self.index.as_ref(), &embedder, spaces, cancel, &mut |_| {})?;
         caught
     }

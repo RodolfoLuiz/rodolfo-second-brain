@@ -143,6 +143,10 @@ fn status(meaning: Meaning) -> &'static str {
         Meaning::Without(Without::Index) => {
             "Só por palavras: o conteúdo ainda não foi indexado para a busca por significado."
         }
+        Meaning::Without(Without::PreviousModel) => {
+            "Só por palavras: o modelo que indexou o conteúdo não está mais no computador. A busca por significado \
+             volta quando a indexação com o modelo novo terminar."
+        }
         Meaning::Without(Without::Failure) => "Só por palavras: a busca por significado falhou.",
     }
 }

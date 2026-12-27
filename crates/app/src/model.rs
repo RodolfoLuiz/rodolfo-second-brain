@@ -15,6 +15,8 @@ struct Run {
 
 pub(crate) struct LocalModel {
     store: Arc<ModelStore>,
+    // Models of earlier versions of the app, kept until the current one has indexed everything.
+    previous: Vec<Arc<ModelStore>>,
     run: Arc<Mutex<Run>>,
     cancel: Arc<AtomicBool>,
     arrived: Arc<AtomicBool>,
@@ -65,6 +67,7 @@ impl LocalModel {
         let store = ModelStore::new(layout.models(), bge_m3(), &origin(), Arc::new(SystemDisk));
         Self {
             store: Arc::new(store),
+            previous: Vec::new(),
             run: Arc::default(),
             cancel: Arc::default(),
             arrived: Arc::default(),
@@ -75,7 +78,11 @@ impl LocalModel {
 
 impl LocalModel {
     pub(crate) fn embedder(&self) -> LocalEmbedder {
-        LocalEmbedder::new(Arc::clone(&self.store), Device::DirectMl)
+        let embedder = LocalEmbedder::new(Arc::clone(&self.store), Device::DirectMl);
+        self.previous
+            .iter()
+            .cloned()
+            .fold(embedder, LocalEmbedder::with_previous)
     }
 }
 
@@ -155,7 +162,8 @@ impl ModelHost for LocalModel {
     }
 
     fn remove(&self) -> Result<(), String> {
-        let removed = self.store.remove();
+        let mut all = std::iter::once(&self.store).chain(&self.previous);
+        let removed = all.try_for_each(|store| store.remove());
         let outcome = removed.as_ref().map_or_else(code, |()| "removed");
         self.journal.record("model.remove", Subject::App, outcome);
         removed.map_err(|error| sentence(&error))

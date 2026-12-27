@@ -24,45 +24,64 @@ pub fn with_fallback<T, E>(preferred: Device, mut load: impl FnMut(Device) -> Re
     load(Device::Cpu).map(|loaded| (Device::Cpu, loaded))
 }
 
+struct Loaded {
+    name: String,
+    device: Device,
+    model: TextEmbedding,
+}
+
 pub struct LocalEmbedder {
-    store: Arc<ModelStore>,
+    // The model to index with first, then the ones an index may still be using.
+    stores: Vec<Arc<ModelStore>>,
     preferred: Device,
-    loaded: Mutex<Option<(Device, TextEmbedding)>>,
+    // One slot: two models never share the graphics memory.
+    loaded: Mutex<Option<Loaded>>,
 }
 
 impl LocalEmbedder {
     pub fn new(store: Arc<ModelStore>, preferred: Device) -> Self {
         Self {
-            store,
+            stores: vec![store],
             preferred,
             loaded: Mutex::new(None),
         }
     }
 
-    pub fn loaded_on(&self) -> Option<Device> {
-        self.slot().as_ref().map(|(device, _)| *device)
+    #[must_use]
+    pub fn with_previous(mut self, store: Arc<ModelStore>) -> Self {
+        self.stores.push(store);
+        self
     }
 
-    fn slot(&self) -> MutexGuard<'_, Option<(Device, TextEmbedding)>> {
+    pub fn loaded_on(&self) -> Option<Device> {
+        self.slot().as_ref().map(|loaded| loaded.device)
+    }
+
+    fn slot(&self) -> MutexGuard<'_, Option<Loaded>> {
         self.loaded.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn load(&self, preferred: Device) -> Result<(Device, TextEmbedding), EmbedError> {
-        if !self.store.installed() {
-            return Err(EmbedError::Missing);
-        }
-        with_fallback(preferred, |device| self.open(device)).map_err(|error| {
+    fn load(&self, model: &Model, preferred: Device) -> Result<Loaded, EmbedError> {
+        let named = |store: &&Arc<ModelStore>| store.spec().name == model.name.0;
+        let store = self.stores.iter().find(named).filter(|store| store.installed());
+        let store = store.ok_or(EmbedError::Missing)?;
+        let opened = with_fallback(preferred, |device| Self::open(store, device)).map_err(|error| {
             // A file that no longer matches is discarded, so that it can be downloaded again.
-            match self.store.verify() {
+            match store.verify() {
                 Ok(()) => error,
                 Err(_) => EmbedError::Corrupt,
             }
+        });
+        opened.map(|(device, opened)| Loaded {
+            name: model.name.0.clone(),
+            device,
+            model: opened,
         })
     }
 
-    fn open(&self, device: Device) -> Result<TextEmbedding, EmbedError> {
-        let spec = self.store.spec();
-        let read = |file: &ModelFile| std::fs::read(self.store.path(&file.path)).map_err(|error| failed(&error.kind()));
+    fn open(store: &ModelStore, device: Device) -> Result<TextEmbedding, EmbedError> {
+        let spec = store.spec();
+        let read = |file: &ModelFile| std::fs::read(store.path(&file.path)).map_err(|error| failed(&error.kind()));
         let tokenizer = TokenizerFiles {
             tokenizer_file: read(&spec.tokenizer)?,
             config_file: read(&spec.config)?,
@@ -87,33 +106,34 @@ impl LocalEmbedder {
 
 impl Embedder for LocalEmbedder {
     fn installed(&self) -> Option<Model> {
-        let spec = self.store.spec();
-        self.store.installed().then(|| Model {
+        let store = self.stores.first()?;
+        let spec = store.spec();
+        store.installed().then(|| Model {
             name: ModelName(spec.name.clone()),
             dimensions: spec.dimensions,
         })
     }
 
-    fn embed(&self, texts: &[String]) -> Result<Vec<Vec<f32>>, EmbedError> {
+    fn embed(&self, model: &Model, texts: &[String]) -> Result<Vec<Vec<f32>>, EmbedError> {
         if texts.is_empty() {
             return Ok(Vec::new());
         }
         let mut slot = self.slot();
-        let (device, mut model) = match slot.take() {
+        let mut loaded = match slot.take().filter(|loaded| loaded.name == model.name.0) {
             Some(loaded) => loaded,
-            None => self.load(self.preferred)?,
+            None => self.load(model, self.preferred)?,
         };
-        match model.embed(texts, Some(BATCH)) {
+        match loaded.model.embed(texts, Some(BATCH)) {
             Ok(vectors) => {
-                *slot = Some((device, model));
+                *slot = Some(loaded);
                 Ok(vectors)
             }
             // A graphics card can also fail while it runs, out of memory for one.
-            Err(_) if device == Device::DirectMl => {
-                drop(model);
-                let (device, mut model) = self.load(Device::Cpu)?;
-                let vectors = model.embed(texts, Some(BATCH)).map_err(|error| failed(&error))?;
-                *slot = Some((device, model));
+            Err(_) if loaded.device == Device::DirectMl => {
+                drop(loaded);
+                let mut loaded = self.load(model, Device::Cpu)?;
+                let vectors = loaded.model.embed(texts, Some(BATCH)).map_err(|error| failed(&error))?;
+                *slot = Some(loaded);
                 Ok(vectors)
             }
             Err(error) => Err(failed(&error)),
@@ -122,6 +142,17 @@ impl Embedder for LocalEmbedder {
 
     fn release(&self) {
         *self.slot() = None;
+    }
+
+    fn retire(&self, kept: &Model) {
+        let mut slot = self.slot();
+        if slot.as_ref().is_some_and(|loaded| loaded.name != kept.name.0) {
+            *slot = None;
+        }
+        for store in self.stores.iter().filter(|store| store.spec().name != kept.name.0) {
+            // What cannot be removed now is tried again after the next indexing.
+            let _ = store.remove();
+        }
     }
 }
 

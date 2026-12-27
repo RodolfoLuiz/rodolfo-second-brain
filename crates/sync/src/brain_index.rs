@@ -107,7 +107,7 @@ fn embed_all(
                 break;
             }
             let texts: Vec<String> = missing.iter().map(text).collect();
-            let vectors = match embedder.embed(&texts) {
+            let vectors = match embedder.embed(model, &texts) {
                 Err(EmbedError::Missing) => return Ok(()),
                 vectors => vectors?,
             };
@@ -126,6 +126,9 @@ fn embed_all(
             Err(IndexError::Incomplete { .. }) => {}
             activated => activated?,
         }
+    }
+    if index.active_model()?.as_ref() == Some(model) {
+        embedder.retire(model);
     }
     Ok(())
 }

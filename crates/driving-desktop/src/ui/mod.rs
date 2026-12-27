@@ -11,6 +11,7 @@ mod note;
 mod origin;
 mod projects;
 mod reading;
+mod relations;
 mod review;
 mod search;
 mod settings;
@@ -137,6 +138,7 @@ fn Shell(services: controller::Handle) -> Element {
                     Screen::Projects => rsx! { lists::SpaceList { key: "{SpaceKind::Project:?}", kind: SpaceKind::Project } },
                     Screen::Review => rsx! { review::ReviewHome {} },
                     Screen::Search => rsx! { search::SearchView {} },
+                    Screen::Relations => rsx! { relations::RelationsView {} },
                     Screen::Settings => rsx! { settings::Settings {} },
                     Screen::Backup => rsx! { backup::Backup {} },
                     Screen::Space(id) => rsx! { space::SpaceView { key: "{id}", id } },

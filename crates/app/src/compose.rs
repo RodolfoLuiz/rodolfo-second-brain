@@ -205,6 +205,7 @@ pub fn compose(layout: &Layout, log: FileLog) -> Result<Services, StartupFailure
         card_images: Arc::new(database.cards()),
         scheduler: Arc::new(FsrsScheduler),
         spaces: Arc::new(database.spaces()),
+        graph: Arc::new(database.brain()),
         notes: Arc::new(database.notes()),
         reach: Arc::new(OwnedReach {
             spaces: database.spaces(),

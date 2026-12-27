@@ -9,6 +9,7 @@ use testkit::SequentialIds;
 use crate::backup::{fill, open_backup, press};
 use crate::cards::Seed;
 use crate::harness::{App, Home, serial, wait_for};
+use crate::search::{ask, open_search};
 
 const CHUNKS: usize = 40;
 
@@ -193,5 +194,48 @@ fn a_indexacao_comeca_quando_o_download_termina() {
 
     indexed.wait_done("teste", CHUNKS);
     indexed.wait_active("teste");
+    app.close();
+}
+
+#[test]
+fn na_troca_de_modelo_a_busca_responde_com_o_anterior_e_depois_com_o_novo() {
+    let _serial = serial();
+    let indexed = Indexed::new();
+    indexed.install("antigo");
+    let app = indexed.launch();
+    indexed.wait_active("antigo");
+    app.close();
+
+    indexed.install("novo");
+    let previous = indexed.folder().join("previous");
+    std::fs::write(&previous, "antigo").expect("previous");
+    indexed.allow(1);
+    let mut app = indexed.launch();
+    indexed.wait_done("novo", 16);
+    app.control('5');
+    app.wait_text("#search-model", "Indexando o conteúdo sincronizado");
+    app.tab_to("Cancelar indexação");
+    app.enter();
+    indexed.allow(100);
+    app.wait("!document.getElementById('search-model').innerText.includes('Indexando')");
+    assert!(indexed.done("novo") < CHUNKS);
+
+    // No word of this question is in the content: what shows up was found by meaning.
+    open_search(&mut app);
+    ask(&mut app, "inexistente");
+    app.wait_text("#search-status", "Busca por palavras e por significado.");
+    app.wait("document.querySelectorAll('#search-results li').length === 10");
+    assert_eq!(indexed.active().as_deref(), Some("antigo"));
+    assert!(previous.exists());
+    app.close();
+
+    let mut app = indexed.launch();
+    indexed.wait_done("novo", CHUNKS);
+    indexed.wait_active("novo");
+    wait_for("the previous model to leave", || (!previous.exists()).then_some(()));
+    open_search(&mut app);
+    ask(&mut app, "inexistente");
+    app.wait_text("#search-status", "Busca por palavras e por significado.");
+    app.wait("document.querySelectorAll('#search-results li').length === 10");
     app.close();
 }

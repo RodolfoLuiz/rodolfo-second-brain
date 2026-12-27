@@ -25,6 +25,7 @@ use crate::draft::Draft;
 use crate::frame::Shown;
 use crate::journal::{Subject, note_code, space_code};
 use crate::messages::{self, FrameMessage, HostMessage, ViewMode};
+use crate::relations::Item;
 use crate::services::Services;
 use crate::wording::{note_message, sentence, space_message};
 
@@ -48,6 +49,8 @@ pub enum Screen {
     Projects,
     Review,
     Search,
+    // Of the item in `related`.
+    Relations,
     Settings,
     Backup,
     Space(SpaceId),
@@ -106,6 +109,7 @@ pub struct Ctl {
     pub(super) provider: Signal<Option<ProviderStatus>>,
     pub(super) sync: Signal<SyncState>,
     pub(super) search: Signal<SearchState>,
+    pub(super) related: Signal<Option<Item>>,
     pub(super) draft_form: Signal<DraftForm>,
     pub(super) preview: Signal<Option<Preview>>,
     pub(super) jump: Signal<Option<String>>,
@@ -153,6 +157,7 @@ impl Ctl {
             provider: Signal::new(None),
             sync: Signal::new(SyncState::default()),
             search: Signal::new(SearchState::default()),
+            related: Signal::new(None),
             draft_form: Signal::new(DraftForm::default()),
             preview: Signal::new(None),
             jump: Signal::new(None),
@@ -428,6 +433,8 @@ impl Ctl {
                     }
                 } else if let Screen::Book(space, _) = self.screen() {
                     self.request(Action::Go(Screen::Library(space)));
+                } else if self.screen() == Screen::Relations {
+                    self.leave_relations();
                 } else if let Screen::Library(space) = self.screen() {
                     self.request(Action::Go(Screen::Space(space)));
                 } else if self.quick.peek().is_some() {
@@ -778,6 +785,7 @@ impl Ctl {
                 return;
             }
             Screen::Backup => self.module.set(Screen::Settings),
+            Screen::Relations => {}
             module => self.module.set(module),
         }
         if let Screen::Cards(space) = screen {

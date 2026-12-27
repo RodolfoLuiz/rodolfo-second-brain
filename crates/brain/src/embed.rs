@@ -11,8 +11,11 @@ pub enum EmbedError {
 }
 
 pub trait Embedder: Send + Sync {
-    // `None` while no model is installed: search then works by words only.
+    // The model new content is indexed with; `None` while its files are not here.
     fn installed(&self) -> Option<Model>;
-    fn embed(&self, texts: &[String]) -> Result<Vec<Vec<f32>>, EmbedError>;
+    // Any model still on disk answers, so a question is asked of the one the index uses.
+    fn embed(&self, model: &Model, texts: &[String]) -> Result<Vec<Vec<f32>>, EmbedError>;
     fn release(&self);
+    // Takes every other model off the disk, never while one of them is computing.
+    fn retire(&self, kept: &Model);
 }

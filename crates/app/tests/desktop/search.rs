@@ -41,12 +41,12 @@ fn link(home: &Home, one: SpaceId, other: SpaceId) {
     Spaces::new(&repository, &ids).link(one, other).expect("link");
 }
 
-fn open_search(app: &mut App) {
+pub fn open_search(app: &mut App) {
     app.control('4');
     app.wait("document.activeElement?.id === 'search-question'");
 }
 
-fn ask(app: &mut App, question: &str) {
+pub fn ask(app: &mut App, question: &str) {
     app.page.eval("document.getElementById('search-question').focus()");
     app.wait("document.activeElement?.id === 'search-question'");
     app.page.eval("document.activeElement.select()");

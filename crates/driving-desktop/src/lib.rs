@@ -8,6 +8,7 @@ pub mod library;
 pub mod messages;
 pub mod model_host;
 pub mod reader;
+pub mod relations;
 pub mod review;
 pub mod search;
 pub mod services;

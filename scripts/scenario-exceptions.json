@@ -14,10 +14,6 @@
     {"cenario": "brain-search/Outra formulação", "motivo": "depende do modelo BGE-M3 real: verificado só pelo teste ignorado por padrão de crates/app/tests/search.rs"},
     {"cenario": "brain-search/Idiomas diferentes", "motivo": "depende do modelo BGE-M3 real: verificado só pelo teste ignorado por padrão de crates/app/tests/search.rs"}
   ],
-  "6.8": [
-    "brain-search/Relações de uma nota",
-    "brain-search/Conceito com o mesmo nome em outro espaço"
-  ],
   "6.9": [
     "brain-search/Comparar configurações",
     "brain-search/Conjunto privado"

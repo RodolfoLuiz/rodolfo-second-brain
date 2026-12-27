@@ -28,6 +28,11 @@ impl TestModel {
         std::fs::read_to_string(self.folder.join("installed")).ok()
     }
 
+    // Earlier models still "on disk", one name a line.
+    fn previous(&self) -> String {
+        std::fs::read_to_string(self.folder.join("previous")).unwrap_or_default()
+    }
+
     fn held(&self, call: usize) -> bool {
         let allowed = std::fs::read_to_string(self.folder.join("allow")).ok();
         allowed.is_some_and(|allowed| allowed.trim().parse().map_or(true, |allowed: usize| call > allowed))
@@ -42,10 +47,14 @@ impl Embedder for TestModel {
         })
     }
 
-    fn embed(&self, texts: &[String]) -> Result<Vec<Vec<f32>>, EmbedError> {
+    fn embed(&self, model: &Model, texts: &[String]) -> Result<Vec<Vec<f32>>, EmbedError> {
+        let current = self.name().is_some_and(|name| name == model.name.0);
+        if !current && !self.previous().lines().any(|name| name == model.name.0) {
+            return Err(EmbedError::Missing);
+        }
         let call = self.calls.fetch_add(1, Ordering::SeqCst) + 1;
         let started = Instant::now();
-        while self.held(call) && started.elapsed() < HOLD_LIMIT {
+        while current && self.held(call) && started.elapsed() < HOLD_LIMIT {
             std::thread::sleep(Duration::from_millis(50));
         }
         if self.folder.join("fail").exists() {
@@ -57,6 +66,10 @@ impl Embedder for TestModel {
     }
 
     fn release(&self) {}
+
+    fn retire(&self, _: &Model) {
+        let _ = std::fs::remove_file(self.folder.join("previous"));
+    }
 }
 
 impl ModelHost for TestModel {
@@ -89,6 +102,7 @@ impl ModelHost for TestModel {
     fn cancel(&self) {}
 
     fn remove(&self) -> Result<(), String> {
+        let _ = std::fs::remove_file(self.folder.join("previous"));
         std::fs::remove_file(self.folder.join("installed")).map_err(|error| error.to_string())
     }
 }

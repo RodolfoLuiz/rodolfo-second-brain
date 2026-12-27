@@ -4,6 +4,7 @@ use kernel::{CardId, SpaceId};
 use time::Duration;
 
 use super::controller::focus;
+use super::origin::{OriginLine, origin};
 use super::{Action, Ctl, Screen};
 use crate::journal::{Subject, card_code};
 use crate::review::{parse_retention, percent};
@@ -13,7 +14,7 @@ const SUMMARY: usize = 90;
 const LOAD_DAYS: u32 = 14;
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
-pub enum Kind {
+pub(super) enum Kind {
     #[default]
     Basic,
     Reversible,
@@ -29,7 +30,7 @@ pub struct Fields {
 }
 
 impl Fields {
-    fn of(content: &CardContent) -> Self {
+    pub(super) fn of(content: &CardContent) -> Self {
         match content {
             CardContent::Basic { front, back } => Self {
                 kind: Kind::Basic,
@@ -51,7 +52,16 @@ impl Fields {
         }
     }
 
-    fn content(&self) -> CardContent {
+    pub(super) fn apply(&mut self, edit: Edit) {
+        match edit {
+            Edit::Kind(kind) => self.kind = kind,
+            Edit::Front(text) => self.front = text,
+            Edit::Back(text) => self.back = text,
+            Edit::Text(text) => self.text = text,
+        }
+    }
+
+    pub(super) fn content(&self) -> CardContent {
         let (front, back) = (self.front.clone(), self.back.clone());
         match self.kind {
             Kind::Basic => CardContent::Basic { front, back },
@@ -63,11 +73,27 @@ impl Fields {
     }
 }
 
+#[derive(Clone, PartialEq)]
+pub(super) enum Edit {
+    Kind(Kind),
+    Front(String),
+    Back(String),
+    Text(String),
+}
+
+#[derive(Clone, PartialEq)]
+enum Leaving {
+    Close,
+    Open(CardId, u64, Fields),
+}
+
 #[derive(Clone, PartialEq, Default)]
 pub struct CardForm {
     space: Option<SpaceId>,
     new: Fields,
     editing: Option<(CardId, u64, Fields)>,
+    original: Fields,
+    leaving: Option<Leaving>,
     deleting: Option<(CardId, u64)>,
     generation: u64,
     wants_focus: bool,
@@ -83,6 +109,36 @@ impl CardForm {
             Some((_, _, fields)) => fields,
             None => &mut self.new,
         }
+    }
+
+    fn dirty(&self) -> bool {
+        self.editing
+            .as_ref()
+            .is_some_and(|(_, _, fields)| *fields != self.original)
+    }
+
+    fn edit(&mut self, id: CardId, revision: u64, fields: Fields) {
+        if self.dirty() && self.editing.as_ref().is_some_and(|(open, _, _)| *open != id) {
+            self.leaving = Some(Leaving::Open(id, revision, fields));
+            return;
+        }
+        if !self.dirty() {
+            self.original = fields.clone();
+            self.editing = Some((id, revision, fields));
+        }
+        self.leaving = None;
+        self.refocus();
+    }
+
+    fn discard_changes(&mut self) {
+        match self.leaving.take() {
+            Some(Leaving::Open(id, revision, fields)) => {
+                self.original = fields.clone();
+                self.editing = Some((id, revision, fields));
+            }
+            Some(Leaving::Close) | None => self.editing = None,
+        }
+        self.refocus();
     }
 
     fn refocus(&mut self) {
@@ -106,13 +162,16 @@ impl Ctl {
 
     pub(super) fn cancel_card_step(mut self) -> bool {
         let mut form = self.card_form.write();
-        let pending = form.editing.is_some() || form.deleting.is_some();
-        if pending {
-            form.editing = None;
-            form.deleting = None;
+        if form.leaving.take().is_some() || form.deleting.take().is_some() {
             form.refocus();
+        } else if form.dirty() {
+            form.leaving = Some(Leaving::Close);
+        } else if form.editing.take().is_some() {
+            form.refocus();
+        } else {
+            return false;
         }
-        pending
+        true
     }
 
     fn card_done<T>(self, operation: &'static str, subject: Subject, outcome: Result<T, cards::CardError>) -> bool {
@@ -173,7 +232,7 @@ impl Ctl {
     }
 }
 
-fn summary(content: &CardContent) -> String {
+pub(super) fn summary(content: &CardContent) -> String {
     let text = match content {
         CardContent::Basic { front, .. } | CardContent::Reversible { front, .. } => front,
         CardContent::Cloze { text } => text,
@@ -236,6 +295,7 @@ pub fn CardList(id: ReadSignal<SpaceId>) -> Element {
                         let text = summary(&card.content);
                         let (card_id, revision, suspended) = (card.id, card.revision, card.suspended);
                         let content = card.content.clone();
+                        let found = card.source.as_ref().map(|source| origin(ctl, id, source, Some(card.created_at)));
                         rsx! {
                             li { key: "{card_id}",
                                 span { class: "grow card-text", "{text}" }
@@ -243,14 +303,16 @@ pub fn CardList(id: ReadSignal<SpaceId>) -> Element {
                                 if suspended {
                                     span { class: "badge", "suspenso" }
                                 }
+                                if let Some(found) = found {
+                                    OriginLine { space: id, origin: found, about: text.clone() }
+                                }
                                 button {
                                     aria_label: "Editar card: {text}",
                                     onclick: move |_| {
                                         let mut signal = ctl.card_form;
                                         let mut form = signal.write();
-                                        form.editing = Some((card_id, revision, Fields::of(&content)));
                                         form.deleting = None;
-                                        form.refocus();
+                                        form.edit(card_id, revision, Fields::of(&content));
                                     },
                                     "Editar"
                                 }
@@ -324,54 +386,19 @@ fn CardEditor(id: SpaceId) -> Element {
                 }
             },
             h2 { if editing { "Editar card" } else { "Novo card" } }
-            div { class: "row",
-                select {
-                    id: "card-kind",
-                    aria_label: "Tipo do card",
-                    disabled: editing,
-                    onchange: move |event| {
-                        signal.write().fields_mut().kind = match event.value().as_str() {
-                            "reversible" => Kind::Reversible,
-                            "cloze" => Kind::Cloze,
-                            _ => Kind::Basic,
-                        };
-                    },
-                    option { value: "basic", selected: fields.kind == Kind::Basic, "Básico" }
-                    option { value: "reversible", selected: fields.kind == Kind::Reversible, "Reversível" }
-                    option { value: "cloze", selected: fields.kind == Kind::Cloze, "Lacuna" }
-                }
-                span { class: "muted", "Aceita Markdown e fórmulas, como nas notas." }
+            CardFields {
+                fields,
+                generation,
+                locked: editing,
+                onedit: move |edit| signal.write().fields_mut().apply(edit),
+                onready: autofocus,
             }
-            if fields.kind == Kind::Cloze {
-                textarea {
-                    key: "text-{generation}",
-                    id: "card-text",
-                    rows: 3,
-                    aria_label: "Texto com lacunas",
-                    placeholder: "Texto com lacunas, como {{{{c1::resposta}}}} ou {{{{c1::resposta::dica}}}}",
-                    initial_value: "{fields.text}",
-                    onmounted: autofocus,
-                    oninput: move |event| signal.write().fields_mut().text = event.value(),
-                }
-            } else {
-                div { key: "sides-{generation}",
-                    textarea {
-                        id: "card-front",
-                        rows: 2,
-                        aria_label: "Frente",
-                        placeholder: "Frente",
-                        initial_value: "{fields.front}",
-                        onmounted: autofocus,
-                        oninput: move |event| signal.write().fields_mut().front = event.value(),
-                    }
-                    textarea {
-                        id: "card-back",
-                        rows: 2,
-                        aria_label: "Verso",
-                        placeholder: "Verso",
-                        initial_value: "{fields.back}",
-                        oninput: move |event| signal.write().fields_mut().back = event.value(),
-                    }
+            if form.leaving.is_some() {
+                DiscardChanges {
+                    onkeep: move |_| {
+                        ctl.cancel_card_step();
+                    },
+                    ondiscard: move |_| signal.write().discard_changes(),
                 }
             }
             div { class: "row",
@@ -382,6 +409,93 @@ fn CardEditor(id: SpaceId) -> Element {
                 span { class: "muted",
                     kbd { "Ctrl+Enter" }
                     " salva"
+                }
+            }
+        }
+    }
+}
+
+#[component]
+pub(super) fn DiscardChanges(onkeep: EventHandler<()>, ondiscard: EventHandler<()>) -> Element {
+    rsx! {
+        div { id: "discard-changes", class: "alert confirm", role: "alert",
+            p { "Descartar as alterações que não foram salvas?" }
+            div { class: "row",
+                button {
+                    id: "keep-editing",
+                    r#type: "button",
+                    onmounted: focus,
+                    onclick: move |_| onkeep.call(()),
+                    "Continuar editando"
+                }
+                button {
+                    id: "discard-edit",
+                    r#type: "button",
+                    class: "danger",
+                    onclick: move |_| ondiscard.call(()),
+                    "Descartar"
+                }
+            }
+        }
+    }
+}
+
+#[component]
+pub(super) fn CardFields(
+    fields: Fields,
+    generation: u64,
+    locked: bool,
+    onedit: EventHandler<Edit>,
+    onready: EventHandler<MountedEvent>,
+) -> Element {
+    rsx! {
+        div { class: "row",
+            select {
+                id: "card-kind",
+                aria_label: "Tipo do card",
+                disabled: locked,
+                onchange: move |event| {
+                    onedit.call(Edit::Kind(match event.value().as_str() {
+                        "reversible" => Kind::Reversible,
+                        "cloze" => Kind::Cloze,
+                        _ => Kind::Basic,
+                    }));
+                },
+                option { value: "basic", selected: fields.kind == Kind::Basic, "Básico" }
+                option { value: "reversible", selected: fields.kind == Kind::Reversible, "Reversível" }
+                option { value: "cloze", selected: fields.kind == Kind::Cloze, "Lacuna" }
+            }
+            span { class: "muted", "Aceita Markdown e fórmulas, como nas notas." }
+        }
+        if fields.kind == Kind::Cloze {
+            textarea {
+                key: "text-{generation}",
+                id: "card-text",
+                rows: 3,
+                aria_label: "Texto com lacunas",
+                placeholder: "Texto com lacunas, como {{{{c1::resposta}}}} ou {{{{c1::resposta::dica}}}}",
+                initial_value: "{fields.text}",
+                onmounted: move |event| onready.call(event),
+                oninput: move |event| onedit.call(Edit::Text(event.value())),
+            }
+        } else {
+            div { key: "sides-{generation}",
+                textarea {
+                    id: "card-front",
+                    rows: 2,
+                    aria_label: "Frente",
+                    placeholder: "Frente",
+                    initial_value: "{fields.front}",
+                    onmounted: move |event| onready.call(event),
+                    oninput: move |event| onedit.call(Edit::Front(event.value())),
+                }
+                textarea {
+                    id: "card-back",
+                    rows: 2,
+                    aria_label: "Verso",
+                    placeholder: "Verso",
+                    initial_value: "{fields.back}",
+                    oninput: move |event| onedit.call(Edit::Back(event.value())),
                 }
             }
         }

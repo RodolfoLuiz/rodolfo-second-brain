@@ -55,8 +55,14 @@ fn main() -> ExitCode {
         }
     };
     log.line("app.start ok");
+    let startup = compose(&layout, log.clone());
+    if let Ok(services) = &startup
+        && services.assistant.recover().is_err()
+    {
+        log.line("sync.recover failed");
+    }
     run(Launch {
-        startup: compose(&layout, log),
+        startup,
         about: About {
             version: env!("CARGO_PKG_VERSION"),
             data_folder: layout.data.data(),

@@ -1,3 +1,4 @@
+mod assistant;
 mod compose;
 mod data;
 mod mcp;

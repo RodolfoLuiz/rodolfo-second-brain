@@ -15,6 +15,7 @@ use kernel::{Clock, IdGenerator, SpaceId};
 use notes::{ExportTarget, Reach, ReachError, SpaceReach};
 use spaces::Spaces;
 
+use crate::assistant::assistant;
 use crate::{CardStudies, DataError, ReadingStudies, SpacesReach, open_data};
 
 const HOME_ARGUMENT: &str = "--home";
@@ -155,13 +156,15 @@ pub fn compose(layout: &Layout, log: FileLog) -> Result<Services, StartupFailure
         clock: Arc::clone(&clock),
         ids: Arc::clone(&ids),
     };
+    let studies: Arc<dyn Studies> = Arc::new(OwnedStudies {
+        spaces: database.spaces(),
+        ids: Arc::clone(&ids),
+    });
     Ok(Services {
+        assistant: assistant(&database, layout, Arc::clone(&studies), &clock, &ids),
         library,
         cards: Arc::new(database.cards()),
-        studies: Arc::new(OwnedStudies {
-            spaces: database.spaces(),
-            ids: Arc::clone(&ids),
-        }),
+        studies,
         scheduler: Arc::new(FsrsScheduler),
         spaces: Arc::new(database.spaces()),
         notes: Arc::new(database.notes()),

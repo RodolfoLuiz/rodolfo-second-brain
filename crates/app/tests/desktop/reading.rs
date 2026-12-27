@@ -7,7 +7,7 @@ use crate::harness::{App, Home, Session, wait_for};
 
 const READER: &str = "http://livro.localhost";
 
-fn picks(home: &Home, files: &[(&str, &[u8])]) -> std::path::PathBuf {
+pub fn picks(home: &Home, files: &[(&str, &[u8])]) -> std::path::PathBuf {
     let folder = home.path().join("epubs");
     std::fs::create_dir_all(&folder).expect("folder");
     let list: Vec<String> = files

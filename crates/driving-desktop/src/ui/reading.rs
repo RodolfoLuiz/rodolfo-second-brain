@@ -302,6 +302,10 @@ impl Ctl {
                 });
                 self.check_marks();
                 self.focus_book();
+                let mut jump = self.jump;
+                if let Some(target) = jump.take() {
+                    self.go_to_excerpt(target);
+                }
             }
             ReaderMessage::OpenFailed { .. } => {
                 self.with_reader(|reader| reader.status = Status::Failed);

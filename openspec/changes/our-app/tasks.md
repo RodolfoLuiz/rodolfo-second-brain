@@ -77,10 +77,10 @@ Já se sabe que dependem do usuário: 4.6 e 8.3 (credenciais do Google), 6.10 (p
 - [x] 5.4 Implementar `driving-mcp` e o binário `rodolfo-second-brain-mcp` com `--space`, `--profile cards`, recusa sem escopo e ferramentas `list_spaces`, `list_notes`, `read_note`, `create_note`, `update_tool_note`, `get_card_rules`, `find_similar_cards` e `propose_cards` (`mcp-access`). Verificar: testes por stdio com cliente MCP real, espaço não autorizado, nota do usuário protegida e escrita simultânea com o app.
 - [x] 5.5 Implementar o provedor Claude Code em `adapter-llm` conforme a decisão 9. Verificar: um executável falso confirma argumentos, entrada por stdin, diretório neutro, ausência de `--bare` e de chaves de API no ambiente, e encerramento de processos filhos.
 - [x] 5.6 Validar o provedor com o Claude Code real em um teste manual marcado como ignorado no CI. Verificar: gerar cards de uma nota sintética, confirmar o uso da assinatura e que só as ferramentas de cards estavam disponíveis; registrar versão e resultado em `docs/decisoes/0002-claude-code.md`.
-- [ ] 5.7 Implementar a verificação do provedor e a confirmação do primeiro envio. Verificar: Claude Code ausente, sem login e com versão incompatível mostram orientação e não afetam as demais funções.
+- [x] 5.7 Implementar a verificação do provedor e a confirmação do primeiro envio. Verificar: Claude Code ausente, sem login e com versão incompatível mostram orientação e não afetam as demais funções.
 - [x] 5.8 Implementar a divisão em trechos, os hashes, a prévia e a execução do Sync (`study-sync`). Verificar: Sync repetido não chama o provedor, um parágrafo alterado reprocessa um trecho e cards existentes não mudam.
-- [ ] 5.9 Implementar as telas de Sync, revisão de rascunhos e configuração de LLM, com decisões usadas como exemplos. Verificar: aprovar, editar e descartar; descartado não volta sem mudança; exemplos não cruzam estudos.
-- [ ] 5.10 Testar injeção de instruções com notas e EPUBs que pedem leitura de arquivos, aprovação de cards e acesso a outro estudo. Verificar: o provedor falso malicioso não obtém nada além de rascunhos do estudo da tarefa.
+- [x] 5.9 Implementar as telas de Sync, revisão de rascunhos e configuração de LLM, com decisões usadas como exemplos. Verificar: aprovar, editar e descartar; descartado não volta sem mudança; exemplos não cruzam estudos.
+- [x] 5.10 Testar injeção de instruções com notas e EPUBs que pedem leitura de arquivos, aprovação de cards e acesso a outro estudo. Verificar: o provedor falso malicioso não obtém nada além de rascunhos do estudo da tarefa.
 
 ## 6. Brain e busca híbrida
 
@@ -99,14 +99,14 @@ Já se sabe que dependem do usuário: 4.6 e 8.3 (credenciais do Google), 6.10 (p
 ## 7. Projetos e repositórios
 
 - [ ] 7.1 Implementar o contexto `projects`: tipos de nota, conclusão com data, ligações com repositórios e estado em relação ao brain (`projects`). Verificar: testes dos cenários de domínio.
-- [ ] 7.2 Criar a migração 007 e a localização de repositórios por pasta, com subpastas e worktrees, sem escrever neles. Verificar: repositórios temporários ficam idênticos antes e depois.
+- [ ] 7.2 Criar a migração 008 e a localização de repositórios por pasta, com subpastas e worktrees, sem escrever neles. Verificar: repositórios temporários ficam idênticos antes e depois.
 - [ ] 7.3 Implementar as telas de projeto e a gravação no brain do projeto inteiro ou de notas escolhidas. Verificar: nota não escolhida fica fora da busca e nenhum rascunho de card é criado.
 - [ ] 7.4 Implementar o escopo por repositório no `rodolfo-second-brain-mcp` e documentar a configuração em `docs/mcp.md`. Verificar: iniciar em uma subpasta encontra o projeto; repositório em dois projetos exige indicar um.
 
 ## 8. Google Calendar
 
 - [ ] 8.1 Implementar o contexto `classes`: regras por título, ocorrências recorrentes, conflito entre estudos e preservação de notas (`calendar-classes`). Verificar: testes dos cenários com relógio falso.
-- [ ] 8.2 Implementar a migração 008 e o `CalendarSource` com `calendar.readonly`, atualização incremental e dados locais. Verificar: servidor falso com remarcação, exclusão, recorrência, expiração e queda de rede; nenhuma chamada de escrita existe no adaptador.
+- [ ] 8.2 Implementar a migração 009 e o `CalendarSource` com `calendar.readonly`, atualização incremental e dados locais. Verificar: servidor falso com remarcação, exclusão, recorrência, expiração e queda de rede; nenhuma chamada de escrita existe no adaptador.
 - [ ] 8.3 Implementar as telas de conexão, regras e aulas. Verificar: criar nota da aula, reabrir a mesma nota e, com autorização do usuário, conferir com a agenda real.
 
 ## 9. Frequência adaptativa
@@ -114,7 +114,7 @@ Já se sabe que dependem do usuário: 4.6 e 8.3 (credenciais do Google), 6.10 (p
 - [ ] 9.1 Implementar em `cards` os três níveis de modelo, o prazo de 30 dias, os mínimos e o histórico de versões (`adaptive-scheduling`). Verificar: testes dos cenários com relógio falso.
 - [ ] 9.2 Implementar o treino e a comparação da decisão 12 em `adapter-fsrs`, com corte temporal e bootstrap por card. Verificar: nenhuma revisão posterior ao corte entra no treino, inclusive de outros estudos.
 - [ ] 9.3 Validar com simulações de usuários de memória conhecida. Verificar: com memória diferente do padrão e dados suficientes, o candidato é ativado; com memória igual ao padrão, a ativação indevida ocorre em no máximo 5% das simulações.
-- [ ] 9.4 Implementar a migração 009, a ativação sem mudar datas, a reversão e a execução em segundo plano. Verificar: fila de hoje idêntica antes e depois da ativação e reversão sem perda de histórico.
+- [ ] 9.4 Implementar a migração 010, a ativação sem mudar datas, a reversão e a execução em segundo plano. Verificar: fila de hoje idêntica antes e depois da ativação e reversão sem perda de histórico.
 - [ ] 9.5 Implementar a tela do modelo e as sugestões de retenção com carga estimada. Verificar: três valores exibidos e nenhum aplicado sem confirmação.
 
 ## 10. Substituição do Obsidian e do Anki

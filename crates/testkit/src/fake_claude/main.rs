@@ -212,6 +212,30 @@ fn record(folder: &Path, arguments: &[String]) {
     }
 }
 
+// "fail_from" runs out of quota from that model call on; "fail_at" garbles only that one.
+fn fail_on_request(folder: &Path) {
+    let asked = |name: &str| {
+        fs::read_to_string(folder.join(name))
+            .ok()?
+            .trim()
+            .parse::<usize>()
+            .ok()
+    };
+    let call = fs::read_to_string(folder.join("model-calls"))
+        .unwrap_or_default()
+        .len()
+        + 1;
+    fs::write(folder.join("model-calls"), "x".repeat(call)).expect("model calls");
+    if asked("fail_from").is_some_and(|from| call >= from) {
+        println!(r#"{{"type":"result","subtype":"success","is_error":true,"api_error_status":429}}"#);
+        std::process::exit(0);
+    }
+    if asked("fail_at") == Some(call) {
+        println!("not json");
+        std::process::exit(0);
+    }
+}
+
 fn told(folder: &Path, name: &str) -> String {
     fs::read_to_string(folder.join(name)).expect(name).trim().to_owned()
 }
@@ -281,10 +305,14 @@ fn main() {
     if plan.trim() == "tee" {
         tee(&folder, arguments);
     }
-    if plan.trim() == "check" {
+    let asks = arguments
+        .first()
+        .is_some_and(|first| ["--version", "--help", "auth"].contains(&first.as_str()));
+    if plan.trim() == "check" || (asks && folder.join("version").exists()) {
         check(&folder, &arguments);
     }
     record(&folder, &arguments);
+    fail_on_request(&folder);
     let mut plan = plan.splitn(2, ' ');
     let mode = plan.next().unwrap_or_default();
     let code: i32 = plan.next().and_then(|code| code.trim().parse().ok()).unwrap_or(0);

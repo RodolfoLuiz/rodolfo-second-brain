@@ -10,6 +10,7 @@ use spaces::{Space, SpaceKind};
 
 use super::cards::due_today;
 use super::controller::focus;
+use super::sync::drafts_waiting;
 use super::{Action, Ctl, Screen};
 use crate::export::{ExportFailure, export_space};
 use crate::journal::{Subject, note_code, reading_code};
@@ -126,6 +127,8 @@ pub fn SpaceView(id: ReadSignal<SpaceId>) -> Element {
                             "Revisar ({due})"
                         }
                         button { onclick: move |_| ctl.request(Action::Go(Screen::Stats(id))), "Estatísticas" }
+                        button { onclick: move |_| ctl.request(Action::Go(Screen::Sync(id))), "Gerar cards" }
+                        button { onclick: move |_| ctl.request(Action::Go(Screen::Drafts(id))), "Rascunhos ({drafts_waiting(ctl, id)})" }
                     }
                 }
             }

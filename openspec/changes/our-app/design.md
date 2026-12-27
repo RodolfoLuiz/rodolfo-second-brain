@@ -106,9 +106,10 @@ Migrações são numeradas e só avançam (`rusqlite_migration`). Antes de migra
 | 004 | 4 | `backup_run` |
 | 005 | 5 | `sync_run`, `sync_item`, `card_draft`, `job` |
 | 006 | 6 | `chunk_space`, `chunk`, `chunk_fts_<n>`, `embedding_model`, `chunk_vec_<m>`, `graph_node`, `graph_edge`, `eval_question`, `eval_run` |
-| 007 | 7 | `project_item`, `repo_link` |
-| 008 | 8 | `calendar_source`, `class_rule`, `class_event` |
-| 009 | 9 | `model_evaluation` |
+| 007 | 6 | `card_image` |
+| 008 | 7 | `project_item`, `repo_link` |
+| 009 | 8 | `calendar_source`, `class_rule`, `class_event` |
+| 010 | 9 | `model_evaluation` |
 
 Toda tabela de conteúdo tem `space_id NOT NULL`. `memory_model` não tem, porque guarda versões imutáveis de parâmetros, sem conteúdo, e o modelo geral vale para vários estudos. `book` também não: é o arquivo compartilhado, e o vínculo com cada estudo fica em `study_book`. `embedding_model` e `eval_run` também não, porque não guardam conteúdo. `chunk_fts_<n>` (uma por espaço) e `chunk_vec_<m>` (uma por modelo) são criadas na primeira escrita, e a conferência de um backup aceita só as que o próprio banco declara em `chunk_space` e `embedding_model`. `review_log` tem gatilhos que recusam UPDATE e DELETE. Desfazer é um novo registro que aponta para o anterior.
 

@@ -54,6 +54,7 @@ pub fn Settings() -> Element {
                     }
                 }
             }
+            super::llm::LlmSection {}
             h2 { "Atalhos" }
             dl {
                 for (keys, meaning) in SHORTCUTS {

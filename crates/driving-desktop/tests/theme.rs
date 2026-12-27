@@ -103,3 +103,12 @@ fn every_button_text_color_is_checked_on_the_hover_background() {
         assert!(theme::TEXT_PAIRS.contains(&(text, Token::Surface)), "{text:?}");
     }
 }
+
+#[test]
+fn the_reader_page_shows_the_same_mark_colors_as_the_app() {
+    let reader = include_str!("../../../web/src/reader/reader.css");
+    for token in [Token::MarkYellow, Token::MarkGreen, Token::MarkBlue, Token::MarkPink] {
+        assert!(reader.contains(&format!("background: {};", token.hex())), "{token:?}");
+        assert!(theme::TEXT_PAIRS.contains(&(Token::Text, token)), "{token:?}");
+    }
+}

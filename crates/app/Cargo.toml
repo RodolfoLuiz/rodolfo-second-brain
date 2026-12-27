@@ -10,17 +10,20 @@ name = "rodolfo-second-brain"
 path = "src/main.rs"
 
 [dependencies]
+adapter-epub.workspace = true
 adapter-sqlite.workspace = true
 adapter-system.workspace = true
 driving-desktop.workspace = true
 backup.workspace = true
 kernel.workspace = true
 notes.workspace = true
+reading.workspace = true
 spaces.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
 base64.workspace = true
+flate2.workspace = true
 adapter-google = { workspace = true, features = ["test-endpoints"] }
 log.workspace = true
 rusqlite.workspace = true

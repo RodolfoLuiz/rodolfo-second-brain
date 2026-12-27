@@ -7,10 +7,12 @@ use base64::prelude::BASE64_STANDARD;
 use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
 use dioxus_desktop::{WindowCloseBehaviour, window};
-use kernel::{NoteId, SpaceId};
+use kernel::{NoteId, Sha256, SpaceId};
 use notes::{NoteError, Title};
 use spaces::{SpaceError, SpaceKind};
 
+use super::reading::{Reader, SharedAccess};
+use super::shelf::Importing;
 use crate::draft::Draft;
 use crate::journal::{Subject, note_code, space_code};
 use crate::messages::{self, FrameMessage, HostMessage, ViewMode};
@@ -40,6 +42,8 @@ pub enum Screen {
     Settings,
     Space(SpaceId),
     Note(NoteId),
+    Library(SpaceId),
+    Book(SpaceId, Sha256),
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -94,6 +98,10 @@ pub struct Ctl {
     sequence: Signal<u64>,
     text_size: Signal<u8>,
     new_note: Signal<Option<Rc<MountedData>>>,
+    pub(crate) access: CopyValue<SharedAccess>,
+    pub(crate) reader: Signal<Option<Reader>>,
+    pub(crate) reader_bridge: Signal<Option<document::Eval>>,
+    pub(crate) importing: Signal<Option<Importing>>,
 }
 
 pub fn focus(event: MountedEvent) {
@@ -104,7 +112,7 @@ pub fn focus(event: MountedEvent) {
 }
 
 impl Ctl {
-    pub fn new(services: Rc<Services>, open_note: Rc<Cell<Option<NoteId>>>) -> Self {
+    pub fn new(services: Rc<Services>, open_note: Rc<Cell<Option<NoteId>>>, access: SharedAccess) -> Self {
         let text_size = services.settings.get(super::TEXT_SIZE).ok().flatten();
         let text_size = text_size.and_then(|text| text.parse().ok()).unwrap_or(15);
         if let Err(error) = services.notes().purge_expired() {
@@ -126,6 +134,10 @@ impl Ctl {
             sequence: Signal::new(0),
             text_size: Signal::new(text_size),
             new_note: Signal::new(None),
+            access: CopyValue::new(access),
+            reader: Signal::new(None),
+            reader_bridge: Signal::new(None),
+            importing: Signal::new(None),
         }
     }
 
@@ -220,6 +232,7 @@ impl Ctl {
         match *self.screen.peek() {
             Screen::Space(id) => Some(id),
             Screen::Note(_) => self.editor.peek().as_ref().map(|editor| editor.draft.space),
+            Screen::Library(id) | Screen::Book(id, _) => Some(id),
             _ => None,
         }
     }
@@ -343,7 +356,7 @@ impl Ctl {
         }
     }
 
-    fn shortcut(self, key: &str) {
+    pub(crate) fn shortcut(self, key: &str) {
         let module = |screen| self.request(Action::Go(screen));
         match key {
             "1" => module(Screen::Studies),
@@ -359,8 +372,18 @@ impl Ctl {
                 (Some(space), _) => self.request(Action::Go(Screen::Space(space))),
                 (None, _) => self.warn("Entre em um estudo ou projeto para criar uma nota."),
             },
+            "l" => match self.current_space() {
+                Some(space) if self.is_study(space) => self.request(Action::Go(Screen::Library(space))),
+                _ => self.warn("Os livros ficam dentro de um estudo."),
+            },
+            "f" => self.open_search(),
             "escape" => {
-                if self.quick.peek().is_some() {
+                if self.close_reader_layer() {
+                } else if let Screen::Book(space, _) = self.screen() {
+                    self.request(Action::Go(Screen::Library(space)));
+                } else if let Screen::Library(space) = self.screen() {
+                    self.request(Action::Go(Screen::Space(space)));
+                } else if self.quick.peek().is_some() {
                     self.close_quick();
                 } else if let (Screen::Note(_), Some(space)) = (self.screen(), self.current_space()) {
                     self.request(Action::Go(Screen::Space(space)));
@@ -433,7 +456,13 @@ impl Ctl {
         }
     }
 
+    fn is_study(&self, space: SpaceId) -> bool {
+        let found = self.services().spaces.find(space).ok().flatten();
+        found.is_some_and(|space| space.kind == SpaceKind::Study)
+    }
+
     pub fn tick(self) {
+        self.tick_reader();
         let due = self.editor.peek().as_ref().is_some_and(|editor| {
             editor.draft.is_dirty()
                 && !editor.draft.conflict
@@ -446,7 +475,11 @@ impl Ctl {
         }
     }
 
-    pub fn save(mut self) -> bool {
+    pub fn save(self) -> bool {
+        self.save_reading() && self.save_note()
+    }
+
+    fn save_note(mut self) -> bool {
         let services = self.services();
         let outcome = {
             let mut guard = self.editor.write();
@@ -579,6 +612,7 @@ impl Ctl {
     fn block(mut self, action: Action) {
         self.show_window(&action);
         let reason = self.editor.peek().as_ref().and_then(|editor| editor.error.clone());
+        let reason = reason.or_else(|| self.reader.peek().as_ref().and_then(|reader| reader.note_error.clone()));
         let reason = reason.unwrap_or_else(|| "há um conflito a resolver".to_owned());
         self.blocked.set(Some((action, sentence(&reason))));
     }
@@ -612,6 +646,7 @@ impl Ctl {
     fn unload(&mut self) {
         self.editor.set(None);
         self.open_note.read().set(None);
+        self.unload_reader();
     }
 
     fn perform(mut self, action: Action) {
@@ -634,7 +669,17 @@ impl Ctl {
             return;
         }
         self.unload();
+        self.grant(screen);
         match screen {
+            Screen::Book(space, book) => {
+                if !self.load_book(space, book) {
+                    self.grant(Screen::Library(space));
+                    self.screen.set(Screen::Library(space));
+                    return;
+                }
+                self.module.set(Screen::Studies);
+            }
+            Screen::Library(_) => self.module.set(Screen::Studies),
             Screen::Space(id) => {
                 let space = self.services().spaces.find(id).ok().flatten();
                 if let Some(space) = space {
@@ -655,6 +700,8 @@ impl Ctl {
         let Some(note) = self.note_failed("note.open", Subject::Note(id), outcome) else {
             return;
         };
+        self.unload_reader();
+        self.grant(Screen::Note(id));
         self.open_note.read().set(Some(id));
         self.editor.set(Some(Editor {
             draft: Draft::open(&note),

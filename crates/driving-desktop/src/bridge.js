@@ -1,6 +1,6 @@
 const origin = "http://editor.localhost";
 const frame = () => document.getElementById("editor-frame");
-const shortcuts = "12345enps";
+const shortcuts = "12345enpsfl";
 
 window.addEventListener("message", (event) => {
   if (event.source !== frame()?.contentWindow || event.origin !== origin) return;
@@ -18,7 +18,7 @@ for (const type of ["dragover", "drop"]) window.addEventListener(type, (event) =
 function focusEditor(attempts) {
   const target = frame();
   if (target.offsetParent === null) {
-    if (attempts > 0) requestAnimationFrame(() => focusEditor(attempts - 1));
+    if (attempts > 0) setTimeout(() => focusEditor(attempts - 1), 16);
     return;
   }
   target.focus();

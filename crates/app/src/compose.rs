@@ -2,16 +2,18 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use adapter_epub::ZipEpubInspector;
 use adapter_sqlite::{OpenError, SqliteSettings, SqliteSpaces};
 use adapter_system::{DataRoot, FileLog, FolderTarget, FsBlobStore, SystemClock, UuidV7Generator};
 use driving_desktop::journal::{Journal, Subject};
+use driving_desktop::library::Library;
 use driving_desktop::services::Services;
 use driving_desktop::window::{APP_NAME, StartupFailure};
 use kernel::{Clock, IdGenerator, SpaceId};
 use notes::{ExportTarget, Reach, ReachError, SpaceReach};
 use spaces::Spaces;
 
-use crate::{DataError, SpacesReach, open_data};
+use crate::{DataError, SpacesReach, SpacesStudies, open_data};
 
 const HOME_ARGUMENT: &str = "--home";
 const HOME_VARIABLE: &str = "RODOLFO_SECOND_BRAIN_HOME";
@@ -126,14 +128,24 @@ pub fn compose(layout: &Layout, log: FileLog) -> Result<Services, StartupFailure
     })?;
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let ids: Arc<dyn IdGenerator> = Arc::new(UuidV7Generator::new(Arc::clone(&clock)));
+    let blobs = Arc::new(FsBlobStore::new(layout.data.blobs()));
+    let library = Library {
+        books: Arc::new(database.books()),
+        studies: Arc::new(SpacesStudies(Arc::new(database.spaces()))),
+        inspector: Arc::new(ZipEpubInspector::default()),
+        blobs: blobs.clone(),
+        clock: Arc::clone(&clock),
+        ids: Arc::clone(&ids),
+    };
     Ok(Services {
+        library,
         spaces: Arc::new(database.spaces()),
         notes: Arc::new(database.notes()),
         reach: Arc::new(OwnedReach {
             spaces: database.spaces(),
             ids: Arc::clone(&ids),
         }),
-        blobs: Arc::new(FsBlobStore::new(layout.data.blobs())),
+        blobs,
         settings: Arc::new(SqliteSettings::new(database)),
         clock,
         ids,

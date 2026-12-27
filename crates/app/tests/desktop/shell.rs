@@ -69,7 +69,7 @@ fn modulos_e_estados_vazios_pelo_teclado() {
     );
 }
 
-fn window_state(script: &str, pid: u32) -> String {
+pub fn window_state(script: &str, pid: u32) -> String {
     let code = format!(
         "Add-Type 'using System;using System.Runtime.InteropServices;public static class W{{\
          [DllImport(\"user32.dll\")]public static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);\
@@ -217,4 +217,43 @@ fn janela_no_tamanho_minimo_nao_corta_o_conteudo() {
     assert_eq!(overflow, json!(0));
     app.screenshot("18-espaco-aberto-minimo");
     app.close();
+}
+
+#[test]
+fn only_one_window_suite_runs_at_a_time_on_the_machine() {
+    let _serial = serial();
+    assert!(crate::harness::window_lock().try_lock().is_err());
+}
+
+// A minimized window gets no animation frames. Script clicks, unlike debugger keys, force none.
+#[test]
+fn o_app_minimizado_continua_abrindo_notas_e_livros() {
+    let _serial = serial();
+    let home = Home::new();
+    let mut app = App::ready(&home);
+    let pid = app.pid();
+    app.create_space("ML");
+    app.open_space("ML");
+    app.create_note("Primeira");
+    app.back_to_space();
+    window_state("$null = [W]::PostMessage($h, 0x112, 0xF020, 0)", pid);
+    app.wait("document.visibilityState === 'hidden'");
+    for round in 0..3 {
+        app.page
+            .eval("[...document.querySelectorAll('button')].find(b => b.innerText.trim() === 'Primeira').click()");
+        app.wait("document.activeElement?.id === 'editor-frame'");
+        app.wait_frame("document.querySelector('.cm-content') !== null");
+        app.frame().eval("document.execCommand('insertText', false, 'x')");
+        wait_for("the note to be written", || {
+            (home.text("SELECT body FROM note")?.len() == round + 1).then_some(())
+        });
+        app.page
+            .eval("[...document.querySelectorAll('nav button')].find(b => b.innerText === 'Estudos').click()");
+        app.wait("document.getElementById('spaces') !== null");
+        app.page
+            .eval("[...document.querySelectorAll('#spaces button')].find(b => b.innerText.includes('ML')).click()");
+        app.wait("document.getElementById('books') !== null");
+    }
+    window_state("$null = [W]::PostMessage($h, 0x112, 0xF060, 0)", pid);
+    wait_for("the window to close", || app.exited().then_some(()));
 }

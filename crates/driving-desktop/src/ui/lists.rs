@@ -88,6 +88,12 @@ pub fn SpaceList(kind: ReadSignal<SpaceKind>) -> Element {
                         for space in archived {
                             li { key: "{space.id}",
                                 span { class: "grow", "{space.name.as_str()}" }
+                                if space.kind == SpaceKind::Study {
+                                    button {
+                                        onclick: move |_| ctl.request(Action::Go(Screen::Library(space.id))),
+                                        "Livros"
+                                    }
+                                }
                                 button {
                                     onclick: move |_| {
                                         let outcome = ctl.services().spaces().reactivate(space.id);

@@ -1,11 +1,15 @@
+mod book;
 mod controller;
 mod lists;
 mod note;
+mod reading;
 mod settings;
+mod shelf;
 mod space;
 
 use dioxus_desktop::tao::window::UserAttentionType;
 use std::cell::Cell;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -19,6 +23,7 @@ use crate::theme;
 use crate::window::About;
 
 pub use controller::{Action, Ctl, Screen};
+pub use reading::{BOOK_TEXT_SIZE, SharedAccess};
 
 pub const WINDOW_SIZE: &str = "window.size";
 pub const TEXT_SIZE: &str = "editor.text_size";
@@ -36,6 +41,8 @@ pub(crate) struct Boot {
     pub open_note: Rc<Cell<Option<NoteId>>>,
     pub about: About,
     pub focus_requested: Rc<dyn Fn() -> bool>,
+    pub access: SharedAccess,
+    pub picked: Option<PathBuf>,
 }
 
 #[component]
@@ -84,7 +91,7 @@ fn Failure(message: String) -> Element {
 #[component]
 fn Shell(services: controller::Handle) -> Element {
     let boot = use_context::<Boot>();
-    let ctl = use_context_provider(|| Ctl::new(services.0, boot.open_note.clone()));
+    let ctl = use_context_provider(|| Ctl::new(services.0, boot.open_note.clone(), boot.access.clone()));
     use_hook(|| window().set_close_behavior(WindowCloseBehaviour::WindowHides));
     use_wry_event_handler(move |event, _| {
         let TaoEvent::WindowEvent { event, window_id, .. } = event else {
@@ -120,6 +127,8 @@ fn Shell(services: controller::Handle) -> Element {
                     Screen::Settings => rsx! { settings::Settings {} },
                     Screen::Space(id) => rsx! { space::SpaceView { key: "{id}", id } },
                     Screen::Note(_) => rsx! { note::NoteHead {} },
+                    Screen::Library(space) => rsx! { shelf::Shelf { key: "{space}", space } },
+                    Screen::Book(..) => rsx! { book::BookView {} },
                 }
                 iframe {
                     id: "editor-frame",

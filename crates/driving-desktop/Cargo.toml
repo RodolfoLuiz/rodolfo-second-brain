@@ -11,14 +11,16 @@ dioxus.workspace = true
 dioxus-desktop.workspace = true
 kernel.workspace = true
 notes.workspace = true
+reading.workspace = true
 rfd.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 spaces.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["sync"] }
 webbrowser.workspace = true
 
 [dev-dependencies]
+tempfile.workspace = true
 testkit.workspace = true
 time = { workspace = true, features = ["macros"] }
 

@@ -1,0 +1,150 @@
+{
+  "host": [
+    {
+      "type": "open",
+      "bookId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "url": "http://livro.localhost/livro/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "position": "epubcfi(/6/4!/4/2,/1:0,/1:9)",
+      "textSize": 100,
+      "readOnly": false
+    },
+    {
+      "type": "check",
+      "bookId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "marks": [{ "id": "01920000-0000-7000-8000-000000000001", "cfi": "epubcfi(/6/4!/4/2,/1:0,/1:9)" }]
+    },
+    { "type": "sectionTexts", "bookId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
+    {
+      "type": "locate",
+      "bookId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "id": "01920000-0000-7000-8000-000000000001",
+      "section": 1,
+      "start": 3,
+      "end": 12
+    },
+    {
+      "type": "showMarks",
+      "bookId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "marks": [
+        {
+          "id": "01920000-0000-7000-8000-000000000001",
+          "cfi": "epubcfi(/6/4!/4/2,/1:0,/1:9)",
+          "style": "yellow",
+          "note": true
+        }
+      ]
+    },
+    {
+      "type": "goTo",
+      "bookId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "target": "cap2.xhtml#parte",
+      "select": false
+    },
+    { "type": "turn", "bookId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "forward": true },
+    {
+      "type": "setTextSize",
+      "bookId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "percent": 120
+    },
+    {
+      "type": "search",
+      "bookId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "query": "gradiente",
+      "sequence": 3
+    },
+    { "type": "cancelSearch", "bookId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
+    { "type": "clearSearch", "bookId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
+    { "type": "focus", "bookId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
+  ],
+  "reader": [
+    { "type": "ready" },
+    {
+      "type": "opened",
+      "bookId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "toc": [{ "label": "Capítulo 1", "target": "cap1.xhtml", "depth": 0 }]
+    },
+    { "type": "openFailed", "bookId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
+    {
+      "type": "relocated",
+      "bookId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "page": {
+        "cfi": "epubcfi(/6/4!/4/2,/1:0,/1:9)",
+        "quote": "Gradiente",
+        "before": "o ",
+        "after": " desce",
+        "chapter": "Capítulo 1"
+      },
+      "fraction": 0.25,
+      "moved": true,
+      "bookmarks": ["01920000-0000-7000-8000-000000000001"]
+    },
+    {
+      "type": "checked",
+      "bookId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "marks": [
+        { "id": "01920000-0000-7000-8000-000000000001", "text": "Gradiente" },
+        { "id": "01920000-0000-7000-8000-000000000002", "text": null }
+      ]
+    },
+    {
+      "type": "sections",
+      "bookId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "texts": ["Capítulo 1", ""]
+    },
+    {
+      "type": "located",
+      "bookId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "id": "01920000-0000-7000-8000-000000000001",
+      "cfi": null
+    },
+    {
+      "type": "ordered",
+      "bookId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "ids": ["01920000-0000-7000-8000-000000000001"]
+    },
+    {
+      "type": "mark",
+      "bookId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "anchor": {
+        "cfi": "epubcfi(/6/4!/4/2,/1:0,/1:9)",
+        "quote": "Gradiente",
+        "before": "",
+        "after": "",
+        "chapter": ""
+      },
+      "style": "underline",
+      "note": false
+    },
+    {
+      "type": "markCommand",
+      "bookId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "id": "01920000-0000-7000-8000-000000000001",
+      "action": "remove"
+    },
+    {
+      "type": "searchResults",
+      "bookId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sequence": 3,
+      "chapter": "Capítulo 1",
+      "hits": [{ "cfi": "epubcfi(/6/4!/4/2,/1:0,/1:9)", "before": "o ", "found": "gradiente", "after": " desce" }]
+    },
+    {
+      "type": "searchProgress",
+      "bookId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sequence": 3,
+      "percent": 50
+    },
+    {
+      "type": "searchDone",
+      "bookId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sequence": 3,
+      "truncated": false
+    },
+    {
+      "type": "external",
+      "bookId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "url": "https://example.org/a"
+    },
+    { "type": "key", "key": "t", "ctrl": false, "shift": false }
+  ]
+}

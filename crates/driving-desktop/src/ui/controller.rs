@@ -12,6 +12,7 @@ use kernel::{NoteId, Sha256, SpaceId};
 use notes::{NoteError, Title};
 use spaces::{SpaceError, SpaceKind};
 
+use super::backup::Reverting;
 use super::cards::CardForm;
 use super::reading::{Reader, SharedAccess};
 use super::review::Session;
@@ -44,6 +45,7 @@ pub enum Screen {
     Review,
     Search,
     Settings,
+    Backup,
     Space(SpaceId),
     Note(NoteId),
     Library(SpaceId),
@@ -113,6 +115,7 @@ pub struct Ctl {
     pub(crate) reader_bridge: Signal<Option<document::Eval>>,
     pub(crate) importing: Signal<Option<Importing>>,
     pub(crate) removing: Signal<Option<Removing>>,
+    pub(super) reverting: Signal<Option<Reverting>>,
 }
 
 pub fn focus(event: MountedEvent) {
@@ -153,6 +156,7 @@ impl Ctl {
             reader_bridge: Signal::new(None),
             importing: Signal::new(None),
             removing: Signal::new(None),
+            reverting: Signal::new(None),
         }
     }
 
@@ -398,6 +402,10 @@ impl Ctl {
             "f" => self.open_search(),
             "escape" => {
                 if self.close_reader_layer() || self.keep_book() {
+                } else if self.screen() == Screen::Backup {
+                    if !self.close_backup_layer() {
+                        self.request(Action::Go(Screen::Settings));
+                    }
                 } else if let Screen::Book(space, _) = self.screen() {
                     self.request(Action::Go(Screen::Library(space)));
                 } else if let Screen::Library(space) = self.screen() {
@@ -694,6 +702,7 @@ impl Ctl {
     fn go(mut self, screen: Screen) {
         self.notice.set(None);
         self.removing.set(None);
+        self.reverting.set(None);
         if let Screen::Note(id) = screen {
             self.load(id);
             return;
@@ -733,6 +742,7 @@ impl Ctl {
                 self.start_session(scope, back);
                 return;
             }
+            Screen::Backup => self.module.set(Screen::Settings),
             module => self.module.set(module),
         }
         if let Screen::Cards(space) = screen {
@@ -847,6 +857,9 @@ impl Ctl {
                 self.services().journal.record("settings.save", Subject::App, "storage");
             }
         }
+        // The window leaves first: closing may wait for a backup to let go of the Drive.
+        window.set_visible(false);
+        self.backup_host().shutdown();
         self.services().journal.record("app.close", Subject::App, "ok");
         window.set_close_behavior(WindowCloseBehaviour::WindowCloses);
         window.close();

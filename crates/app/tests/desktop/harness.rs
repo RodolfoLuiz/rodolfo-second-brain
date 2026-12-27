@@ -82,6 +82,7 @@ impl Home {
     pub fn command(&self) -> Command {
         let mut command = Command::new(env!("CARGO_BIN_EXE_rodolfo-second-brain"));
         command.arg("--home").arg(self.path()).env("BRAIN_TEST_DEBUG_PORT", "1");
+        command.env("BRAIN_TEST_MEMORY_VAULT", "1");
         command
     }
 }
@@ -104,6 +105,12 @@ impl Session {
         let reply = self.exchange(method, params);
         assert!(reply["error"].is_null(), "{method}: {}", reply["error"]);
         reply["result"].clone()
+    }
+
+    pub fn post(&mut self, method: &str, params: Value) {
+        self.next += 1;
+        let request = json!({ "id": self.next, "method": method, "params": params });
+        self.socket.send(Message::text(request.to_string())).expect("send");
     }
 
     // For nodes that may vanish between two calls, while the page turns.
@@ -166,8 +173,26 @@ fn session(port: u16, prefix: &str) -> Option<Session> {
     Some(session)
 }
 
+fn attach(announced: &Path) -> (u16, Session) {
+    let port = wait_for("the debugging port", || {
+        let text = std::fs::read_to_string(announced).ok()?;
+        text.lines().next()?.parse().ok()
+    });
+    let page = wait_for("the window", || session(port, "http://dioxus.index.html"));
+    (port, page)
+}
+
+fn alive(pid: u32) -> bool {
+    let filter = format!("PID eq {pid}");
+    let listed = Command::new("tasklist").args(["/NH", "/FI", &filter]).output();
+    let listed = listed.expect("tasklist").stdout;
+    String::from_utf8_lossy(&listed).contains("rodolfo-second-brain")
+}
+
 pub struct App {
     child: Child,
+    // The process the app started itself after a restore; the test owns it too.
+    successor: Option<u32>,
     port: u16,
     pub page: Session,
     frame: Option<Session>,
@@ -182,21 +207,47 @@ impl App {
         let announced = home.path().join("webview").join("EBWebView").join("DevToolsActivePort");
         let _ = std::fs::remove_file(&announced);
         let child = command.spawn().expect("app");
-        let port = wait_for("the debugging port", || {
-            let text = std::fs::read_to_string(&announced).ok()?;
-            text.lines().next()?.parse().ok()
-        });
-        let page = wait_for("the window", || session(port, "http://dioxus.index.html"));
-        let mut app = Self {
+        let (port, page) = attach(&announced);
+        let app = Self {
             child,
+            successor: None,
             port,
             page,
             frame: None,
         };
+        app.settled()
+    }
+
+    fn settled(mut self) -> Self {
+        let app = &mut self;
         app.wait("document.querySelector('.page, .note-head') !== null");
         // The browser drops keys sent before the first paint.
         app.wait("performance.getEntriesByType('paint').length > 0");
-        app
+        self
+    }
+
+    // Runs what makes the app start itself again, and follows the new process.
+    pub fn relaunched(mut self, home: &Home, confirm: impl FnOnce(&mut Self)) -> Self {
+        let announced = home.path().join("webview").join("EBWebView").join("DevToolsActivePort");
+        let _ = std::fs::remove_file(&announced);
+        let parent = self.pid();
+        confirm(&mut self);
+        wait_for("the old process to leave", || self.exited().then_some(()));
+        let successor = wait_for("the new process", || {
+            let filter = format!("ParentProcessId={parent} AND Name='rodolfo-second-brain.exe'");
+            let script = format!("(Get-CimInstance Win32_Process -Filter \"{filter}\").ProcessId");
+            let shell = Command::new("powershell")
+                .args(["-NoProfile", "-Command", &script])
+                .output();
+            String::from_utf8_lossy(&shell.expect("powershell").stdout)
+                .trim()
+                .parse()
+                .ok()
+        });
+        self.successor = Some(successor);
+        (self.port, self.page) = attach(&announced);
+        self.frame = None;
+        self.settled()
     }
 
     pub fn ready(home: &Home) -> Self {
@@ -210,7 +261,7 @@ impl App {
     }
 
     pub fn pid(&self) -> u32 {
-        self.child.id()
+        self.successor.unwrap_or_else(|| self.child.id())
     }
 
     pub fn wait(&mut self, condition: &str) {
@@ -256,6 +307,13 @@ impl App {
 
     pub fn enter(&mut self) {
         self.dispatch("Enter", "Enter", 13, "\r", 0);
+    }
+
+    // For an Enter that closes the window: the page may be gone before it answers.
+    pub fn enter_and_leave(&mut self) {
+        let down = json!({ "type": "keyDown", "key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13,
+            "text": "\r" });
+        self.page.post("Input.dispatchKeyEvent", down);
     }
 
     pub fn tab(&mut self) {
@@ -417,7 +475,7 @@ impl App {
     // Without /F, taskkill posts WM_CLOSE: the same path as the window's close button.
     pub fn ask_to_close(&mut self) {
         let status = Command::new("taskkill")
-            .args(["/PID", &self.child.id().to_string()])
+            .args(["/PID", &self.pid().to_string()])
             .stdout(std::process::Stdio::null())
             .status()
             .expect("taskkill");
@@ -425,7 +483,10 @@ impl App {
     }
 
     pub fn exited(&mut self) -> bool {
-        self.child.try_wait().expect("wait").is_some()
+        match self.successor {
+            Some(pid) => !alive(pid),
+            None => self.child.try_wait().expect("wait").is_some(),
+        }
     }
 
     pub fn close(mut self) {
@@ -440,6 +501,9 @@ impl App {
 
 impl Drop for App {
     fn drop(&mut self) {
+        if let Some(pid) = self.successor.filter(|pid| alive(*pid)) {
+            let _ = Command::new("taskkill").args(["/F", "/PID", &pid.to_string()]).output();
+        }
         let _ = self.child.kill();
         let _ = self.child.wait();
     }

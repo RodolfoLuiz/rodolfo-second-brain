@@ -1,11 +1,17 @@
+mod backup;
 mod compose;
 mod data;
+mod google_setup;
 mod mcp;
 mod reach;
 mod studies;
 
+pub use backup::{BackupCenter, BackupParts, GoogleSetup, Waits};
 pub use compose::{Layout, compose, home_folder, log_panics_without_their_message, webview_overrides};
 pub use data::{DataError, open_data};
 pub use mcp::{Mcp, compose_mcp};
 pub use reach::{ReadingStudies, SpacesReach};
 pub use studies::CardStudies;
+
+// Set on the process started after a restore, which waits for the old one to leave.
+pub const RELAUNCHED: &str = "BRAIN_RELAUNCH";

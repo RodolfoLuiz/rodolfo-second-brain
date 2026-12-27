@@ -6,6 +6,7 @@ use kernel::{BlobStore, Clock, IdGenerator, SettingStore};
 use notes::{ExportTarget, NoteRepository, Notes, Ports, SpaceReach};
 use spaces::{SpaceRepository, Spaces};
 
+use crate::backup_host::BackupHost;
 use crate::journal::Journal;
 use crate::library::Library;
 
@@ -23,6 +24,7 @@ pub struct Services {
     pub cards: Arc<dyn CardRepository>,
     pub studies: Arc<dyn Studies>,
     pub scheduler: Arc<dyn Scheduler>,
+    pub backup: Arc<dyn BackupHost>,
 }
 
 impl Services {

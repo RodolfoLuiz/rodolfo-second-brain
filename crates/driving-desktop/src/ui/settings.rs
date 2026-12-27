@@ -1,7 +1,7 @@
 use dioxus::prelude::*;
 
 use super::controller::focus;
-use super::{Boot, Ctl};
+use super::{Action, Boot, Ctl, Screen};
 
 const SHORTCUTS: [(&str, &str); 22] = [
     ("Ctrl+1 a Ctrl+5", "Estudos, Projetos, Revisão, Busca e Configurações"),
@@ -53,6 +53,11 @@ pub fn Settings() -> Element {
                         option { key: "{pixels}", value: "{pixels}", selected: current == pixels, "{name}" }
                     }
                 }
+            }
+            h2 { "Backup" }
+            div { class: "row",
+                button { id: "open-backup", onclick: move |_| ctl.request(Action::Go(Screen::Backup)),
+                    "Backup e restauração" }
             }
             h2 { "Atalhos" }
             dl {

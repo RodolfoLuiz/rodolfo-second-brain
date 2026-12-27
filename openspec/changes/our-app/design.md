@@ -109,7 +109,7 @@ Migrações são numeradas e só avançam (`rusqlite_migration`). Antes de migra
 | 007 | 6 | `card_image` |
 | 008 | 7 | `project_item`, `repo_link` |
 | 009 | 8 | `calendar_source`, `class_rule`, `class_event` |
-| 010 | 9 | `model_evaluation` |
+| 010 | 9 | `model_evaluation`, `model_activation`, `model_option` |
 
 Toda tabela de conteúdo tem `space_id NOT NULL`. `memory_model` não tem, porque guarda versões imutáveis de parâmetros, sem conteúdo, e o modelo geral vale para vários estudos. `book` também não: é o arquivo compartilhado, e o vínculo com cada estudo fica em `study_book`. `embedding_model` e `eval_run` também não, porque não guardam conteúdo. `chunk_fts_<n>` (uma por espaço) e `chunk_vec_<m>` (uma por modelo) são criadas na primeira escrita, e a conferência de um backup aceita só as que o próprio banco declara em `chunk_space` e `embedding_model`. `review_log` tem gatilhos que recusam UPDATE e DELETE. Desfazer é um novo registro que aponta para o anterior.
 
@@ -278,6 +278,7 @@ openspec/  specs e changes
 - **[Injeção de instruções por livros e notas]** → sem ferramentas nativas, MCP com escopo de um estudo e só rascunhos.
 - **[Poucos dados para o modelo adaptativo]** → limites mínimos, intervalo de confiança e modelo geral como etapa intermediária.
 - **[Change grande demais]** → fases em ordem, cada uma verificável, com revisão das seguintes.
+- **[Treino do FSRS que não termina]** → visto uma vez, sem causa conhecida; o treino roda em um processo próprio, só com números, encerrado em 120 s, e uma nova tentativa espera um dia.
 - **[Migração com `rodolfo-second-brain-mcp` aberto]** → só o app migra; o `rodolfo-second-brain-mcp` recusa versão diferente da sua.
 
 ## Migration Plan

@@ -39,11 +39,15 @@ impl Ctl {
     // The exchange swaps the database under every thread still using it.
     fn exchange_data(self, run: impl FnOnce(&dyn BackupHost) -> Result<(), String>) {
         let host = self.backup_host();
-        let done = if self.working() {
+        let tuning = self.services().tuning.clone();
+        // Held until the app restarts, so that no training starts over the data being swapped.
+        let hold = tuning.hold();
+        let done = if self.working() || hold.is_none() {
             host.discard();
             Err(
-                "Há cards sendo gerados, livros sendo importados, conteúdo sendo indexado para a busca ou a agenda \
-                 sendo lida: espere terminar, ou cancele, antes de trocar os dados."
+                "Há cards sendo gerados, livros sendo importados, conteúdo sendo indexado para a busca, a agenda \
+                 sendo lida ou o modelo de memória sendo ajustado: espere terminar, ou cancele, antes de trocar os \
+                 dados."
                     .to_owned(),
             )
         } else {
@@ -54,6 +58,7 @@ impl Ctl {
             return;
         }
         self.calendar_host().shutdown();
+        tuning.shutdown();
         host.shutdown();
         host.relaunch();
         self.services().journal.record("app.close", Subject::App, "relaunch");

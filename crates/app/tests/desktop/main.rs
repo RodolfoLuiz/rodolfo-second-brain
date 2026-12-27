@@ -13,6 +13,7 @@ mod indexing;
 mod injection;
 mod leftovers;
 mod llm;
+mod memory;
 mod notes;
 mod origins;
 mod projects;

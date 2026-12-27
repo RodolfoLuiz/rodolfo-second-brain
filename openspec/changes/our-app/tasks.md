@@ -111,11 +111,11 @@ Já se sabe que dependem do usuário: 4.6 e 8.3 (credenciais do Google), 6.10 (p
 
 ## 9. Frequência adaptativa
 
-- [ ] 9.1 Implementar em `cards` os três níveis de modelo, o prazo de 30 dias, os mínimos e o histórico de versões (`adaptive-scheduling`). Verificar: testes dos cenários com relógio falso.
-- [ ] 9.2 Implementar o treino e a comparação da decisão 12 em `adapter-fsrs`, com corte temporal e bootstrap por card. Verificar: nenhuma revisão posterior ao corte entra no treino, inclusive de outros estudos.
-- [ ] 9.3 Validar com simulações de usuários de memória conhecida. Verificar: com memória diferente do padrão e dados suficientes, o candidato é ativado; com memória igual ao padrão, a ativação indevida ocorre em no máximo 5% das simulações.
-- [ ] 9.4 Implementar a migração 010, a ativação sem mudar datas, a reversão e a execução em segundo plano. Verificar: fila de hoje idêntica antes e depois da ativação e reversão sem perda de histórico.
-- [ ] 9.5 Implementar a tela do modelo e as sugestões de retenção com carga estimada. Verificar: três valores exibidos e nenhum aplicado sem confirmação.
+- [x] 9.1 Implementar em `cards` os três níveis de modelo, o prazo de 30 dias, os mínimos e o histórico de versões (`adaptive-scheduling`). Verificar: testes dos cenários com relógio falso.
+- [x] 9.2 Implementar o treino e a comparação da decisão 12 em `adapter-fsrs`, com corte temporal e bootstrap por card. Verificar: nenhuma revisão posterior ao corte entra no treino, inclusive de outros estudos.
+- [x] 9.3 Validar com simulações de usuários de memória conhecida. Verificar: com memória diferente do padrão e dados suficientes, o candidato é ativado; com memória igual ao padrão, a ativação indevida ocorre em no máximo 5% das simulações.
+- [x] 9.4 Implementar a migração 010, a ativação sem mudar datas, a reversão e a execução em segundo plano. Verificar: fila de hoje idêntica antes e depois da ativação e reversão sem perda de histórico.
+- [x] 9.5 Implementar a tela do modelo e as sugestões de retenção com carga estimada. Verificar: três valores exibidos e nenhum aplicado sem confirmação.
 
 ## 10. Substituição do Obsidian e do Anki
 

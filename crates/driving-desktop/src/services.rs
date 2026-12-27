@@ -15,6 +15,7 @@ use crate::calendar_host::CalendarHost;
 use crate::journal::Journal;
 use crate::library::Library;
 use crate::model_host::ModelHost;
+use crate::tuning_host::TuningCenter;
 
 pub struct ProjectParts {
     pub repository: Arc<dyn ProjectRepository>,
@@ -53,6 +54,7 @@ pub struct Services {
     pub assistant: Assistant,
     pub card_images: Arc<dyn cards::CardImages>,
     pub model: Arc<dyn ModelHost>,
+    pub tuning: TuningCenter,
 }
 
 impl Services {
@@ -89,6 +91,7 @@ impl Services {
             clock: self.clock.as_ref(),
             ids: self.ids.as_ref(),
         })
+        .with_models(self.tuning.models())
     }
 
     pub fn card_image(&self, space: SpaceId, hash: Sha256) -> Option<(ImageType, Vec<u8>)> {

@@ -9,6 +9,7 @@ mod drafts;
 mod evaluation;
 mod lists;
 mod llm;
+mod memory;
 mod model;
 mod note;
 mod origin;
@@ -114,6 +115,7 @@ fn Shell(services: controller::Handle) -> Element {
             ctl.inform(notice);
         }
         host.start_daily();
+        ctl.services().tuning.start();
         ctl.index(true);
     });
     use_wry_event_handler(move |event, _| {
@@ -153,6 +155,7 @@ fn Shell(services: controller::Handle) -> Element {
                     Screen::Book(..) => rsx! { book::BookView {} },
                     Screen::Cards(id) => rsx! { cards::CardList { key: "{id}", id } },
                     Screen::Stats(id) => rsx! { cards::Statistics { key: "{id}", id } },
+                    Screen::Memory(id) => rsx! { memory::MemoryModel { key: "{id}", id } },
                     Screen::Session(_) => rsx! { review::SessionHead {} },
                     Screen::Sync(id) => rsx! { sync::SyncView { key: "{id}", id } },
                     Screen::Drafts(id) => rsx! { drafts::DraftList { key: "{id}", id } },

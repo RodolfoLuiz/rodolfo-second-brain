@@ -45,6 +45,13 @@ fn acquire(root: &Path) -> std::io::Result<Option<Instance>> {
 }
 
 fn main() -> ExitCode {
+    // Before anything else: the training process opens no data, log nor window.
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|argument| argument == app::TRAINER_ARGUMENT)
+    {
+        return app::serve_training(std::io::stdin().lock(), std::io::stdout().lock());
+    }
     let overrides = webview_overrides(std::env::vars_os().map(|(name, _)| name));
     if !cfg!(debug_assertions) && !overrides.is_empty() {
         return start_again_without(&overrides);
@@ -72,10 +79,11 @@ fn main() -> ExitCode {
     };
     log.line("app.start ok");
     let startup = compose(&layout, log.clone());
-    if let Ok(services) = &startup
-        && services.assistant.recover().is_err()
-    {
-        log.line("sync.recover failed");
+    if let Ok(services) = &startup {
+        if services.assistant.recover().is_err() {
+            log.line("sync.recover failed");
+        }
+        services.tuning.recover();
     }
     run(Launch {
         startup,

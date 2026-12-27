@@ -4,10 +4,11 @@ use std::time::Duration;
 use kernel::{CardId, Clock, IdGenerator, ReviewId, SourceRef, SpaceId};
 use time::OffsetDateTime;
 
+use crate::tuning::resolve;
 use crate::{
-    Answer, Card, CardContent, CardError, CardRepository, CardState, Commit, Due, Entry, Interval, LogEntry,
-    MemoryModel, Observed, Presentation, Queue, QueueItem, Rating, Scheduler, Scope, Stats, Studies, StudyDay,
-    StudyOptions, StudyState, UnitId, next_rollover, plan, replay,
+    Answer, Card, CardContent, CardError, CardRepository, CardRepositoryError, CardState, Commit, Due, Entry, Interval,
+    LogEntry, MemoryModel, ModelRepository, Observed, Presentation, Queue, QueueItem, Rating, Scheduler, Scope, Stats,
+    Studies, StudyDay, StudyOptions, StudyState, TuningError, UnitId, next_rollover, plan, replay,
 };
 
 const PRESENTATION_LIMIT: time::Duration = time::Duration::hours(1);
@@ -31,11 +32,20 @@ pub struct Ports<'a> {
 #[derive(Clone, Copy)]
 pub struct Cards<'a> {
     ports: Ports<'a>,
+    models: Option<&'a dyn ModelRepository>,
 }
 
 impl<'a> Cards<'a> {
     pub fn new(ports: Ports<'a>) -> Self {
-        Self { ports }
+        Self { ports, models: None }
+    }
+
+    // Without it, answers use the default model.
+    pub fn with_models(self, models: &'a dyn ModelRepository) -> Self {
+        Self {
+            models: Some(models),
+            ..self
+        }
     }
 
     pub fn create(&self, space: SpaceId, content: CardContent, source: Option<SourceRef>) -> Result<Card, CardError> {
@@ -161,7 +171,7 @@ impl<'a> Cards<'a> {
             return Err(CardError::NotDue);
         }
         let history = self.ports.repository.unit_history(space, unit)?;
-        let model = self.ports.scheduler.default_model();
+        let model = self.model(space)?;
         let options = self.ports.repository.options(space)?.unwrap_or_default();
         // A state left by another model version is rebuilt from the history under the current one.
         let rebuilt = match &state {
@@ -251,7 +261,7 @@ impl<'a> Cards<'a> {
             entry: Entry::Undo { answer: last.id },
         };
         history.push(entry.clone());
-        let model = self.ports.scheduler.default_model();
+        let model = self.model(last.space)?;
         let state = replay(self.ports.scheduler, &model, &history)?;
         self.ports.repository.record(Commit {
             entry: &entry,
@@ -265,12 +275,19 @@ impl<'a> Cards<'a> {
     pub fn recalculate(&self, space: SpaceId, model: &MemoryModel) -> Result<usize, CardError> {
         self.writable(space)?;
         let mut changed = 0;
-        for (unit, _) in self.ports.repository.states(space)? {
+        for (unit, state) in self.ports.repository.states(space)? {
+            if state.model == model.id {
+                continue;
+            }
             let history = self.ports.repository.unit_history(space, unit)?;
             if let Some(state) = replay(self.ports.scheduler, model, &history)? {
                 let seq = history.len() as u64;
-                self.ports.repository.save_state(space, unit, seq, &state, model)?;
-                changed += 1;
+                match self.ports.repository.save_state(space, unit, seq, &state, model) {
+                    Ok(()) => changed += 1,
+                    // Answered meanwhile: that answer already left a newer state.
+                    Err(CardRepositoryError::Conflict) => {}
+                    Err(error) => return Err(error.into()),
+                }
             }
         }
         Ok(changed)
@@ -317,6 +334,17 @@ impl<'a> Cards<'a> {
             observed: (observed.total > 0).then_some(observed),
             load,
         })
+    }
+
+    fn model(&self, space: SpaceId) -> Result<MemoryModel, CardError> {
+        let Some(models) = self.models else {
+            return Ok(self.ports.scheduler.default_model());
+        };
+        match resolve(models, self.ports.repository, self.ports.scheduler, space) {
+            Ok(version) => Ok(version.model),
+            Err(TuningError::Cards(error)) => Err(error),
+            Err(other) => Err(CardError::Repository(CardRepositoryError::Storage(other.to_string()))),
+        }
     }
 
     fn now(&self) -> OffsetDateTime {

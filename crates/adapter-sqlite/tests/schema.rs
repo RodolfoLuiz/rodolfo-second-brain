@@ -102,6 +102,9 @@ fn migracoes_criam_as_tabelas_estritas_do_design() {
             "graph_node",
             "job",
             "memory_model",
+            "model_activation",
+            "model_evaluation",
+            "model_option",
             "note",
             "note_link",
             "note_tag",
@@ -120,7 +123,7 @@ fn migracoes_criam_as_tabelas_estritas_do_design() {
     );
     assert_eq!(
         fixture.strings("SELECT CAST(user_version AS TEXT) FROM pragma_user_version"),
-        ["9"]
+        ["10"]
     );
 }
 
@@ -143,6 +146,9 @@ fn toda_tabela_de_conteudo_exige_space_id() {
         "graph_edge",
         "graph_node",
         "job",
+        "model_activation",
+        "model_evaluation",
+        "model_option",
         "note",
         "note_link",
         "note_tag",
@@ -356,4 +362,26 @@ fn so_o_realce_tem_cor() {
     fixture.refused(&annotation(ANNOTATION, ML, "highlight", "'black'"));
     fixture.refused(&annotation(ANNOTATION, ML, "strike", "NULL"));
     fixture.ok(&annotation(ANNOTATION, ML, "highlight", "'yellow'"));
+}
+
+#[test]
+fn historico_de_modelos_e_so_de_inclusao() {
+    let fixture = fixture();
+    fixture.ok("INSERT INTO memory_model VALUES ('padrao', 'fsrs-7', '1', 1)");
+    fixture.ok(&format!(
+        "INSERT INTO model_evaluation VALUES \
+         (1, '{ML}', 1, 1, 400, 400, 100, 'padrao', 0.4, 0.4, 0, -1, 1, 0.4, 0, -1, 1, NULL)"
+    ));
+    fixture.ok(&format!(
+        "INSERT INTO model_activation VALUES (1, '{ML}', 1, 'pinned', 'padrao', 'default', 'padrao', 'default')"
+    ));
+
+    for table in ["model_evaluation", "model_activation"] {
+        fixture.refused(&format!("UPDATE {table} SET at = 2"));
+        fixture.refused(&format!("DELETE FROM {table}"));
+        fixture.refused(&format!("INSERT OR REPLACE INTO {table} SELECT * FROM {table}"));
+    }
+    fixture.refused(&format!(
+        "INSERT INTO model_activation VALUES (2, '{ML}', 1, 'pinned', 'outro', 'default', 'padrao', 'default')"
+    ));
 }

@@ -551,16 +551,46 @@ fn the_brain_migration_copies_the_data_first_and_an_older_reader_waits_for_it() 
     drop(old);
     assert!(matches!(
         Database::open_held(&path),
-        Err(OpenError::OlderVersion { found: 5, supported: 9 })
+        Err(OpenError::OlderVersion {
+            found: 5,
+            supported: 10
+        })
     ));
 
     let upgraded = Database::open(&path).expect("upgrade");
 
-    assert_eq!(version(&upgraded.connection()), 9);
+    assert_eq!(version(&upgraded.connection()), 10);
     assert_eq!(count(&upgraded.connection(), "chunk"), 0);
     let copies = backups(&path);
     assert_eq!(copies.len(), 1);
     assert!(copies[0].to_string_lossy().contains(".v5."));
     let copy = Connection::open(&copies[0]).expect("backup");
     assert_eq!((version(&copy), count(&copy, "setting")), (5, 1));
+}
+
+#[test]
+fn a_migracao_010_preserva_os_estudos_e_cria_a_copia() {
+    let (_dir, path) = scratch();
+    let space = "0190b8a4-7c2e-7f31-9a4b-000000000001";
+    let old = open(&path, &MIGRATIONS[..9]);
+    old.connection()
+        .execute_batch(&format!(
+            "INSERT INTO space VALUES ('{space}', 'study', 'ML', 'ml', 0);
+             INSERT INTO study_option VALUES ('{space}', 0.9, 20, 600);
+             INSERT INTO memory_model VALUES ('padrao', 'fsrs-7', '1', 1);"
+        ))
+        .expect("seed");
+    drop(old);
+
+    let upgraded = Database::open(&path).expect("upgrade");
+
+    for table in ["space", "study_option", "memory_model"] {
+        assert_eq!(count(&upgraded.connection(), table), 1, "{table}");
+    }
+    for table in ["model_option", "model_evaluation", "model_activation"] {
+        assert_eq!(count(&upgraded.connection(), table), 0, "{table}");
+    }
+    let copies = backups(&path);
+    assert_eq!(copies.len(), 1);
+    assert!(copies[0].to_string_lossy().contains(".v9."));
 }

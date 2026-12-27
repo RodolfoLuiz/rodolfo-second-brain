@@ -12,16 +12,18 @@ mod reach;
 mod studies;
 #[cfg(debug_assertions)]
 mod test_model;
+mod training;
 
 pub use backup::{BackupCenter, BackupParts, GoogleSetup, Waits};
 pub use calendar::CalendarCenter;
 pub use classes::{LiveClassNotes, SpacesClasses};
-pub use compose::{Layout, compose, home_folder, log_panics_without_their_message, webview_overrides};
+pub use compose::{Layout, LogJournal, compose, home_folder, log_panics_without_their_message, webview_overrides};
 pub use data::{DataError, open_data};
 pub use mcp::{Mcp, compose_mcp};
 pub use projects::{LiveProjectNotes, SpacesProjects};
 pub use reach::{ReadingStudies, SpacesReach};
 pub use studies::CardStudies;
+pub use training::{IsolatedTrainer, TRAINER_ARGUMENT, serve_training};
 
 // Set on the process started after a restore, which waits for the old one to leave.
 pub const RELAUNCHED: &str = "BRAIN_RELAUNCH";

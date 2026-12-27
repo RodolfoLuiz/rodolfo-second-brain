@@ -760,3 +760,13 @@ form.options p {
 #rules details ul {
   margin: 4px 0;
 }
+
+#retention-options {
+  border-collapse: collapse;
+}
+
+#retention-options th,
+#retention-options td {
+  padding: 4px 24px 4px 0;
+  text-align: left;
+}

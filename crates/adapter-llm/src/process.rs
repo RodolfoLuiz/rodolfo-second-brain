@@ -9,6 +9,7 @@ use process_wrap::std::{ChildWrapper, CommandWrap, CreationFlags, JobObject, Kil
 use sync::{CancelToken, ProviderError};
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+const BELOW_NORMAL_PRIORITY: u32 = 0x0000_4000;
 const POLL: Duration = Duration::from_millis(10);
 const MAX_ERROR_BYTES: usize = 64 * 1024;
 
@@ -35,17 +36,40 @@ fn drain(mut from: impl Read + Send + 'static, limit: usize, flood: Arc<AtomicBo
 }
 
 // Closing the job kills the whole tree, also if this process dies.
-fn spawn(command: Command) -> io::Result<Box<dyn ChildWrapper>> {
+fn spawn(command: Command, priority: u32) -> io::Result<Box<dyn ChildWrapper>> {
     let mut wrapped = CommandWrap::from(command);
     wrapped
-        .wrap(CreationFlags(CREATE_NO_WINDOW))
+        .wrap(CreationFlags(CREATE_NO_WINDOW | priority))
         .wrap(JobObject)
         .wrap(KillOnDrop);
     wrapped.spawn()
 }
 
 pub(crate) fn run(
+    command: Command,
+    input: Vec<u8>,
+    limit: usize,
+    timeout: Duration,
+    cancel: &CancelToken,
+) -> Result<Finished, ProviderError> {
+    run_at(command, 0, input, limit, timeout, cancel)
+}
+
+// The child outlives neither the deadline nor this process.
+pub fn run_in_background(
+    command: Command,
+    input: Vec<u8>,
+    limit: usize,
+    timeout: Duration,
+    cancel: &CancelToken,
+) -> Result<(bool, Vec<u8>), ProviderError> {
+    let finished = run_at(command, BELOW_NORMAL_PRIORITY, input, limit, timeout, cancel)?;
+    Ok((finished.status.success(), finished.stdout))
+}
+
+fn run_at(
     mut command: Command,
+    priority: u32,
     input: Vec<u8>,
     limit: usize,
     timeout: Duration,
@@ -58,7 +82,7 @@ pub(crate) fn run(
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let mut child = spawn(command).map_err(|_| ProviderError::Unavailable)?;
+    let mut child = spawn(command, priority).map_err(|_| ProviderError::Unavailable)?;
     let flood = Arc::new(AtomicBool::new(false));
     let ignored = Arc::new(AtomicBool::new(false));
     let stdout = child.stdout().take().map(|out| drain(out, limit, Arc::clone(&flood)));

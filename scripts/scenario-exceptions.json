@@ -11,36 +11,9 @@
     "backup-restore/Sem espaço no Drive",
     "backup-restore/Usuário sem Google"
   ],
-  "5.1": [
-    "card-authoring/Card sem origem",
-    "card-authoring/Lote com erro parcial",
-    "card-authoring/Excesso de cards",
-    "card-authoring/Pergunta idêntica",
-    "card-authoring/Duplicata em outro estudo"
-  ],
-  "5.4": [
-    "card-authoring/Consultar orientações",
-    "mcp-access/Espaço não autorizado",
-    "mcp-access/Conexão sem escopo",
-    "mcp-access/Espaço não indicado",
-    "mcp-access/Proposta recusada",
-    "mcp-access/Escritas simultâneas"
-  ],
-  "5.5": [
-    "mcp-access/Leitura de notas na geração",
-    "llm-providers/Tempo esgotado"
-  ],
   "5.7": [
     "llm-providers/Claude Code ausente",
     "llm-providers/Primeiro uso"
-  ],
-  "5.8": [
-    "card-authoring/Mesma proposta por caminhos diferentes",
-    "knowledge-spaces/Gerar cards em estudo ligado",
-    "llm-providers/Resposta inválida",
-    "study-sync/Alterar um parágrafo",
-    "study-sync/Nota alterada com cards em revisão",
-    "study-sync/Estudo ligado"
   ],
   "5.9": [
     "card-authoring/Aprovar com edição",
@@ -58,9 +31,6 @@
   ],
   "5.10": [
     "llm-providers/Instrução escondida em livro"
-  ],
-  "6.3": [
-    "knowledge-spaces/Ranking independente"
   ],
   "6.5": [
     "backup-restore/Restaurar em outro computador"

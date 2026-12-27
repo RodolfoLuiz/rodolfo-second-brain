@@ -7,6 +7,7 @@ publish.workspace = true
 
 [dependencies]
 backup.workspace = true
+brain.workspace = true
 cards.workspace = true
 kernel.workspace = true
 notes.workspace = true
@@ -14,6 +15,7 @@ reading.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 spaces.workspace = true
+sync.workspace = true
 time = { workspace = true, features = ["macros"] }
 uuid.workspace = true
 

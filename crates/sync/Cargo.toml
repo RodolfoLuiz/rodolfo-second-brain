@@ -1,0 +1,24 @@
+[package]
+name = "sync"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+cards.workspace = true
+kernel.workspace = true
+notes.workspace = true
+reading.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+time.workspace = true
+
+[dev-dependencies]
+testkit.workspace = true
+time = { workspace = true, features = ["macros"] }
+
+[lints]
+workspace = true

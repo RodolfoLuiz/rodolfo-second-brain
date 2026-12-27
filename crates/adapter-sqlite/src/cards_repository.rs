@@ -53,28 +53,7 @@ impl SqliteCards {
 
 impl CardRepository for SqliteCards {
     fn insert(&self, card: &Card) -> Outcome<()> {
-        let (kind, front, back) = content_columns(&card.content);
-        let sql = format!("INSERT INTO card ({CARD}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)");
-        self.database
-            .connection()
-            .execute(
-                &sql,
-                params![
-                    card.id.to_string(),
-                    card.space.to_string(),
-                    kind,
-                    front,
-                    back,
-                    card.source.as_ref().map(ToString::to_string),
-                    card.suspended,
-                    millis(card.created_at),
-                    millis(card.updated_at),
-                    card.deleted_at.map(millis),
-                    integer(card.revision),
-                ],
-            )
-            .map_err(translate)?;
-        Ok(())
+        insert_card(&self.database.connection(), card).map_err(translate)
     }
 
     fn update(&self, card: &Card, expected: u64) -> Outcome<()> {
@@ -112,8 +91,7 @@ impl CardRepository for SqliteCards {
     }
 
     fn cards(&self, space: SpaceId) -> Outcome<Vec<Card>> {
-        let sql = format!("SELECT {CARD} FROM card WHERE space_id = ?1 AND deleted_at IS NULL ORDER BY created_at, id");
-        self.query(&sql, [space.to_string()], read_card)
+        live_cards(&self.database.connection(), space).map_err(translate)
     }
 
     fn options(&self, space: SpaceId) -> Outcome<Option<StudyOptions>> {
@@ -224,6 +202,35 @@ impl CardRepository for SqliteCards {
             write_state(transaction, space, unit, state)
         })
     }
+}
+
+pub(crate) fn insert_card(connection: &Connection, card: &Card) -> rusqlite::Result<()> {
+    let (kind, front, back) = content_columns(&card.content);
+    let sql = format!("INSERT INTO card ({CARD}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)");
+    connection.execute(
+        &sql,
+        params![
+            card.id.to_string(),
+            card.space.to_string(),
+            kind,
+            front,
+            back,
+            card.source.as_ref().map(ToString::to_string),
+            card.suspended,
+            millis(card.created_at),
+            millis(card.updated_at),
+            card.deleted_at.map(millis),
+            integer(card.revision),
+        ],
+    )?;
+    Ok(())
+}
+
+pub(crate) fn live_cards(connection: &Connection, space: SpaceId) -> rusqlite::Result<Vec<Card>> {
+    let sql = format!("SELECT {CARD} FROM card WHERE space_id = ?1 AND deleted_at IS NULL ORDER BY created_at, id");
+    let mut statement = connection.prepare(&sql)?;
+    let rows = statement.query_map([space.to_string()], read_card)?;
+    rows.collect()
 }
 
 fn exists(connection: &Connection, sql: &str, params: impl Params) -> Outcome<bool> {
@@ -379,7 +386,7 @@ fn integer(value: u64) -> i64 {
     i64::try_from(value).unwrap_or(i64::MAX)
 }
 
-fn content_columns(content: &CardContent) -> (&'static str, &str, Option<&str>) {
+pub(crate) fn content_columns(content: &CardContent) -> (&'static str, &str, Option<&str>) {
     match content {
         CardContent::Basic { front, back } => ("basic", front, Some(back)),
         CardContent::Reversible { front, back } => ("reversible", front, Some(back)),
@@ -459,16 +466,20 @@ fn read_options(row: &Row<'_>) -> rusqlite::Result<StudyOptions> {
     })
 }
 
-fn read_card(row: &Row<'_>) -> rusqlite::Result<Card> {
-    let kind: String = row.get(2)?;
-    let front: String = row.get(3)?;
-    let back: Option<String> = row.get(4)?;
-    let content = match (kind.as_str(), back) {
+pub(crate) fn read_content(row: &Row<'_>, first: usize) -> rusqlite::Result<CardContent> {
+    let kind: String = row.get(first)?;
+    let front: String = row.get(first + 1)?;
+    let back: Option<String> = row.get(first + 2)?;
+    Ok(match (kind.as_str(), back) {
         ("basic", Some(back)) => CardContent::Basic { front, back },
         ("reversible", Some(back)) => CardContent::Reversible { front, back },
         ("cloze", None) => CardContent::Cloze { text: front },
-        _ => return Err(invalid(2)),
-    };
+        _ => return Err(invalid(first)),
+    })
+}
+
+fn read_card(row: &Row<'_>) -> rusqlite::Result<Card> {
+    let content = read_content(row, 2)?;
     let source = match row.get::<_, Option<String>>(5)? {
         None => None,
         Some(_) => Some(parsed(row, 5)?),

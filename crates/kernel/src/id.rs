@@ -85,5 +85,11 @@ typed_id!(
     TemplateId,
     AnnotationId,
     CardId,
-    ReviewId
+    ReviewId,
+    DraftId,
+    SyncRunId,
+    SyncItemId,
+    JobId,
+    ChunkId,
+    NodeId
 );

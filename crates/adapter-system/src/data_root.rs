@@ -143,6 +143,10 @@ impl DataRoot {
         }
     }
 
+    pub fn exchange_pending(&self) -> bool {
+        self.journal().exists()
+    }
+
     pub fn previous(&self) -> Result<Vec<BackupId>, AreaError> {
         let entries = match fs::read_dir(self.root.join(PREVIOUS)) {
             Ok(entries) => entries,

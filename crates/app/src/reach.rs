@@ -19,9 +19,9 @@ impl SpaceReach for SpacesReach<'_> {
     }
 }
 
-pub struct SpacesStudies(pub Arc<dyn SpaceRepository>);
+pub struct ReadingStudies(pub Arc<dyn SpaceRepository>);
 
-impl StudySpaces for SpacesStudies {
+impl StudySpaces for ReadingStudies {
     fn state(&self, space: SpaceId) -> Result<SpaceState, StudySpacesError> {
         match self.0.find(space) {
             Ok(Some(found)) => Ok(match (found.kind, found.archived) {

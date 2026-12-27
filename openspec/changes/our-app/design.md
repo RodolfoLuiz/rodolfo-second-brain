@@ -105,12 +105,12 @@ Migrações são numeradas e só avançam (`rusqlite_migration`). Antes de migra
 | 003 | 3 | `card`, `card_state`, `review_log`, `memory_model`, `study_option` |
 | 004 | 4 | `backup_run` |
 | 005 | 5 | `sync_run`, `sync_item`, `card_draft`, `job` |
-| 006 | 6 | `chunk`, `chunk_fts_<n>`, `embedding_model`, `chunk_vec_<m>`, `graph_node`, `graph_edge`, `eval_question`, `eval_run` |
+| 006 | 6 | `chunk_space`, `chunk`, `chunk_fts_<n>`, `embedding_model`, `chunk_vec_<m>`, `graph_node`, `graph_edge`, `eval_question`, `eval_run` |
 | 007 | 7 | `project_item`, `repo_link` |
 | 008 | 8 | `calendar_source`, `class_rule`, `class_event` |
 | 009 | 9 | `model_evaluation` |
 
-Toda tabela de conteúdo tem `space_id NOT NULL`. `memory_model` não tem, porque guarda versões imutáveis de parâmetros, sem conteúdo, e o modelo geral vale para vários estudos. `book` também não: é o arquivo compartilhado, e o vínculo com cada estudo fica em `study_book`. `review_log` tem gatilhos que recusam UPDATE e DELETE. Desfazer é um novo registro que aponta para o anterior.
+Toda tabela de conteúdo tem `space_id NOT NULL`. `memory_model` não tem, porque guarda versões imutáveis de parâmetros, sem conteúdo, e o modelo geral vale para vários estudos. `book` também não: é o arquivo compartilhado, e o vínculo com cada estudo fica em `study_book`. `embedding_model` e `eval_run` também não, porque não guardam conteúdo. `chunk_fts_<n>` (uma por espaço) e `chunk_vec_<m>` (uma por modelo) são criadas na primeira escrita, e a conferência de um backup aceita só as que o próprio banco declara em `chunk_space` e `embedding_model`. `review_log` tem gatilhos que recusam UPDATE e DELETE. Desfazer é um novo registro que aponta para o anterior.
 
 `unsafe_code = "forbid"` vale para todo o workspace, exceto `adapter-sqlite`, que usa `deny` com uma única permissão local para registrar o sqlite-vec.
 
@@ -133,15 +133,30 @@ pergunta --> FTS5 (50) --+
 ```
 
 - **Trechos:** divididos por título e parágrafo, com alvo de 300 a 500 tokens. O título da nota e o caminho dos títulos acompanham o trecho. Marcações de livro são trechos próprios.
-- **FTS5:** `unicode61` com `remove_diacritics 2`, por causa do português e do francês. A pergunta é escapada, sem expor a sintaxe do FTS.
+- **FTS5:** `unicode61` com `remove_diacritics 2`, por causa do português e do francês. A pergunta é escapada, sem expor a sintaxe do FTS: cada palavra vira uma frase entre aspas, as frases são unidas por OU (até 64), e o apóstrofo separa palavras. O título e o caminho dos títulos são indexados junto com o texto.
 - **Fusão:** RRF com k = 60, que não precisa de rótulos. Com o conjunto de avaliação pronto, comparar com combinação convexa, que [tende a generalizar melhor e exige poucos exemplos](https://arxiv.org/pdf/2210.11934).
 - **Grafo:** a expansão tem um salto. A literatura mostra ganho em perguntas de vários passos e [perda frequente nas diretas](https://arxiv.org/html/2506.05690v3); por isso começa desligada.
+- **Relações:** as que vêm do conteúdo do usuário (nota e tag, marcação e livro) contam como feitas por ele; só as extraídas por modelo são `llm`. Uma aresta nunca cruza espaços. Ligações entre notas de espaços ligados são lidas de `note_link`, com o escopo do momento.
+- **Espaços ligados:** a fusão usa a posição em cada espaço, sem preferir a origem. Reavaliar com o conjunto de perguntas (6.10).
 - **Regra de ativação:** ao menos 60 perguntas reais, com 15 ou mais por idioma. O recurso liga se o nDCG@10 subir com intervalo de confiança de 95% (bootstrap por pergunta) acima de zero e o p95 ficar abaixo de 1,5 s.
 - **Vizinho aproximado:** não usado. A busca exata basta para volume pessoal e preserva a precisão. Os índices ANN do sqlite-vec ainda estão em versão alfa.
+- **sqlite-vec:** `0.1.9`, a última estável em 27/12/2026 (a `0.1.10` é alfa), compilada junto com o SQLite do `rusqlite` 0.43.0. Distância de cosseno, `space_id` como partition key, até 8192 dimensões e 4096 vizinhos por consulta. O registro da extensão é o único `unsafe` do workspace.
 
 ### 8. Modelos locais
 
-BGE-M3 (1024 dimensões) para embeddings e bge-reranker-v2-m3 como reranker, via `fastembed`. Comparar com Qwen3-Embedding-0.6B e EmbeddingGemma-300M no conjunto de avaliação antes de fixar o padrão. A GPU usa DirectML quando disponível, com retorno automático à CPU. A variante quantizada do BGE-M3 no `fastembed` é só para CPU. Memória e latência precisam ser medidas na máquina alvo.
+BGE-M3 (1024 dimensões) para embeddings e bge-reranker-v2-m3 como reranker, via `fastembed`. Comparar com Qwen3-Embedding-0.6B e EmbeddingGemma-300M no conjunto de avaliação antes de fixar o padrão. A GPU usa DirectML quando disponível, com retorno automático à CPU. Memória e latência precisam ser medidas na máquina alvo.
+
+Revisto em 27/12/2026, sem baixar modelos. A entrar no Cargo na 6.5: `fastembed` `=8.1.2` (Apache-2.0, Rust 1.88), que exige `ort` `=2.0.0-rc.15` (MIT ou Apache-2.0, ainda candidata, Rust 1.92) com a feature `directml`. O `ort` baixa o ONNX Runtime 1.31 já compilado durante o build.
+
+| Modelo | Como o `fastembed` o carrega | Dimensões | Arquivos principais | Licença no Hugging Face |
+|---|---|---|---|---|
+| BGE-M3 completo | `EmbeddingModel::BGEM3` (ONNX, `BAAI/bge-m3`) | 1024 | 2,27 GB | MIT |
+| BGE-M3 int8 | `Bgem3Model::BGEM3Q` (só CPU; `gpahal/bge-m3-onnx-int8`) | 1024 | 570 MB | MIT |
+| Reranker v2-m3 | `RerankerModel::BGERerankerV2M3` (`rozgo/bge-reranker-v2-m3`) | | 2,27 GB | não declarada na cópia ONNX |
+| EmbeddingGemma-300M | ONNX, completo ou Q4 | 768 | 1,23 GB ou 197 MB | Gemma, com termos próprios |
+| Qwen3-Embedding-0.6B | backend `candle` (feature `qwen3`), sem DirectML | 1024 | 1,19 GB | Apache-2.0 |
+
+Na 6.5, decidir antes de distribuir: a licença do reranker convertido, os termos do Gemma, se o Qwen3 vale um segundo backend (CPU apenas, nesta máquina) e a licença do `DirectML.dll`.
 
 Os modelos são carregados na primeira busca ou indexação. Cada modelo tem sua própria tabela de vetores, e a troca só acontece após a reindexação completa.
 
@@ -173,9 +188,25 @@ As regras de card vivem no contexto `cards` e são chamadas tanto pelo MCP quant
 
 *Alternativa:* o MCP conversar com o app aberto. Descartada porque exigiria o app aberto.
 
+O banco é aberto a cada chamada e fechado em seguida: assim o app pode migrar ou restaurar um backup com uma conexão aberta, e a versão é conferida sempre. Durante a chamada, uma trava compartilhada adia migrações. O servidor não migra nem recupera nada. Espaços ligados ampliam só a busca, nunca o que a conexão pode listar, ler ou escrever.
+
+Na geração do Sync, a tarefa vai ao servidor pelo ambiente do processo, que o modelo não altera, e `propose_cards` só aceita aquela origem. O servidor deixa um recibo quando recebe a proposta; sem ele, o trecho continua pendente, mesmo que a CLI termine com sucesso.
+
 ### 11. Sync
 
 Cada item tem um hash do conteúdo normalizado. O Sync monta a diferença, grava trechos no brain em transações curtas e enfileira a geração de cards por trecho. Rascunhos carregam o id da execução; se um trecho falha, seus rascunhos são descartados e ele volta a pendente. Antes da fase 6, o Sync gera só cards. Ao entrar a fase 6, o conteúdo já sincronizado é indexado uma vez.
+
+A fila guarda só a origem e o hash de cada trecho, sem o texto, que é lido na hora de gerar. Cada tarefa tem uma concessão com prazo e um número de tentativa: se o processo morre, outro a retoma, e o resultado atrasado do primeiro é recusado. Os rascunhos levam execução, item e tentativa, e só aparecem quando a tarefa termina; por isso o `rodolfo-second-brain-mcp` recebe esses três dados, a origem e o hash, além do estudo. Ele é composto só com a caixa de propostas, sem acesso à gravação de cards. O app devolve à fila as tarefas interrompidas ao abrir, depois de garantida a instância única.
+
+**Trechos e hashes** (`sync`):
+
+- Uma nota é dividida em blocos (parágrafo, lista, tabela, código, fórmula, citação), e títulos são fronteiras. Um bloco nunca é cortado.
+- Um trecho junta blocos até 1.600 caracteres (cerca de 400 tokens). Uma sobra abaixo de 400 entra no anterior, e a folga até 2.400 deixa um parágrafo crescer sem partir o trecho. Um bloco acima de 20.000 fica de fora e é avisado na prévia.
+- Para um parágrafo alterado reprocessar um só trecho, os trechos já concluídos são reconhecidos no texto atual onde estiverem, e só o que sobra é redividido.
+- Hash `excerpt-v1`: SHA-256 dos blocos, com fim de linha LF, sem espaço no fim das linhas e prosa com espaços colapsados. Título da nota e caminho de títulos acompanham o trecho, mas não entram no hash. Mudar essa definição reprocessa tudo.
+- Cada marcação de livro com texto ou nota é um trecho próprio. Marcador sem nota não entra.
+- Nada é enviado sem a confirmação do usuário para o provedor configurado.
+- O que foi excluído aparece na prévia como removido enquanto o brain não existir para dizer o que ele ainda guarda (fase 6).
 
 ### 12. Agendamento e modelo adaptativo
 

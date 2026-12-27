@@ -18,7 +18,8 @@ use backup::{
     AreaError, BackupId, Backups, CheckError, Completed, ManifestError, Payload, Ports, ReadFailed, RestoreError,
     Restored, Restorer, Snapshot, SnapshotError, SnapshotSource,
 };
-use kernel::{BlobStore, IdGenerator, NoteId, Secret, SecretStore, Sha256, SpaceId};
+use brain::{Authorship, Chunk, ChunkIndex, GraphRepository, Model, ModelName, Node, NodeKind};
+use kernel::{BlobStore, ChunkId, IdGenerator, NodeId, NoteId, Secret, SecretStore, Sha256, SourceRef, SpaceId};
 use notes::{NoteDraft, NoteEdit, Notes};
 use rusqlite::Connection;
 use rusqlite::types::Value;
@@ -242,9 +243,66 @@ fn seed(world: &World) {
               NULL, NULL, 600, NULL, NULL, 'padrao', NULL);
          INSERT INTO review_log VALUES
              ('{other}', 2, '{basic}', '{ml}', 'forward', 2, 'undo', 11, 20000, NULL, NULL,
-              NULL, NULL, NULL, NULL, NULL, NULL, '{note}');"
+              NULL, NULL, NULL, NULL, NULL, NULL, '{note}');
+         INSERT INTO sync_run VALUES ('{note}', '{ml}', 1);
+         INSERT INTO sync_item VALUES ('{note}', '{note}', '{ml}', 0, 'note:{note}', '{image}');
+         INSERT INTO sync_item VALUES ('{other}', '{note}', '{ml}', 1, 'note:{other}', '{image}');
+         INSERT INTO job VALUES ('{note}', '{ml}', '{note}', '{note}', 'cards', 'running', 1, 9, NULL, 1);
+         INSERT INTO job VALUES ('{other}', '{ml}', '{note}', '{other}', 'cards', 'pending', 1, NULL, 'quota', 1);
+         INSERT INTO card_draft VALUES
+             ('{note}', '{ml}', 'proposed', 'basic', 'p', 'r', 'cloze', '{{{{c1::y}}}}', NULL, 'note:{note}',
+              '{image}', '{note}', '{note}', 1, NULL, 1, 2, 1);
+         UPDATE job SET state = 'done', lease_until = NULL WHERE id = '{note}';"
     );
     world.sql().execute_batch(&sql).expect("seed");
+    seed_brain(world, &ml, &note, &image.to_string());
+}
+
+// Through the brain itself, which creates the index tables of each space and model.
+fn seed_brain(world: &World, space: &str, note: &str, hash: &str) {
+    let database = world.open();
+    let brain = database.brain();
+    let space: SpaceId = space.parse().expect("space");
+    let source = SourceRef::note(note.parse().expect("note"));
+    let chunk = Chunk {
+        id: ChunkId::from(ids().next_id()),
+        space,
+        source: source.clone(),
+        hash: hash.parse().expect("hash"),
+        title: "Álgebra".to_owned(),
+        headings: vec!["Matrizes".to_owned()],
+        body: "atenção ao posto".to_owned(),
+    };
+    brain
+        .replace(space, &source, std::slice::from_ref(&chunk))
+        .expect("chunk");
+    let model = Model {
+        name: ModelName("m".to_owned()),
+        dimensions: 2,
+    };
+    brain.register_model(&model).expect("model");
+    brain
+        .store_vectors(space, &model.name, &[(chunk.id, vec![1.0, 0.0])])
+        .expect("vector");
+    brain.activate_model(&model.name).expect("active");
+    let nodes = [(NodeKind::Note, "nota"), (NodeKind::Concept, "posto")].map(|(kind, key)| {
+        let node = Node {
+            id: NodeId::from(ids().next_id()),
+            space,
+            kind,
+            key: key.to_owned(),
+            label: key.to_owned(),
+        };
+        brain.put_node(&node).expect("node")
+    });
+    brain.relate(space, nodes[0], nodes[1], Authorship::Llm).expect("edge");
+    world
+        .sql()
+        .execute_batch(&format!(
+            "INSERT INTO eval_question VALUES ('{note}', '{space}', 'pt', 'o que é posto?', '[\"note:{note}\"]', 1);
+             INSERT INTO eval_run VALUES ('{note}', 1, '{{}}', '{{}}');"
+        ))
+        .expect("evaluation");
 }
 
 fn seeded() -> World {

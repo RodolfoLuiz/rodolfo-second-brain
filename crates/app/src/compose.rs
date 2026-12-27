@@ -13,7 +13,7 @@ use kernel::{Clock, IdGenerator, SpaceId};
 use notes::{ExportTarget, Reach, ReachError, SpaceReach};
 use spaces::Spaces;
 
-use crate::{DataError, SpacesReach, SpacesStudies, open_data};
+use crate::{DataError, ReadingStudies, SpacesReach, open_data};
 
 const HOME_ARGUMENT: &str = "--home";
 const HOME_VARIABLE: &str = "RODOLFO_SECOND_BRAIN_HOME";
@@ -131,7 +131,7 @@ pub fn compose(layout: &Layout, log: FileLog) -> Result<Services, StartupFailure
     let blobs = Arc::new(FsBlobStore::new(layout.data.blobs()));
     let library = Library {
         books: Arc::new(database.books()),
-        studies: Arc::new(SpacesStudies(Arc::new(database.spaces()))),
+        studies: Arc::new(ReadingStudies(Arc::new(database.spaces()))),
         inspector: Arc::new(ZipEpubInspector::default()),
         blobs: blobs.clone(),
         clock: Arc::clone(&clock),

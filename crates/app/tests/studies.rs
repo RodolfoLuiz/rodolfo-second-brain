@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use app::SpacesStudies;
+use app::ReadingStudies;
 use reading::{SpaceState, StudySpaces, StudySpacesError};
 use spaces::{SpaceKind, Spaces};
 use testkit::{InMemorySpaces, SequentialIds};
@@ -15,7 +15,7 @@ fn only_an_active_study_takes_books_and_marks() {
     let create = |kind, name| spaces.create(kind, name).expect("space").id;
     let study = create(SpaceKind::Study, "ML");
     let project = create(SpaceKind::Project, "Pipeline");
-    let studies = SpacesStudies(repository.clone());
+    let studies = ReadingStudies(repository.clone());
     assert_eq!(studies.state(study), Ok(SpaceState::ActiveStudy));
     assert_eq!(studies.state(project), Ok(SpaceState::NotStudy));
     spaces.archive(study).expect("archived");

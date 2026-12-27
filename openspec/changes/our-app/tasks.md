@@ -71,23 +71,23 @@ Já se sabe que dependem do usuário: 4.6 e 8.3 (credenciais do Google), 6.10 (p
 
 ## 5. LLM, MCP de cards e Sync
 
-- [ ] 5.1 Implementar em `cards` as validações, orientações, limite por trecho, normalização de duplicatas, semelhança por trigramas e ciclo de vida do rascunho (`card-authoring`). Verificar: tabela de casos por regra e isolamento entre estudos.
-- [ ] 5.2 Implementar em `sync` as portas `CardGenerator` e `ConceptExtractor`, a configuração por tarefa e o provedor falso, com uma suíte de contrato para qualquer provedor (`llm-providers`). Verificar: a suíte cobre sucesso, cota, tempo esgotado e resposta inválida.
-- [ ] 5.3 Criar a migração 005, os repositórios de Sync e rascunhos e a fila de tarefas com cancelamento e retomada. Verificar: encerrar o processo no meio deixa a tarefa pendente e sem dados parciais.
-- [ ] 5.4 Implementar `driving-mcp` e o binário `rodolfo-second-brain-mcp` com `--space`, `--profile cards`, recusa sem escopo e ferramentas `list_spaces`, `list_notes`, `read_note`, `create_note`, `update_tool_note`, `get_card_rules`, `find_similar_cards` e `propose_cards` (`mcp-access`). Verificar: testes por stdio com cliente MCP real, espaço não autorizado, nota do usuário protegida e escrita simultânea com o app.
-- [ ] 5.5 Implementar o provedor Claude Code em `adapter-llm` conforme a decisão 9. Verificar: um executável falso confirma argumentos, entrada por stdin, diretório neutro, ausência de `--bare` e de chaves de API no ambiente, e encerramento de processos filhos.
-- [ ] 5.6 Validar o provedor com o Claude Code real em um teste manual marcado como ignorado no CI. Verificar: gerar cards de uma nota sintética, confirmar o uso da assinatura e que só as ferramentas de cards estavam disponíveis; registrar versão e resultado em `docs/decisoes/0002-claude-code.md`.
+- [x] 5.1 Implementar em `cards` as validações, orientações, limite por trecho, normalização de duplicatas, semelhança por trigramas e ciclo de vida do rascunho (`card-authoring`). Verificar: tabela de casos por regra e isolamento entre estudos.
+- [x] 5.2 Implementar em `sync` as portas `CardGenerator` e `ConceptExtractor`, a configuração por tarefa e o provedor falso, com uma suíte de contrato para qualquer provedor (`llm-providers`). Verificar: a suíte cobre sucesso, cota, tempo esgotado e resposta inválida.
+- [x] 5.3 Criar a migração 005, os repositórios de Sync e rascunhos e a fila de tarefas com cancelamento e retomada. Verificar: encerrar o processo no meio deixa a tarefa pendente e sem dados parciais.
+- [x] 5.4 Implementar `driving-mcp` e o binário `rodolfo-second-brain-mcp` com `--space`, `--profile cards`, recusa sem escopo e ferramentas `list_spaces`, `list_notes`, `read_note`, `create_note`, `update_tool_note`, `get_card_rules`, `find_similar_cards` e `propose_cards` (`mcp-access`). Verificar: testes por stdio com cliente MCP real, espaço não autorizado, nota do usuário protegida e escrita simultânea com o app.
+- [x] 5.5 Implementar o provedor Claude Code em `adapter-llm` conforme a decisão 9. Verificar: um executável falso confirma argumentos, entrada por stdin, diretório neutro, ausência de `--bare` e de chaves de API no ambiente, e encerramento de processos filhos.
+- [x] 5.6 Validar o provedor com o Claude Code real em um teste manual marcado como ignorado no CI. Verificar: gerar cards de uma nota sintética, confirmar o uso da assinatura e que só as ferramentas de cards estavam disponíveis; registrar versão e resultado em `docs/decisoes/0002-claude-code.md`.
 - [ ] 5.7 Implementar a verificação do provedor e a confirmação do primeiro envio. Verificar: Claude Code ausente, sem login e com versão incompatível mostram orientação e não afetam as demais funções.
-- [ ] 5.8 Implementar a divisão em trechos, os hashes, a prévia e a execução do Sync (`study-sync`). Verificar: Sync repetido não chama o provedor, um parágrafo alterado reprocessa um trecho e cards existentes não mudam.
+- [x] 5.8 Implementar a divisão em trechos, os hashes, a prévia e a execução do Sync (`study-sync`). Verificar: Sync repetido não chama o provedor, um parágrafo alterado reprocessa um trecho e cards existentes não mudam.
 - [ ] 5.9 Implementar as telas de Sync, revisão de rascunhos e configuração de LLM, com decisões usadas como exemplos. Verificar: aprovar, editar e descartar; descartado não volta sem mudança; exemplos não cruzam estudos.
 - [ ] 5.10 Testar injeção de instruções com notas e EPUBs que pedem leitura de arquivos, aprovação de cards e acesso a outro estudo. Verificar: o provedor falso malicioso não obtém nada além de rascunhos do estudo da tarefa.
 
 ## 6. Brain e busca híbrida
 
-- [ ] 6.1 Rever esta fase com o estado atual de `sqlite-vec` e `fastembed`. Verificar: versões fixadas e diferenças registradas no `design.md`.
-- [ ] 6.2 Implementar o contexto `brain`: trechos, nós, relações com autoria, fusão RRF e portas que só aceitam `SearchScope`. Verificar: testes de fusão, e um teste de compilação que falha ao criar `SearchScope` fora de `spaces`.
-- [ ] 6.3 Criar a migração 006, com sqlite-vec registrado no único ponto com `unsafe`, uma tabela FTS5 por espaço e `space_id` como partition key. Verificar: alterar um espaço não muda ordem nem pontuação da busca em outro (teste de propriedade).
-- [ ] 6.4 Implementar a busca por texto com acentos e escape da pergunta. Verificar: termos em português, inglês e francês, siglas e perguntas com aspas e operadores do FTS.
+- [x] 6.1 Rever esta fase com o estado atual de `sqlite-vec` e `fastembed`. Verificar: versões fixadas e diferenças registradas no `design.md`.
+- [x] 6.2 Implementar o contexto `brain`: trechos, nós, relações com autoria, fusão RRF e portas que só aceitam `SearchScope`. Verificar: testes de fusão, e um teste de compilação que falha ao criar `SearchScope` fora de `spaces`.
+- [x] 6.3 Criar a migração 006, com sqlite-vec registrado no único ponto com `unsafe`, uma tabela FTS5 por espaço e `space_id` como partition key. Verificar: alterar um espaço não muda ordem nem pontuação da busca em outro (teste de propriedade).
+- [x] 6.4 Implementar a busca por texto com acentos e escape da pergunta. Verificar: termos em português, inglês e francês, siglas e perguntas com aspas e operadores do FTS.
 - [ ] 6.5 Implementar `adapter-embeddings`: download confirmado, verificação de integridade, CPU e DirectML, carga sob demanda. Verificar: funcionamento sem GPU, arquivo corrompido descartado e tempos e memória medidos na máquina alvo em `docs/decisoes/0003-embeddings.md`.
 - [ ] 6.6 Implementar a indexação no Sync, a remoção de conteúdo excluído, a carga inicial do que já foi sincronizado e a reindexação na troca de modelo. Verificar: interrupção mantém o modelo anterior em uso e a retomada conclui.
 - [ ] 6.7 Implementar a busca híbrida e sua tela, com origem, espaços ligados e modo só texto. Verificar: cenários de `brain-search` e de `knowledge-spaces`, incluindo o espaço pequeno ao lado de um grande.

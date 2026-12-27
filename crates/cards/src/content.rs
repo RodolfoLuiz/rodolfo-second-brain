@@ -69,6 +69,24 @@ impl CardContent {
         }
     }
 
+    // The questions the card asks, one per face; a cloze hint does not make a question new.
+    pub(crate) fn asked(&self) -> Vec<String> {
+        match self {
+            Self::Basic { front, .. } => vec![front.clone()],
+            Self::Reversible { front, back } => vec![front.clone(), back.clone()],
+            Self::Cloze { text } => {
+                let pieces = parse(text).unwrap_or_default();
+                self.faces()
+                    .into_iter()
+                    .filter_map(|face| match face {
+                        Face::Cloze(hidden) => Some(blanked(&pieces, hidden)),
+                        _ => None,
+                    })
+                    .collect()
+            }
+        }
+    }
+
     pub fn prompt(&self, face: Face) -> Option<Prompt> {
         if !self.faces().contains(&face) {
             return None;
@@ -118,6 +136,17 @@ fn render(pieces: &[Piece<'_>], hidden: Option<u16>) -> String {
                 format!("[{}]", hint.unwrap_or("..."))
             }
             Piece::Deletion { answer, .. } => answer.to_owned(),
+        })
+        .collect()
+}
+
+fn blanked(pieces: &[Piece<'_>], hidden: u16) -> String {
+    pieces
+        .iter()
+        .map(|piece| match *piece {
+            Piece::Text(text) => text,
+            Piece::Deletion { number, .. } if number == hidden => "[...]",
+            Piece::Deletion { answer, .. } => answer,
         })
         .collect()
 }

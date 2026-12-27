@@ -2,6 +2,7 @@ const CONTEXTS: [&str; 7] = ["spaces", "notes", "reading", "cards", "brain", "pr
 const ORCHESTRATION: [&str; 2] = ["sync", "backup"];
 const DOMAIN_EXTERNAL: [&str; 4] = ["thiserror", "uuid", "time", "serde"];
 const TEST_LIBRARIES: [&str; 1] = ["proptest"];
+const STORAGE_ENGINE: &str = "rusqlite";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -29,6 +30,7 @@ pub enum Rule {
     ForbiddenInternal,
     ForbiddenExternal,
     TestkitOutsideDev,
+    StorageOutsideAdapter,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -97,6 +99,9 @@ fn broken_rule(package: &str, layer: Layer, dependency: &Dependency) -> Option<R
     let name = dependency.name.as_str();
     let dev = dependency.kind == Kind::Dev;
     if !dependency.internal {
+        if name == STORAGE_ENGINE && !dev && layer != Layer::Adapter && !layer.is_domain() {
+            return Some(Rule::StorageOutsideAdapter);
+        }
         let listed = DOMAIN_EXTERNAL.contains(&name) || (dev && TEST_LIBRARIES.contains(&name));
         return (layer.is_domain() && !listed).then_some(Rule::ForbiddenExternal);
     }

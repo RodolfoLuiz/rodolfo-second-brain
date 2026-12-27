@@ -199,3 +199,14 @@ fn unclassified_crate_is_a_violation() {
     };
     assert_eq!(violations(&[package]), vec![expected]);
 }
+
+#[test]
+fn only_adapters_link_the_storage_engine() {
+    for package in ["sync", "backup", "driving-mcp", "driving-desktop", "app"] {
+        for kind in [Kind::Normal, Kind::Build] {
+            assert_rejected(package, external("rusqlite", kind), Rule::StorageOutsideAdapter);
+        }
+        assert_allowed(package, external("rusqlite", Kind::Dev));
+    }
+    assert_allowed("adapter-sqlite", external("rusqlite", Kind::Normal));
+}

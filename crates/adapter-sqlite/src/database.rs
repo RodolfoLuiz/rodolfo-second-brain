@@ -6,7 +6,10 @@ use std::time::Duration;
 use rusqlite::{Connection, MAIN_DB, OpenFlags};
 use rusqlite_migration::{M, Migrations};
 
-use crate::{SqliteBackupLog, SqliteBooks, SqliteCards, SqliteNotes, SqliteSpaces};
+use crate::{
+    SqliteBackupLog, SqliteBooks, SqliteBrain, SqliteCards, SqliteDrafts, SqliteNotes, SqliteOrigins, SqliteSpaces,
+    SqliteSync, extension,
+};
 
 #[cfg(test)]
 mod tests;
@@ -17,6 +20,8 @@ pub(crate) const MIGRATIONS: &[M<'static>] = &[
     M::up(include_str!("../migrations/002_reading.sql")).foreign_key_check(),
     M::up(include_str!("../migrations/003_cards.sql")).foreign_key_check(),
     M::up(include_str!("../migrations/004_backup.sql")).foreign_key_check(),
+    M::up(include_str!("../migrations/005_sync.sql")).foreign_key_check(),
+    M::up(include_str!("../migrations/006_brain.sql")).foreign_key_check(),
 ];
 pub const SCHEMA_VERSION: u32 = MIGRATIONS.len() as u32;
 
@@ -54,6 +59,14 @@ fn lock(path: &Path) -> std::io::Result<File> {
     name.push(".lock");
     let file = File::options().create(true).truncate(false).write(true).open(name)?;
     file.lock()?;
+    Ok(file)
+}
+
+fn shared(path: &Path) -> std::io::Result<File> {
+    let mut name = path.as_os_str().to_owned();
+    name.push(".lock");
+    let file = File::options().create(true).truncate(false).write(true).open(name)?;
+    file.lock_shared()?;
     Ok(file)
 }
 
@@ -125,6 +138,8 @@ fn back_up(connection: &Connection, path: &Path, version: i64) -> Result<PathBuf
 #[derive(Debug, Clone)]
 pub struct Database {
     connection: Arc<Mutex<Connection>>,
+    // Declared after the connection: released only once the database is closed.
+    _in_use: Option<Arc<File>>,
 }
 
 impl Database {
@@ -136,7 +151,13 @@ impl Database {
         Self::current(path, MIGRATIONS)
     }
 
+    // Blocks migrations while it lives: for short uses outside the app.
+    pub fn open_held(path: &Path) -> Result<Self, OpenError> {
+        Self::held(path, MIGRATIONS)
+    }
+
     fn migrating(path: &Path, migrations: &[M<'_>]) -> Result<Self, OpenError> {
+        extension::register();
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
@@ -163,7 +184,21 @@ impl Database {
             return Err(OpenError::Missing(path.to_owned()));
         }
         let _lock = lock(path)?;
-        let supported = latest(migrations);
+        Self::unmigrated(path, latest(migrations))
+    }
+
+    fn held(path: &Path, migrations: &[M<'_>]) -> Result<Self, OpenError> {
+        if !path.try_exists()? {
+            return Err(OpenError::Missing(path.to_owned()));
+        }
+        let in_use = shared(path)?;
+        let mut database = Self::unmigrated(path, latest(migrations))?;
+        database._in_use = Some(Arc::new(in_use));
+        Ok(database)
+    }
+
+    fn unmigrated(path: &Path, supported: i64) -> Result<Self, OpenError> {
+        extension::register();
         let found = probe(path)?;
         if (0..supported).contains(&found) {
             return Err(OpenError::OlderVersion { found, supported });
@@ -185,6 +220,10 @@ impl Database {
         SqliteBackupLog::new(self.clone())
     }
 
+    pub fn brain(&self) -> SqliteBrain {
+        SqliteBrain::new(self.clone())
+    }
+
     pub fn books(&self) -> SqliteBooks {
         SqliteBooks::new(self.clone())
     }
@@ -197,9 +236,22 @@ impl Database {
         SqliteNotes::new(self.clone())
     }
 
+    pub fn drafts(&self) -> SqliteDrafts {
+        SqliteDrafts::new(self.clone())
+    }
+
+    pub fn origins(&self) -> SqliteOrigins {
+        SqliteOrigins::new(self.clone())
+    }
+
+    pub fn sync_queue(&self) -> SqliteSync {
+        SqliteSync::new(self.clone())
+    }
+
     fn wrap(connection: Connection) -> Self {
         Self {
             connection: Arc::new(Mutex::new(connection)),
+            _in_use: None,
         }
     }
 

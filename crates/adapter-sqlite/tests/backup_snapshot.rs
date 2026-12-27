@@ -7,7 +7,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use adapter_sqlite::{BLOB_COLUMNS, BLOB_REFERENCES, Database, SCHEMA_VERSION, SqliteDatabaseCheck, SqliteSnapshots};
+use adapter_sqlite::{
+    BLOB_COLUMNS, BLOB_REFERENCES, CONTENT_HASHES, Database, SCHEMA_VERSION, SqliteDatabaseCheck, SqliteSnapshots,
+};
 use backup::{CheckError, DatabaseCheck, Payload, Snapshot, SnapshotError, SnapshotSource, read_all};
 use kernel::Sha256;
 use rusqlite::Connection;
@@ -163,7 +165,10 @@ fn toda_coluna_de_hash_entra_na_lista_de_blobs() {
     };
 
     assert_eq!(owned(&BLOB_REFERENCES), referring);
-    let listed: BTreeSet<_> = owned(&BLOB_COLUMNS).union(&referring).cloned().collect();
+    let files: BTreeSet<_> = owned(&BLOB_COLUMNS).union(&referring).cloned().collect();
+    let texts = owned(&CONTENT_HASHES);
+    assert!(files.is_disjoint(&texts), "hash de texto não pode apontar para arquivo");
+    let listed: BTreeSet<_> = files.union(&texts).cloned().collect();
     assert_eq!(hashed, listed, "uma coluna de hash ficou fora de BLOB_COLUMNS");
 }
 
@@ -334,4 +339,92 @@ fn inspecao_aceita_versao_antiga_e_o_preparo_converte_com_copia() {
     assert!(path.with_file_name("backups").join("brain.db.v3.1.bak").is_file());
     drop(upgraded);
     assert!(!path.with_file_name("brain.db-wal").exists());
+}
+
+fn seed_tasks(connection: &Connection) {
+    let id = |n: u32| format!("0190b8a4-7c2e-7f31-9a4b-{n:012}");
+    let mut sql = format!("INSERT INTO sync_run VALUES ('{}', '{SPACE}', 1);", id(100));
+    for (n, state, lease, failure) in [
+        (1, "running", "99", "NULL"),
+        (2, "pending", "NULL", "NULL"),
+        (3, "pending", "NULL", "'quota'"),
+        (4, "running", "99", "NULL"),
+    ] {
+        sql.push_str(&format!(
+            "INSERT INTO sync_item VALUES ('{item}', '{run}', '{SPACE}', {n}, 'note:{NOTE}', '{hash}');
+             INSERT INTO job VALUES
+                 ('{job}', '{SPACE}', '{run}', '{item}', 'cards', '{state}', 1, {lease}, {failure}, 1);",
+            item = id(200 + n),
+            job = id(300 + n),
+            run = id(100),
+            hash = hash(n as u8),
+        ));
+    }
+    let draft = |n: u32, item: u32| {
+        format!(
+            "INSERT INTO card_draft VALUES ('{}', '{SPACE}', 'proposed', 'basic', 'p', 'r', 'basic', 'p', 'r',
+                 'note:{NOTE}', NULL, '{}', '{}', 1, NULL, 1, 1, 1);",
+            id(400 + n),
+            id(100),
+            id(200 + item),
+        )
+    };
+    sql.push_str(&draft(1, 1));
+    sql.push_str(&draft(4, 4));
+    sql.push_str(&format!(
+        "UPDATE job SET state = 'done', lease_until = NULL WHERE id = '{}';",
+        id(304)
+    ));
+    connection.execute_batch(&sql).expect("tasks");
+}
+
+fn tasks(connection: &Connection) -> String {
+    text(
+        connection,
+        "SELECT group_concat(state || ':' || coalesce(failure, '-') || ':' || (lease_until IS NOT NULL), ' ')
+         FROM (SELECT * FROM job ORDER BY id)",
+    )
+}
+
+const DRAFTS: &str = "SELECT CAST(count(*) AS TEXT) FROM card_draft";
+
+#[test]
+fn retrato_nao_leva_tarefa_em_execucao_nem_rascunho_parcial() {
+    let world = world();
+    let connection = connect(&world.database);
+    seed(&connection);
+    seed_tasks(&connection);
+    let before = tasks(&connection);
+
+    let snapshot = world.take();
+
+    let copy = world.open_copy(&*snapshot);
+    sound(&copy);
+    assert_eq!(
+        tasks(&copy),
+        "pending:interrupted:0 pending:interrupted:0 pending:quota:0 done:-:0"
+    );
+    assert_eq!(text(&copy, DRAFTS), "1");
+    assert_eq!(
+        (tasks(&connection), text(&connection, DRAFTS)),
+        (before, "2".to_owned())
+    );
+}
+
+#[test]
+fn restauracao_tambem_solta_o_que_estava_em_execucao() {
+    let world = world();
+    let connection = connect(&world.database);
+    seed(&connection);
+    seed_tasks(&connection);
+    drop(connection);
+
+    SqliteDatabaseCheck.prepare(&world.database).expect("prepare");
+
+    let prepared = connect(&world.database);
+    assert_eq!(
+        tasks(&prepared),
+        "pending:interrupted:0 pending:interrupted:0 pending:quota:0 done:-:0"
+    );
+    assert_eq!(text(&prepared, DRAFTS), "1");
 }

@@ -81,6 +81,7 @@ impl Ctl {
 
     pub(super) fn working(&self) -> bool {
         self.calendar_host().busy()
+            || self.services().tuning.busy()
             || self.sync.peek().workers > 0
             || self.importing.peek().as_ref().is_some_and(Importing::running)
     }

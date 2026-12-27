@@ -388,6 +388,9 @@ pub(crate) fn resolve(
     space: SpaceId,
 ) -> Result<ModelVersion, TuningError> {
     let activations = models.activations()?;
+    if activations.is_empty() {
+        return Ok(default_version(scheduler));
+    }
     if let Some(chosen) = activations.iter().rev().find(|one| one.space == space) {
         return Ok(chosen.version.clone());
     }

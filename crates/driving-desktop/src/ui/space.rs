@@ -138,6 +138,8 @@ pub fn SpaceView(id: ReadSignal<SpaceId>) -> Element {
                             "Revisar ({due})"
                         }
                         button { onclick: move |_| ctl.request(Action::Go(Screen::Stats(id))), "Estatísticas" }
+                        button { id: "memory-model", onclick: move |_| ctl.request(Action::Go(Screen::Memory(id))),
+                            "Modelo de memória" }
                         button { onclick: move |_| ctl.request(Action::Go(Screen::Sync(id))), "Gerar cards" }
                         button { onclick: move |_| ctl.request(Action::Go(Screen::Drafts(id))), "Rascunhos ({drafts_waiting(ctl, id)})" }
                     }

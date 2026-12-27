@@ -12,6 +12,7 @@ mod hostile;
 mod indexing;
 mod injection;
 mod llm;
+mod memory;
 mod notes;
 mod origins;
 mod projects;

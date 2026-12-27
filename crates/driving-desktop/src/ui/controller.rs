@@ -61,6 +61,7 @@ pub enum Screen {
     Book(SpaceId, Sha256),
     Cards(SpaceId),
     Stats(SpaceId),
+    Memory(SpaceId),
     Session(Scope),
     Sync(SpaceId),
     Drafts(SpaceId),
@@ -118,6 +119,7 @@ pub struct Ctl {
     pub(super) draft_form: Signal<DraftForm>,
     pub(super) preview: Signal<Option<Preview>>,
     pub(super) jump: Signal<Option<String>>,
+    pub(super) retention_choice: Signal<Option<f64>>,
     screen: Signal<Screen>,
     module: Signal<Screen>,
     editor: Signal<Option<Editor>>,
@@ -167,6 +169,7 @@ impl Ctl {
             draft_form: Signal::new(DraftForm::default()),
             preview: Signal::new(None),
             jump: Signal::new(None),
+            retention_choice: Signal::new(None),
             screen: Signal::new(Screen::Studies),
             module: Signal::new(Screen::Studies),
             editor: Signal::new(None),
@@ -281,6 +284,7 @@ impl Ctl {
             Screen::Space(id) => Some(id),
             Screen::Note(_) => self.editor.peek().as_ref().map(|editor| editor.draft.space),
             Screen::Library(id) | Screen::Book(id, _) | Screen::Cards(id) | Screen::Stats(id) => Some(id),
+            Screen::Memory(id) => Some(id),
             Screen::Sync(id) | Screen::Drafts(id) | Screen::Classes(id) => Some(id),
             Screen::Session(Scope::Study(id)) => Some(id),
             _ => None,
@@ -459,6 +463,10 @@ impl Ctl {
                     }
                 } else if let Screen::Drafts(space) = self.screen() {
                     if !self.cancel_draft_step() {
+                        self.request(Action::Go(Screen::Space(space)));
+                    }
+                } else if let Screen::Memory(space) = self.screen() {
+                    if !self.cancel_retention_choice() {
                         self.request(Action::Go(Screen::Space(space)));
                     }
                 } else if let Screen::Stats(space) | Screen::Classes(space) = self.screen() {
@@ -754,6 +762,7 @@ impl Ctl {
         self.notice.set(None);
         self.removing.set(None);
         self.reverting.set(None);
+        self.retention_choice.set(None);
         if let Screen::Note(id) = screen {
             self.load(id);
             return;
@@ -780,9 +789,12 @@ impl Ctl {
                     });
                 }
             }
-            Screen::Cards(_) | Screen::Stats(_) | Screen::Sync(_) | Screen::Drafts(_) | Screen::Classes(_) => {
-                self.module.set(Screen::Studies)
-            }
+            Screen::Cards(_)
+            | Screen::Stats(_)
+            | Screen::Memory(_)
+            | Screen::Sync(_)
+            | Screen::Drafts(_)
+            | Screen::Classes(_) => self.module.set(Screen::Studies),
             Screen::Session(scope) => {
                 let back = match previous {
                     Screen::Space(_) | Screen::Cards(_) => previous,

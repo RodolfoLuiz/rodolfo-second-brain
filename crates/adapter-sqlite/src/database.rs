@@ -7,8 +7,8 @@ use rusqlite::{Connection, MAIN_DB, OpenFlags};
 use rusqlite_migration::{M, Migrations};
 
 use crate::{
-    SqliteBackupLog, SqliteBooks, SqliteBrain, SqliteCards, SqliteClasses, SqliteDrafts, SqliteEvaluation, SqliteNotes,
-    SqliteOrigins, SqliteProjects, SqliteSpaces, SqliteSync, extension,
+    SqliteBackupLog, SqliteBooks, SqliteBrain, SqliteCards, SqliteClasses, SqliteDrafts, SqliteEvaluation,
+    SqliteModels, SqliteNotes, SqliteOrigins, SqliteProjects, SqliteSpaces, SqliteSync, extension,
 };
 
 #[cfg(test)]
@@ -25,6 +25,7 @@ pub(crate) const MIGRATIONS: &[M<'static>] = &[
     M::up(include_str!("../migrations/007_card_images.sql")).foreign_key_check(),
     M::up(include_str!("../migrations/008_projects.sql")).foreign_key_check(),
     M::up(include_str!("../migrations/009_classes.sql")).foreign_key_check(),
+    M::up(include_str!("../migrations/010_memory_models.sql")).foreign_key_check(),
 ];
 pub const SCHEMA_VERSION: u32 = MIGRATIONS.len() as u32;
 
@@ -251,6 +252,10 @@ impl Database {
 
     pub fn books(&self) -> SqliteBooks {
         SqliteBooks::new(self.clone())
+    }
+
+    pub fn models(&self) -> SqliteModels {
+        SqliteModels::new(self.clone())
     }
 
     pub fn cards(&self) -> SqliteCards {

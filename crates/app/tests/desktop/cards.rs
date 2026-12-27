@@ -43,6 +43,14 @@ impl Seed {
         }
     }
 
+    pub fn pass(&self, by: time::Duration) {
+        self.clock.advance(by);
+    }
+
+    pub fn models(&self) -> adapter_sqlite::SqliteModels {
+        self.database.models()
+    }
+
     pub fn study(&self, name: &str) -> SpaceId {
         let repository = self.database.spaces();
         let spaces = Spaces::new(&repository, self.ids.as_ref());

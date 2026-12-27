@@ -263,6 +263,10 @@ fn seed(world: &World) {
          INSERT INTO review_log VALUES
              ('{other}', 2, '{basic}', '{ml}', 'forward', 2, 'undo', 11, 20000, NULL, NULL,
               NULL, NULL, NULL, NULL, NULL, NULL, '{note}');
+         INSERT INTO model_option VALUES ('{ml}', 0, 7);
+         INSERT INTO model_evaluation VALUES
+             (1, '{ml}', 1, 1, 400, 900, 100, 'padrao', 0.4, 0.3, -0.1, -0.2, 9e999, 0.5, 0.1, -9e999, 0.2, NULL);
+         INSERT INTO model_activation VALUES (1, '{ml}', 1, 'pinned', 'padrao', 'default', 'padrao', 'default');
          INSERT INTO sync_run VALUES ('{note}', '{ml}', 1);
          INSERT INTO sync_item VALUES ('{note}', '{note}', '{ml}', 0, 'note:{note}', '{image}');
          INSERT INTO sync_item VALUES ('{other}', '{note}', '{ml}', 1, 'note:{other}', '{image}');

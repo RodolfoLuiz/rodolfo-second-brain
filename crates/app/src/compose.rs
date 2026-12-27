@@ -14,6 +14,7 @@ use driving_desktop::journal::{Journal, Subject};
 use driving_desktop::library::Library;
 use driving_desktop::model_host::ModelHost;
 use driving_desktop::services::{ClassParts, ProjectParts, Services};
+use driving_desktop::tuning_host::{TuningCenter, TuningParts};
 use driving_desktop::window::{APP_NAME, StartupFailure};
 use kernel::{Clock, IdGenerator, SpaceId};
 use notes::{ExportTarget, Reach, ReachError, SpaceReach};
@@ -25,8 +26,8 @@ use crate::model::LocalModel;
 #[cfg(debug_assertions)]
 use crate::test_model::TestModel;
 use crate::{
-    BackupCenter, BackupParts, CalendarCenter, CardStudies, DataError, LiveClassNotes, LiveProjectNotes,
-    ReadingStudies, SpacesClasses, SpacesProjects, SpacesReach, open_data,
+    BackupCenter, BackupParts, CalendarCenter, CardStudies, DataError, IsolatedTrainer, LiveClassNotes,
+    LiveProjectNotes, ReadingStudies, SpacesClasses, SpacesProjects, SpacesReach, open_data,
 };
 
 const HOME_ARGUMENT: &str = "--home";
@@ -134,6 +135,11 @@ pub fn log_panics_without_their_message(log: FileLog) {
     }));
 }
 
+// The training runs in this same program, started again in a process of its own.
+fn isolated_trainer() -> IsolatedTrainer {
+    IsolatedTrainer::new(std::env::current_exe().unwrap_or_default())
+}
+
 fn export_target(folder: PathBuf) -> Box<dyn ExportTarget> {
     Box::new(FolderTarget::new(folder))
 }
@@ -220,7 +226,18 @@ pub fn compose(layout: &Layout, log: FileLog) -> Result<Services, StartupFailure
         locator: Arc::new(FolderRepos),
         open_folder,
     };
+    let tuning = TuningCenter::new(TuningParts {
+        cards: Arc::new(database.cards()),
+        models: Arc::new(database.models()),
+        studies: Arc::clone(&studies),
+        scheduler: Arc::new(FsrsScheduler),
+        trainer: Arc::new(isolated_trainer()),
+        clock: Arc::clone(&clock),
+        ids: Arc::clone(&ids),
+        journal: journal.clone(),
+    });
     Ok(Services {
+        tuning,
         classes,
         projects,
         backup,

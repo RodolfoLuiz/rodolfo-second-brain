@@ -139,11 +139,8 @@ impl CardRepository for SqliteCards {
     }
 
     fn unit_history(&self, space: SpaceId, unit: UnitId) -> Outcome<Vec<LogEntry>> {
-        let sql = format!(
-            "SELECT {LOG} FROM review_log WHERE space_id = ?1 AND card_id = ?2 AND face = ?3 ORDER BY position"
-        );
         let params = [space.to_string(), unit.card.to_string(), face_text(unit.face)];
-        self.query(&sql, params, read_entry)
+        self.query(&unit_history_sql(), params, read_entry)
     }
 
     fn history(&self, space: SpaceId) -> Outcome<Vec<LogEntry>> {
@@ -214,6 +211,10 @@ impl CardRepository for SqliteCards {
     }
 }
 
+fn unit_history_sql() -> String {
+    format!("SELECT {LOG} FROM review_log WHERE space_id = ?1 AND card_id = ?2 AND face = ?3 ORDER BY +position")
+}
+
 pub(crate) fn insert_card(connection: &Connection, card: &Card) -> rusqlite::Result<()> {
     let (kind, front, back) = content_columns(&card.content);
     let sql = format!("INSERT INTO card ({CARD}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)");
@@ -269,7 +270,7 @@ fn last_seq(connection: &Connection, unit: UnitId) -> Outcome<i64> {
         .map_err(translate)
 }
 
-fn keep_model(connection: &Connection, model: &MemoryModel, at: i64) -> Outcome<()> {
+pub(crate) fn keep_model(connection: &Connection, model: &MemoryModel, at: i64) -> Outcome<()> {
     let parameters: Vec<String> = model.parameters.iter().map(ToString::to_string).collect();
     let parameters = parameters.join(" ");
     let stored: Option<(String, String)> = connection
@@ -295,6 +296,19 @@ fn keep_model(connection: &Connection, model: &MemoryModel, at: i64) -> Outcome<
             Ok(())
         }
     }
+}
+
+pub(crate) fn read_model(connection: &Connection, id: &str) -> rusqlite::Result<MemoryModel> {
+    let sql = "SELECT algorithm, parameters FROM memory_model WHERE id = ?1";
+    connection.query_row(sql, [id], |row| {
+        let parameters: String = row.get(1)?;
+        let parameters = parameters.split_whitespace().map(str::parse).collect::<Result<_, _>>();
+        Ok(MemoryModel {
+            id: id.parse().map_err(|_| invalid(0))?,
+            algorithm: row.get(0)?,
+            parameters: parameters.map_err(|_| invalid(1))?,
+        })
+    })
 }
 
 fn append(connection: &Connection, entry: &LogEntry) -> Outcome<()> {
@@ -558,4 +572,29 @@ fn read_entry(row: &Row<'_>) -> rusqlite::Result<LogEntry> {
         study_day: read_day(row, 7)?,
         entry,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Every card shown reads this, so it must not walk the history of the whole study.
+    #[test]
+    fn o_historico_de_uma_unidade_e_lido_pelo_indice_da_unidade() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let database = Database::open(&dir.path().join("brain.db")).expect("database");
+        let connection = database.connection();
+        let sql = format!("EXPLAIN QUERY PLAN {}", unit_history_sql());
+        let mut statement = connection.prepare(&sql).expect("plan");
+        let plan: Vec<String> = statement
+            .query_map(["s", "c", "forward"], |row| row.get(3))
+            .expect("rows")
+            .collect::<rusqlite::Result<_>>()
+            .expect("plan rows");
+
+        assert!(
+            plan.iter().any(|step| step.contains("card_id=? AND face=?")),
+            "{plan:?}"
+        );
+    }
 }

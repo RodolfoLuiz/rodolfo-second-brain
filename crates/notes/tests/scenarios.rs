@@ -33,7 +33,7 @@ fn formula_preservada_como_texto() {
 }
 
 #[test]
-fn seguir_uma_ligacao() {
+fn seguir_uma_ligacao_no_dominio() {
     let world = World::default();
     let ml = world.study("ML");
     let b = world.note(ml, "B", "");
@@ -45,7 +45,7 @@ fn seguir_uma_ligacao() {
 }
 
 #[test]
-fn ligacao_para_outro_espaco() {
+fn ligacao_para_outro_espaco_no_dominio() {
     let world = World::default();
     let ml = world.study("ML");
     let french = world.study("Francês");
@@ -95,7 +95,7 @@ fn nota_de_aula_a_partir_de_modelo() {
 }
 
 #[test]
-fn localizar_por_parte_do_titulo() {
+fn localizar_por_parte_do_titulo_no_dominio() {
     let world = World::default();
     let ml = world.study("ML");
     let other = world.study("Estatística");
@@ -134,7 +134,7 @@ fn recuperar_uma_nota() {
 }
 
 #[test]
-fn nota_criada_por_ferramenta() {
+fn nota_criada_por_ferramenta_no_dominio() {
     let world = World::default();
     let ml = world.study("ML");
     let draft = NoteDraft {

@@ -115,7 +115,7 @@ fn copia_so_quando_ha_dados_a_converter() {
 }
 
 #[test]
-fn conversao_com_falha() {
+fn conversao_com_falha_preserva_os_dados() {
     let (_dir, path) = scratch();
     seed(&path);
 

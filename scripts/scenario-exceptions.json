@@ -1,0 +1,227 @@
+{
+  "1.15": [
+    {"cenario": "desktop-shell/Tela inicial", "motivo": "o CSS do editor tem teste de fundo branco; falta a janela"},
+    "desktop-shell/Abrir o app duas vezes",
+    "desktop-shell/Falha ao processar uma nota",
+    {"cenario": "desktop-shell/Conversão com falha", "motivo": "o banco é verificado; falta o app informar onde está a cópia"}
+  ],
+  "1.16": [
+    {"cenario": "knowledge-spaces/Criar um estudo", "motivo": "verificado no domínio; falta aparecer em Estudos"},
+    {"cenario": "knowledge-spaces/Nome repetido", "motivo": "recusa e mensagem no domínio; falta a tela"},
+    {"cenario": "notes/Nota com fórmula", "motivo": "texto preservado e visualização verificados em separado; falta a tela"},
+    {"cenario": "notes/Reabrir o app", "motivo": "persistência e envio do editor verificados em separado"},
+    {"cenario": "notes/Falha ao salvar", "motivo": "o banco preserva o texto anterior; falta o aviso na tela"},
+    {"cenario": "notes/Colar uma imagem", "motivo": "editor e armazenamento verificados em separado"},
+    {"cenario": "notes/Seguir uma ligação", "motivo": "domínio e editor verificados em separado; falta abrir a nota"},
+    {"cenario": "notes/Ligação para outro espaço", "motivo": "domínio e editor verificados em separado"},
+    {"cenario": "notes/Localizar por parte do título", "motivo": "verificado no domínio; falta a tela"},
+    {"cenario": "notes/Nota criada por ferramenta", "motivo": "autoria no domínio; falta a identificação na tela"}
+  ],
+  "2.5": [
+    "epub-reader/Livro com script"
+  ],
+  "2.6": [
+    "epub-reader/Adicionar um livro",
+    "epub-reader/Arquivo inválido",
+    "epub-reader/Livro com DRM",
+    "epub-reader/Retomar a leitura"
+  ],
+  "2.7": [
+    "epub-reader/Anotações isoladas",
+    "epub-reader/Sublinhado persistente",
+    "epub-reader/Remover um sublinhado",
+    "epub-reader/Voltar ao trecho",
+    "epub-reader/Trecho não localizado"
+  ],
+  "3.1": [
+    "flashcards/Criar card à mão",
+    "flashcards/Card reversível",
+    "flashcards/Limite de cards novos",
+    "flashcards/Card suspenso"
+  ],
+  "3.2": [
+    "flashcards/Errar um card",
+    "flashcards/Retenção padrão",
+    "flashcards/Retenção maior",
+    "flashcards/Passo longo"
+  ],
+  "3.3": [
+    "flashcards/Editar o texto",
+    "flashcards/Registrar uma resposta"
+  ],
+  "3.4": [
+    "flashcards/Desfazer a última resposta"
+  ],
+  "3.6": [
+    "flashcards/Responder um card",
+    "flashcards/Retenção acima do limite",
+    "flashcards/Comparar retenção",
+    "desktop-shell/Sessão de revisão pelo teclado"
+  ],
+  "4.1": [
+    "backup-restore/Décimo primeiro backup"
+  ],
+  "4.2": [
+    "backup-restore/Backup durante edição"
+  ],
+  "4.3": [
+    "backup-restore/Restaurar",
+    "backup-restore/Backup corrompido"
+  ],
+  "4.4": [
+    "desktop-shell/Inspecionar os arquivos do app"
+  ],
+  "4.5": [
+    "backup-restore/Arquivo incompleto"
+  ],
+  "4.6": [
+    "backup-restore/Backup diário",
+    "backup-restore/Falha no envio",
+    "backup-restore/Sem espaço no Drive",
+    "backup-restore/Usuário sem Google"
+  ],
+  "5.1": [
+    "card-authoring/Card sem origem",
+    "card-authoring/Lote com erro parcial",
+    "card-authoring/Excesso de cards",
+    "card-authoring/Pergunta idêntica",
+    "card-authoring/Duplicata em outro estudo"
+  ],
+  "5.4": [
+    "card-authoring/Consultar orientações",
+    "mcp-access/Espaço não autorizado",
+    "mcp-access/Conexão sem escopo",
+    "mcp-access/Espaço não indicado",
+    "mcp-access/Proposta recusada",
+    "mcp-access/Escritas simultâneas"
+  ],
+  "5.5": [
+    "mcp-access/Leitura de notas na geração",
+    "llm-providers/Tempo esgotado"
+  ],
+  "5.7": [
+    "llm-providers/Claude Code ausente",
+    "llm-providers/Primeiro uso"
+  ],
+  "5.8": [
+    "card-authoring/Mesma proposta por caminhos diferentes",
+    "knowledge-spaces/Gerar cards em estudo ligado",
+    "llm-providers/Resposta inválida",
+    "study-sync/Alterar um parágrafo",
+    "study-sync/Nota alterada com cards em revisão",
+    "study-sync/Estudo ligado"
+  ],
+  "5.9": [
+    "card-authoring/Aprovar com edição",
+    "card-authoring/Descartar",
+    "card-authoring/Correção recorrente",
+    "card-authoring/Origem alterada",
+    "llm-providers/Trocar o modelo",
+    "llm-providers/Provedor desconhecido",
+    "llm-providers/Chave presente no sistema",
+    "llm-providers/Sem cota",
+    "study-sync/Sync parcial",
+    "desktop-shell/Escrever durante um Sync",
+    "desktop-shell/Fechar durante uma tarefa",
+    "mcp-access/Propor cards"
+  ],
+  "5.10": [
+    "llm-providers/Instrução escondida em livro"
+  ],
+  "6.3": [
+    "knowledge-spaces/Ranking independente"
+  ],
+  "6.5": [
+    "backup-restore/Restaurar em outro computador"
+  ],
+  "6.6": [
+    "brain-search/Reindexação interrompida",
+    "study-sync/Editar sem sincronizar",
+    "study-sync/Excluir um item",
+    "study-sync/Sync repetido",
+    "study-sync/Provedor indisponível",
+    "study-sync/Nota excluída"
+  ],
+  "6.7": [
+    "brain-search/Termo exato",
+    "brain-search/Outra formulação",
+    "brain-search/Idiomas diferentes",
+    "brain-search/Espaço pequeno ao lado de um grande",
+    "brain-search/Espaços ligados",
+    "brain-search/Resultado vindo de livro",
+    "brain-search/Modelo ausente",
+    "brain-search/Download corrompido",
+    {"cenario": "knowledge-spaces/Arquivar um estudo", "motivo": "só a saída do escopo é verificada; faltam fila de cards e busca"},
+    "knowledge-spaces/Termo existente em dois estudos",
+    {"cenario": "knowledge-spaces/Ligar um projeto a um estudo", "motivo": "só o escopo é verificado; faltam a busca e a origem de cada resultado"},
+    {"cenario": "mcp-access/Nota criada por ferramenta", "motivo": "só a criação no domínio; faltam a tela e a busca após o Sync"}
+  ],
+  "6.8": [
+    "brain-search/Relações de uma nota",
+    "brain-search/Conceito com o mesmo nome em outro espaço"
+  ],
+  "6.9": [
+    "brain-search/Comparar configurações",
+    "brain-search/Conjunto privado"
+  ],
+  "6.10": [
+    "brain-search/Recurso sem ganho"
+  ],
+  "6.11": [
+    "mcp-access/Buscar com origem"
+  ],
+  "7.2": [
+    "projects/Ligar um repositório"
+  ],
+  "7.3": [
+    "projects/Concluir um item",
+    "projects/Projeto com vários repositórios",
+    "projects/Pasta inexistente",
+    "projects/Gravar uma nota",
+    "projects/Nota não gravada",
+    "projects/Busca em estudo",
+    "projects/Gravar projeto no brain"
+  ],
+  "7.4": [
+    "mcp-access/Repositório ligado a um projeto"
+  ],
+  "8.1": [
+    "calendar-classes/Aula recorrente"
+  ],
+  "8.2": [
+    "calendar-classes/Permissão solicitada"
+  ],
+  "8.3": [
+    "calendar-classes/Conectar",
+    "calendar-classes/Autorização negada",
+    "calendar-classes/Desconectar",
+    "calendar-classes/Regra por título",
+    "calendar-classes/Evento em dois estudos",
+    "calendar-classes/Criar nota da aula de hoje",
+    "calendar-classes/Aula com nota",
+    "calendar-classes/Aula remarcada",
+    "calendar-classes/Aula excluída",
+    "calendar-classes/Autorização expirada",
+    "desktop-shell/Abrir um estudo",
+    "desktop-shell/Sem internet"
+  ],
+  "9.1": [
+    "adaptive-scheduling/Estudo novo",
+    "adaptive-scheduling/Estudo novo com modelo geral",
+    "adaptive-scheduling/Ajuste desligado"
+  ],
+  "9.2": [
+    "adaptive-scheduling/Treino com vários estudos"
+  ],
+  "9.4": [
+    "adaptive-scheduling/Prazo cumprido",
+    "adaptive-scheduling/Candidato melhor",
+    "adaptive-scheduling/Diferença inconclusiva",
+    "adaptive-scheduling/Ativação com cards agendados",
+    "adaptive-scheduling/Reverter"
+  ],
+  "9.5": [
+    "adaptive-scheduling/Poucas revisões",
+    "adaptive-scheduling/Sugestão de retenção"
+  ]
+}

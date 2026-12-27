@@ -42,7 +42,7 @@ fn missing() -> SpaceId {
 }
 
 #[test]
-fn criar_um_estudo() {
+fn criar_um_estudo_no_dominio() {
     let world = World::default();
 
     let french = world.create(SpaceKind::Study, "Francês");
@@ -56,7 +56,7 @@ fn criar_um_estudo() {
 }
 
 #[test]
-fn nome_repetido() {
+fn nome_repetido_e_recusado() {
     let world = World::default();
     world.study("Álgebra Linear");
 
@@ -144,7 +144,7 @@ fn reativar_com_nome_reutilizado_e_recusado() {
 }
 
 #[test]
-fn ligar_um_projeto_a_um_estudo() {
+fn ligar_um_projeto_a_um_estudo_amplia_o_escopo() {
     let world = World::default();
     let brain = world.create(SpaceKind::Project, "brain").id;
     let ml = world.study("ML");

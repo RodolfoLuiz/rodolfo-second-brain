@@ -16,3 +16,7 @@ pre-push:
       run: cargo test --locked
     deny:
       run: cargo deny --locked check
+    scenarios:
+      run: node scripts/check-scenarios.mjs
+    scripts:
+      run: node --test "scripts/*.test.mjs"

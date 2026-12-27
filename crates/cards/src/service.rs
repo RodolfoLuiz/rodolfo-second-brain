@@ -12,6 +12,13 @@ use crate::{
 
 const PRESENTATION_LIMIT: time::Duration = time::Duration::hours(1);
 
+// Instants are kept to the millisecond, the precision they are stored with.
+pub(crate) fn now(clock: &dyn Clock) -> OffsetDateTime {
+    let now = clock.now_utc();
+    now.replace_nanosecond(now.nanosecond() / 1_000_000 * 1_000_000)
+        .unwrap_or(now)
+}
+
 #[derive(Clone, Copy)]
 pub struct Ports<'a> {
     pub repository: &'a dyn CardRepository,
@@ -312,11 +319,8 @@ impl<'a> Cards<'a> {
         })
     }
 
-    // Instants are kept to the millisecond, the precision they are stored with.
     fn now(&self) -> OffsetDateTime {
-        let now = self.ports.clock.now_utc();
-        now.replace_nanosecond(now.nanosecond() / 1_000_000 * 1_000_000)
-            .unwrap_or(now)
+        now(self.ports.clock)
     }
 
     fn in_scope(&self, scope: Scope) -> Result<Vec<SpaceId>, CardError> {

@@ -419,7 +419,7 @@ fn a_migracao_004_preserva_os_dados_e_cria_a_copia() {
         .expect("seed");
     drop(old);
 
-    let upgraded = Database::open(&path).expect("upgrade");
+    let upgraded = open(&path, &MIGRATIONS[..4]);
 
     assert_eq!(version(&upgraded.connection()), 4);
     assert_eq!(count(&upgraded.connection(), "space"), 1);
@@ -429,4 +429,66 @@ fn a_migracao_004_preserva_os_dados_e_cria_a_copia() {
     let copy = Connection::open(&copies[0]).expect("backup");
     assert_eq!((version(&copy), count(&copy, "space")), (3, 1));
     assert!(copy.prepare("SELECT 1 FROM backup_run").is_err());
+}
+
+#[test]
+fn a_migracao_005_preserva_os_dados_e_cria_a_copia() {
+    let (_dir, path) = scratch();
+    let space = "0190b8a4-7c2e-7f31-9a4b-000000000001";
+    let note = "0190b8a4-7c2e-7f31-9a4b-000000000011";
+    let card = "0190b8a4-7c2e-7f31-9a4b-000000000021";
+    let review = "0190b8a4-7c2e-7f31-9a4b-000000000031";
+    let hash = "c".repeat(64);
+    let tables = [
+        "space",
+        "note",
+        "book",
+        "study_book",
+        "annotation",
+        "card",
+        "card_state",
+        "review_log",
+        "memory_model",
+        "study_option",
+        "setting",
+        "backup_run",
+    ];
+    let old = open(&path, &MIGRATIONS[..4]);
+    old.connection()
+        .execute_batch(&format!(
+            "INSERT INTO space VALUES ('{space}', 'study', 'ML', 'ml', 0);
+             INSERT INTO note VALUES ('{note}', '{space}', 't', 't', 'corpo', 'user', 0, 1, 1, NULL, 1);
+             INSERT INTO book VALUES ('{hash}', 10, 't', '', NULL, NULL, NULL);
+             INSERT INTO study_book VALUES ('{space}', '{hash}', 'a', NULL, 1);
+             INSERT INTO annotation VALUES
+                 ('{note}', '{space}', '{hash}', 'bookmark', NULL, 'epubcfi(/6/4)', '', '', '', '', 'n', 1, 1, 1);
+             INSERT INTO card VALUES ('{card}', '{space}', 'basic', 'p', 'r', 'note:{note}', 0, 1, 1, NULL, 1);
+             INSERT INTO memory_model VALUES ('padrao', 'fsrs-7', '1', 1);
+             INSERT INTO card_state VALUES
+                 ('{card}', '{space}', 'forward', 1.0, 5.0, 0.5, 'padrao', 10, 600, NULL, 11, NULL);
+             INSERT INTO review_log VALUES
+                 ('{review}', 1, '{card}', '{space}', 'forward', 1, 'answer', 10, 20000, 'good', 1200,
+                  NULL, NULL, 600, NULL, NULL, 'padrao', NULL);
+             INSERT INTO study_option VALUES ('{space}', 0.9, 20, 600);
+             INSERT INTO setting VALUES ('tema', 'claro');
+             INSERT INTO backup_run VALUES ('{note}', 'folder', 'completed', 1, 2, NULL);"
+        ))
+        .expect("seed");
+    drop(old);
+
+    let upgraded = Database::open(&path).expect("upgrade");
+
+    assert_eq!(version(&upgraded.connection()), 5);
+    for table in tables {
+        assert_eq!(count(&upgraded.connection(), table), 1, "{table}");
+    }
+    for table in ["sync_run", "sync_item", "job", "card_draft"] {
+        assert_eq!(count(&upgraded.connection(), table), 0, "{table}");
+    }
+    let copies = backups(&path);
+    assert_eq!(copies.len(), 1);
+    assert!(copies[0].to_string_lossy().contains(".v4."));
+    let copy = Connection::open(&copies[0]).expect("backup");
+    assert_eq!((version(&copy), count(&copy, "review_log")), (4, 1));
+    assert!(copy.prepare("SELECT 1 FROM job").is_err());
 }

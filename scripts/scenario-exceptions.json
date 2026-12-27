@@ -36,13 +36,6 @@
     "backup-restore/Sem espaço no Drive",
     "backup-restore/Usuário sem Google"
   ],
-  "5.1": [
-    "card-authoring/Card sem origem",
-    "card-authoring/Lote com erro parcial",
-    "card-authoring/Excesso de cards",
-    "card-authoring/Pergunta idêntica",
-    "card-authoring/Duplicata em outro estudo"
-  ],
   "5.4": [
     "card-authoring/Consultar orientações",
     "mcp-access/Espaço não autorizado",

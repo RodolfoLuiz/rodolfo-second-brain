@@ -71,9 +71,9 @@ Já se sabe que dependem do usuário: 4.6 e 8.3 (credenciais do Google), 6.10 (p
 
 ## 5. LLM, MCP de cards e Sync
 
-- [ ] 5.1 Implementar em `cards` as validações, orientações, limite por trecho, normalização de duplicatas, semelhança por trigramas e ciclo de vida do rascunho (`card-authoring`). Verificar: tabela de casos por regra e isolamento entre estudos.
-- [ ] 5.2 Implementar em `sync` as portas `CardGenerator` e `ConceptExtractor`, a configuração por tarefa e o provedor falso, com uma suíte de contrato para qualquer provedor (`llm-providers`). Verificar: a suíte cobre sucesso, cota, tempo esgotado e resposta inválida.
-- [ ] 5.3 Criar a migração 005, os repositórios de Sync e rascunhos e a fila de tarefas com cancelamento e retomada. Verificar: encerrar o processo no meio deixa a tarefa pendente e sem dados parciais.
+- [x] 5.1 Implementar em `cards` as validações, orientações, limite por trecho, normalização de duplicatas, semelhança por trigramas e ciclo de vida do rascunho (`card-authoring`). Verificar: tabela de casos por regra e isolamento entre estudos.
+- [x] 5.2 Implementar em `sync` as portas `CardGenerator` e `ConceptExtractor`, a configuração por tarefa e o provedor falso, com uma suíte de contrato para qualquer provedor (`llm-providers`). Verificar: a suíte cobre sucesso, cota, tempo esgotado e resposta inválida.
+- [x] 5.3 Criar a migração 005, os repositórios de Sync e rascunhos e a fila de tarefas com cancelamento e retomada. Verificar: encerrar o processo no meio deixa a tarefa pendente e sem dados parciais.
 - [ ] 5.4 Implementar `driving-mcp` e o binário `rodolfo-second-brain-mcp` com `--space`, `--profile cards`, recusa sem escopo e ferramentas `list_spaces`, `list_notes`, `read_note`, `create_note`, `update_tool_note`, `get_card_rules`, `find_similar_cards` e `propose_cards` (`mcp-access`). Verificar: testes por stdio com cliente MCP real, espaço não autorizado, nota do usuário protegida e escrita simultânea com o app.
 - [ ] 5.5 Implementar o provedor Claude Code em `adapter-llm` conforme a decisão 9. Verificar: um executável falso confirma argumentos, entrada por stdin, diretório neutro, ausência de `--bare` e de chaves de API no ambiente, e encerramento de processos filhos.
 - [ ] 5.6 Validar o provedor com o Claude Code real em um teste manual marcado como ignorado no CI. Verificar: gerar cards de uma nota sintética, confirmar o uso da assinatura e que só as ferramentas de cards estavam disponíveis; registrar versão e resultado em `docs/decisoes/0002-claude-code.md`.

@@ -7,6 +7,7 @@ use rusqlite_migration::Migrations;
 
 use crate::database::{MIGRATIONS, user_version};
 use crate::snapshot::{cited, sound};
+use crate::sync_repository::hold_unfinished;
 use crate::{Database, SCHEMA_VERSION};
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -46,10 +47,9 @@ impl DatabaseCheck for SqliteDatabaseCheck {
 
     fn prepare(&self, database: &Path) -> Result<(), CheckError> {
         let opened = Database::open(database).map_err(|error| CheckError::Failed(error.to_string()))?;
-        opened
-            .connection()
-            .execute("DELETE FROM backup_run", [])
-            .map_err(failed)?;
+        let connection = opened.connection();
+        connection.execute("DELETE FROM backup_run", []).map_err(failed)?;
+        hold_unfinished(&connection).map_err(failed)?;
         Ok(())
     }
 }

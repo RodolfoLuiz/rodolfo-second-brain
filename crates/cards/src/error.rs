@@ -1,4 +1,6 @@
-use crate::{CardRepositoryError, SchedulerError, StudiesError};
+use crate::{
+    CardRepositoryError, Decided, DraftRepositoryError, OriginsError, Rejection, SchedulerError, StudiesError,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum CardError {
@@ -38,6 +40,16 @@ pub enum CardError {
     StepTooLong,
     #[error("o passo de aprendizado precisa ter ao menos um minuto")]
     StepTooShort,
+    #[error("rascunho não encontrado neste estudo")]
+    DraftNotFound,
+    #[error("o rascunho já foi aprovado ou descartado")]
+    DraftDecided,
+    #[error("{0}")]
+    Rejected(Rejection),
+    #[error("{0}")]
+    Drafts(DraftRepositoryError),
+    #[error("{0}")]
+    Origins(#[from] OriginsError),
     #[error("{0}")]
     Scheduler(#[from] SchedulerError),
     #[error("{0}")]
@@ -53,6 +65,22 @@ impl From<CardRepositoryError> for CardError {
             CardRepositoryError::NotFound => Self::CardNotFound,
             other => Self::Repository(other),
         }
+    }
+}
+
+impl From<DraftRepositoryError> for CardError {
+    fn from(error: DraftRepositoryError) -> Self {
+        match error {
+            DraftRepositoryError::Conflict => Self::Conflict,
+            DraftRepositoryError::NotFound => Self::DraftNotFound,
+            other => Self::Drafts(other),
+        }
+    }
+}
+
+impl From<Decided> for CardError {
+    fn from(_: Decided) -> Self {
+        Self::DraftDecided
     }
 }
 

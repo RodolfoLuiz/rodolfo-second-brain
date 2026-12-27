@@ -31,6 +31,7 @@ notes = { path = "crates/notes" }
 reading = { path = "crates/reading" }
 quick-xml = "=0.43.0"
 spaces = { path = "crates/spaces" }
+sync = { path = "crates/sync" }
 testkit = { path = "crates/testkit" }
 proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
 rfd = { version = "=0.17.2", default-features = false }

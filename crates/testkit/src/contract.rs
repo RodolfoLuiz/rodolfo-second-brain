@@ -4,4 +4,6 @@ pub mod blobs;
 pub mod books;
 pub mod cards;
 pub mod notes;
+pub mod providers;
 pub mod spaces;
+pub mod sync;

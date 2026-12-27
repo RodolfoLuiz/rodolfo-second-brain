@@ -12,10 +12,13 @@ use rusqlite::{Connection, ErrorCode, OpenFlags};
 
 use crate::SCHEMA_VERSION;
 use crate::database::user_version;
+use crate::sync_repository::hold_unfinished;
 
 pub const BLOB_COLUMNS: [(&str, &str); 3] = [("attachment", "sha256"), ("book", "sha256"), ("book", "cover_sha256")];
 // Hash columns that point at a book, already listed above.
 pub const BLOB_REFERENCES: [(&str, &str); 2] = [("annotation", "book_sha256"), ("study_book", "book_sha256")];
+
+pub const CONTENT_HASHES: [(&str, &str); 2] = [("card_draft", "content_sha256"), ("sync_item", "content_sha256")];
 
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -114,6 +117,7 @@ fn copy(from: &Path, to: &Path) -> Result<Vec<Sha256>, SnapshotError> {
     }
     // A restored app must not believe in runs its destination may not have.
     target.execute("DELETE FROM backup_run", []).map_err(failed)?;
+    hold_unfinished(&target).map_err(failed)?;
     if !sound(&target).map_err(failed)? {
         return Err(SnapshotError::Integrity);
     }

@@ -242,7 +242,16 @@ fn seed(world: &World) {
               NULL, NULL, 600, NULL, NULL, 'padrao', NULL);
          INSERT INTO review_log VALUES
              ('{other}', 2, '{basic}', '{ml}', 'forward', 2, 'undo', 11, 20000, NULL, NULL,
-              NULL, NULL, NULL, NULL, NULL, NULL, '{note}');"
+              NULL, NULL, NULL, NULL, NULL, NULL, '{note}');
+         INSERT INTO sync_run VALUES ('{note}', '{ml}', 1);
+         INSERT INTO sync_item VALUES ('{note}', '{note}', '{ml}', 0, 'note:{note}', '{image}');
+         INSERT INTO sync_item VALUES ('{other}', '{note}', '{ml}', 1, 'note:{other}', '{image}');
+         INSERT INTO job VALUES ('{note}', '{ml}', '{note}', '{note}', 'cards', 'running', 1, 9, NULL, 1);
+         INSERT INTO job VALUES ('{other}', '{ml}', '{note}', '{other}', 'cards', 'pending', 1, NULL, 'quota', 1);
+         INSERT INTO card_draft VALUES
+             ('{note}', '{ml}', 'proposed', 'basic', 'p', 'r', 'cloze', '{{{{c1::y}}}}', NULL, 'note:{note}',
+              '{image}', '{note}', '{note}', 1, NULL, 1, 2, 1);
+         UPDATE job SET state = 'done', lease_until = NULL WHERE id = '{note}';"
     );
     world.sql().execute_batch(&sql).expect("seed");
 }

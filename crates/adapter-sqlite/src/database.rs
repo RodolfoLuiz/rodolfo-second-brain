@@ -6,7 +6,9 @@ use std::time::Duration;
 use rusqlite::{Connection, MAIN_DB, OpenFlags};
 use rusqlite_migration::{M, Migrations};
 
-use crate::{SqliteBackupLog, SqliteBooks, SqliteCards, SqliteNotes, SqliteSpaces};
+use crate::{
+    SqliteBackupLog, SqliteBooks, SqliteCards, SqliteDrafts, SqliteNotes, SqliteOrigins, SqliteSpaces, SqliteSync,
+};
 
 #[cfg(test)]
 mod tests;
@@ -17,6 +19,7 @@ pub(crate) const MIGRATIONS: &[M<'static>] = &[
     M::up(include_str!("../migrations/002_reading.sql")).foreign_key_check(),
     M::up(include_str!("../migrations/003_cards.sql")).foreign_key_check(),
     M::up(include_str!("../migrations/004_backup.sql")).foreign_key_check(),
+    M::up(include_str!("../migrations/005_sync.sql")).foreign_key_check(),
 ];
 pub const SCHEMA_VERSION: u32 = MIGRATIONS.len() as u32;
 
@@ -195,6 +198,18 @@ impl Database {
 
     pub fn notes(&self) -> SqliteNotes {
         SqliteNotes::new(self.clone())
+    }
+
+    pub fn drafts(&self) -> SqliteDrafts {
+        SqliteDrafts::new(self.clone())
+    }
+
+    pub fn origins(&self) -> SqliteOrigins {
+        SqliteOrigins::new(self.clone())
+    }
+
+    pub fn sync_queue(&self) -> SqliteSync {
+        SqliteSync::new(self.clone())
     }
 
     fn wrap(connection: Connection) -> Self {

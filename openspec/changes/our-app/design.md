@@ -177,6 +177,8 @@ As regras de card vivem no contexto `cards` e são chamadas tanto pelo MCP quant
 
 Cada item tem um hash do conteúdo normalizado. O Sync monta a diferença, grava trechos no brain em transações curtas e enfileira a geração de cards por trecho. Rascunhos carregam o id da execução; se um trecho falha, seus rascunhos são descartados e ele volta a pendente. Antes da fase 6, o Sync gera só cards. Ao entrar a fase 6, o conteúdo já sincronizado é indexado uma vez.
 
+A fila guarda só a origem e o hash de cada trecho, sem o texto, que é lido na hora de gerar. Cada tarefa tem uma concessão com prazo e um número de tentativa: se o processo morre, outro a retoma, e o resultado atrasado do primeiro é recusado. Os rascunhos levam execução, item e tentativa, e só aparecem quando a tarefa termina; por isso o `rodolfo-second-brain-mcp` recebe esses três dados, a origem e o hash, além do estudo. Ele é composto só com a caixa de propostas, sem acesso à gravação de cards. O app devolve à fila as tarefas interrompidas ao abrir, depois de garantida a instância única.
+
 ### 12. Agendamento e modelo adaptativo
 
 A crate `fsrs` 7 fica atrás de `Scheduler` e `ModelTrainer`. Padrões: retenção de 90%, um passo de aprendizado de 10 minutos e virada do dia às 4h, no fuso local. O [manual do Anki](https://docs.ankiweb.net/deck-options.html) recomenda 90%, passos concluídos no mesmo dia e retenção abaixo de 97%.

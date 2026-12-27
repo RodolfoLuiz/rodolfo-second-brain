@@ -1,1 +1,68 @@
-fn main() {}
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use std::ffi::OsString;
+use std::process::{Command, ExitCode};
+use std::rc::Rc;
+
+use adapter_system::{FileLog, Instance, request_focus};
+use app::{Layout, compose, home_folder, log_panics_without_their_message, webview_overrides};
+use driving_desktop::window::{About, Launch, run};
+
+const LOG_BYTES: u64 = 1024 * 1024;
+const LOG_FILES: u32 = 5;
+
+// The workspace forbids `unsafe`, so the variables leave through a child process instead of `remove_var`.
+fn start_again_without(overrides: &[OsString]) -> ExitCode {
+    let started = std::env::current_exe().and_then(|executable| {
+        let mut command = Command::new(executable);
+        command.args(std::env::args_os().skip(1));
+        for name in overrides {
+            command.env_remove(name);
+        }
+        command.spawn()
+    });
+    match started {
+        Ok(_) => ExitCode::SUCCESS,
+        Err(_) => ExitCode::FAILURE,
+    }
+}
+
+fn main() -> ExitCode {
+    let overrides = webview_overrides(std::env::vars_os().map(|(name, _)| name));
+    if !cfg!(debug_assertions) && !overrides.is_empty() {
+        return start_again_without(&overrides);
+    }
+    let Some(home) = home_folder(std::env::args_os().skip(1), |name| std::env::var_os(name)) else {
+        return ExitCode::from(2);
+    };
+    let layout = Layout::new(home);
+    let log = FileLog::new(layout.logs.clone(), LOG_BYTES, LOG_FILES);
+    log_panics_without_their_message(log.clone());
+    let instance = match Instance::acquire(&layout.root) {
+        Ok(Some(instance)) => instance,
+        Ok(None) => {
+            let outcome = match request_focus(&layout.root) {
+                Ok(()) => "app.second_instance ok",
+                Err(_) => "app.second_instance signal_failed",
+            };
+            log.line(outcome);
+            return ExitCode::SUCCESS;
+        }
+        Err(_) => {
+            log.line("app.instance io");
+            return ExitCode::FAILURE;
+        }
+    };
+    log.line("app.start ok");
+    run(Launch {
+        startup: compose(&layout, log),
+        about: About {
+            version: env!("CARGO_PKG_VERSION"),
+            data_folder: layout.data.clone(),
+            log_folder: layout.logs.clone(),
+        },
+        debugging_port: cfg!(debug_assertions) && std::env::var_os("BRAIN_TEST_DEBUG_PORT").is_some(),
+        webview_folder: layout.webview,
+        focus_requested: Rc::new(move || instance.take_focus_request()),
+    })
+}

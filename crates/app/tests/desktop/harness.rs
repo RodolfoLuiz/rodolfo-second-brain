@@ -1,0 +1,386 @@
+use std::io::{Read, Write};
+use std::net::TcpStream;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use base64::Engine;
+use base64::prelude::BASE64_STANDARD;
+use serde_json::{Value, json};
+use tempfile::TempDir;
+use tungstenite::{Message, WebSocket};
+
+const TIMEOUT: Duration = Duration::from_secs(30);
+const CTRL: u32 = 2;
+const SHIFT: u32 = 8;
+
+// One window at a time: keyboard focus and process startup stay predictable.
+pub fn serial() -> MutexGuard<'static, ()> {
+    static LOCK: Mutex<()> = Mutex::new(());
+    LOCK.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub fn wait_for<T>(what: &str, mut probe: impl FnMut() -> Option<T>) -> T {
+    let start = Instant::now();
+    loop {
+        if let Some(found) = probe() {
+            return found;
+        }
+        assert!(start.elapsed() < TIMEOUT, "timed out waiting for {what}");
+        thread::sleep(Duration::from_millis(50));
+    }
+}
+
+pub struct Home {
+    folder: TempDir,
+}
+
+impl Home {
+    pub fn new() -> Self {
+        Self {
+            folder: tempfile::tempdir().expect("tempdir"),
+        }
+    }
+
+    pub fn path(&self) -> &Path {
+        self.folder.path()
+    }
+
+    pub fn database(&self) -> PathBuf {
+        self.path().join("data").join("brain.db")
+    }
+
+    pub fn sql(&self) -> rusqlite::Connection {
+        let connection = rusqlite::Connection::open(self.database()).expect("database");
+        connection.busy_timeout(Duration::from_secs(5)).expect("timeout");
+        connection
+    }
+
+    pub fn text(&self, sql: &str) -> Option<String> {
+        self.sql().query_row(sql, [], |row| row.get(0)).ok()
+    }
+
+    pub fn logs(&self) -> String {
+        let entries = std::fs::read_dir(self.path().join("logs")).expect("logs");
+        entries
+            .map(|entry| std::fs::read_to_string(entry.expect("entry").path()).expect("log"))
+            .collect()
+    }
+
+    pub fn command(&self) -> Command {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_rodolfo-second-brain"));
+        command.arg("--home").arg(self.path()).env("BRAIN_TEST_DEBUG_PORT", "1");
+        command
+    }
+}
+
+pub struct Session {
+    socket: WebSocket<TcpStream>,
+    next: u64,
+}
+
+impl Session {
+    fn connect(url: &str) -> Self {
+        let address = url.trim_start_matches("ws://").split('/').next().expect("address");
+        let stream = TcpStream::connect(address).expect("debugging port");
+        stream.set_read_timeout(Some(TIMEOUT)).expect("timeout");
+        let (socket, _) = tungstenite::client(url, stream).expect("websocket");
+        Self { socket, next: 0 }
+    }
+
+    pub fn call(&mut self, method: &str, params: Value) -> Value {
+        self.next += 1;
+        let request = json!({ "id": self.next, "method": method, "params": params });
+        self.socket.send(Message::text(request.to_string())).expect("send");
+        loop {
+            let message = self.socket.read().expect("read");
+            let Message::Text(text) = message else { continue };
+            let reply: Value = serde_json::from_str(&text).expect("json");
+            if reply["id"] == json!(self.next) {
+                assert!(reply["error"].is_null(), "{method}: {}", reply["error"]);
+                return reply["result"].clone();
+            }
+        }
+    }
+
+    pub fn eval(&mut self, expression: &str) -> Value {
+        let params = json!({ "expression": expression, "returnByValue": true, "awaitPromise": true });
+        let result = self.call("Runtime.evaluate", params);
+        assert!(result["exceptionDetails"].is_null(), "{expression}: {result}");
+        result["result"]["value"].clone()
+    }
+}
+
+fn targets(port: u16) -> Vec<Value> {
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).expect("debugging port");
+    stream.set_read_timeout(Some(Duration::from_secs(5))).expect("timeout");
+    let request = format!("GET /json/list HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");
+    stream.write_all(request.as_bytes()).expect("request");
+    let mut response = Vec::new();
+    let mut chunk = [0; 4096];
+    loop {
+        match stream.read(&mut chunk) {
+            Ok(0) | Err(_) => break,
+            Ok(count) => response.extend_from_slice(&chunk[..count]),
+        }
+        let text = String::from_utf8_lossy(&response);
+        if let Some(list) = text
+            .split_once("\r\n\r\n")
+            .and_then(|(_, body)| serde_json::from_str(body).ok())
+        {
+            return list;
+        }
+    }
+    panic!("no target list: {}", String::from_utf8_lossy(&response));
+}
+
+fn session(port: u16, prefix: &str) -> Option<Session> {
+    let found = targets(port)
+        .into_iter()
+        .find(|target| target["url"].as_str().is_some_and(|url| url.starts_with(prefix)))?;
+    let mut session = Session::connect(found["webSocketDebuggerUrl"].as_str()?);
+    session.call("Runtime.enable", json!({}));
+    Some(session)
+}
+
+pub struct App {
+    child: Child,
+    port: u16,
+    pub page: Session,
+    frame: Option<Session>,
+}
+
+impl App {
+    pub fn launch(home: &Home) -> Self {
+        let announced = home.path().join("webview").join("EBWebView").join("DevToolsActivePort");
+        let _ = std::fs::remove_file(&announced);
+        let child = home.command().spawn().expect("app");
+        let port = wait_for("the debugging port", || {
+            let text = std::fs::read_to_string(&announced).ok()?;
+            text.lines().next()?.parse().ok()
+        });
+        let page = wait_for("the window", || session(port, "http://dioxus.index.html"));
+        let mut app = Self {
+            child,
+            port,
+            page,
+            frame: None,
+        };
+        app.wait("document.querySelector('.page, .note-head') !== null");
+        app
+    }
+
+    pub fn ready(home: &Home) -> Self {
+        let mut app = Self::launch(home);
+        app.wait("document.activeElement?.tagName === 'INPUT'");
+        app
+    }
+
+    pub fn pid(&self) -> u32 {
+        self.child.id()
+    }
+
+    pub fn wait(&mut self, condition: &str) {
+        let page = &mut self.page;
+        wait_for(condition, || (page.eval(condition) == json!(true)).then_some(()));
+    }
+
+    pub fn text(&mut self, selector: &str) -> String {
+        let script = format!("document.querySelector({})?.innerText ?? ''", json!(selector));
+        self.page.eval(&script).as_str().unwrap_or_default().to_owned()
+    }
+
+    pub fn wait_text(&mut self, selector: &str, part: &str) {
+        let script = format!(
+            "(document.querySelector({})?.innerText ?? '').includes({})",
+            json!(selector),
+            json!(part)
+        );
+        self.wait(&script);
+    }
+
+    fn dispatch(&mut self, key: &str, code: &str, virtual_key: u32, text: &str, modifiers: u32) {
+        let mut down = json!({ "type": "rawKeyDown", "key": key, "code": code, "modifiers": modifiers,
+            "windowsVirtualKeyCode": virtual_key });
+        if !text.is_empty() {
+            down["type"] = json!("keyDown");
+            down["text"] = json!(text);
+        }
+        self.page.call("Input.dispatchKeyEvent", down);
+        let up = json!({ "type": "keyUp", "key": key, "code": code, "modifiers": modifiers,
+            "windowsVirtualKeyCode": virtual_key });
+        self.page.call("Input.dispatchKeyEvent", up);
+    }
+
+    pub fn enter(&mut self) {
+        self.dispatch("Enter", "Enter", 13, "\r", 0);
+    }
+
+    pub fn tab(&mut self) {
+        self.dispatch("Tab", "Tab", 9, "", 0);
+    }
+
+    pub fn back_tab(&mut self) {
+        self.dispatch("Tab", "Tab", 9, "", SHIFT);
+    }
+
+    pub fn escape(&mut self) {
+        self.dispatch("Escape", "Escape", 27, "", 0);
+    }
+
+    pub fn control(&mut self, key: char) {
+        let upper = key.to_ascii_uppercase();
+        let code = if key.is_ascii_digit() {
+            format!("Digit{key}")
+        } else {
+            format!("Key{upper}")
+        };
+        self.dispatch(&key.to_string(), &code, u32::from(upper), "", CTRL);
+    }
+
+    pub fn control_enter(&mut self) {
+        self.dispatch("Enter", "Enter", 13, "", CTRL);
+    }
+
+    pub fn type_text(&mut self, text: &str) {
+        self.page.call("Input.insertText", json!({ "text": text }));
+    }
+
+    pub fn tab_to(&mut self, label: &str) {
+        let script = format!(
+            "(e => (e.getAttribute('aria-label') || e.innerText || '').trim())(document.activeElement) === {}",
+            json!(label)
+        );
+        let focused = "document.activeElement?.outerHTML";
+        let started = Instant::now();
+        // Keys can be swallowed for a moment while the editor frame takes focus, so time bounds this.
+        while started.elapsed() < Duration::from_secs(10) {
+            let before = self.page.eval(focused);
+            if self.page.eval(&script) == json!(true) {
+                return;
+            }
+            self.tab();
+            if self.page.eval(focused) == before {
+                thread::sleep(Duration::from_millis(50));
+            }
+        }
+        let seen = self.page.eval("[document.activeElement?.outerHTML.slice(0, 80), document.visibilityState, document.hasFocus(), innerWidth, innerHeight]");
+        panic!("{label} is not reachable with Tab: {seen}");
+    }
+
+    pub fn frame(&mut self) -> &mut Session {
+        if self.frame.is_none() {
+            let port = self.port;
+            self.frame = Some(wait_for("the editor frame", || {
+                session(port, "http://editor.localhost")
+            }));
+        }
+        self.frame.as_mut().expect("frame")
+    }
+
+    pub fn wait_frame(&mut self, condition: &str) {
+        let frame = self.frame();
+        wait_for(condition, || (frame.eval(condition) == json!(true)).then_some(()));
+    }
+
+    pub fn editor_text(&mut self) -> String {
+        let script = "[...document.querySelectorAll('.cm-line')].map(line => line.textContent).join('\\n')";
+        self.frame().eval(script).as_str().unwrap_or_default().to_owned()
+    }
+
+    pub fn wait_editor(&mut self) {
+        self.wait("!document.getElementById('editor-frame').hidden && document.activeElement?.id === 'editor-frame'");
+        self.wait_frame("document.activeElement?.classList.contains('cm-content') === true");
+    }
+
+    pub fn create_space(&mut self, name: &str) {
+        self.wait("document.activeElement?.id === 'new-space'");
+        self.type_text(name);
+        self.enter();
+        self.wait_text("#spaces", name);
+    }
+
+    pub fn open_space(&mut self, name: &str) {
+        self.wait("document.getElementById('spaces') !== null");
+        self.tab_to(name);
+        self.enter();
+        self.wait("document.activeElement?.id === 'new-note'");
+    }
+
+    pub fn create_note(&mut self, title: &str) {
+        self.wait("document.activeElement?.id === 'new-note'");
+        self.type_text(title);
+        self.enter();
+        self.wait(&format!(
+            "document.getElementById('note-title')?.value === {}",
+            json!(title)
+        ));
+        self.wait_editor();
+    }
+
+    pub fn back_to_space(&mut self) {
+        self.escape();
+        self.wait("document.activeElement?.id === 'new-note'");
+    }
+
+    pub fn open_note(&mut self, title: &str) {
+        self.control('p');
+        self.wait("document.activeElement?.id === 'quick-open'");
+        self.type_text(title);
+        self.wait_text("#found", title);
+        self.enter();
+        self.wait(&format!(
+            "document.getElementById('note-title')?.value === {}",
+            json!(title)
+        ));
+        self.wait_editor();
+    }
+
+    pub fn wait_saved(&mut self) {
+        self.wait_text("#status", "Salvo");
+    }
+
+    pub fn screenshot(&mut self, name: &str) {
+        let Some(folder) = std::env::var_os("BRAIN_TEST_SHOTS") else {
+            return;
+        };
+        thread::sleep(Duration::from_millis(350));
+        let shot = self.page.call("Page.captureScreenshot", json!({ "format": "png" }));
+        let bytes = BASE64_STANDARD
+            .decode(shot["data"].as_str().expect("data"))
+            .expect("base64");
+        std::fs::write(Path::new(&folder).join(format!("{name}.png")), bytes).expect("screenshot");
+    }
+
+    // Without /F, taskkill posts WM_CLOSE: the same path as the window's close button.
+    pub fn ask_to_close(&mut self) {
+        let status = Command::new("taskkill")
+            .args(["/PID", &self.child.id().to_string()])
+            .stdout(std::process::Stdio::null())
+            .status()
+            .expect("taskkill");
+        assert!(status.success());
+    }
+
+    pub fn exited(&mut self) -> bool {
+        self.child.try_wait().expect("wait").is_some()
+    }
+
+    pub fn close(mut self) {
+        self.ask_to_close();
+        let start = Instant::now();
+        while !self.exited() {
+            assert!(start.elapsed() < TIMEOUT, "the window did not close");
+            thread::sleep(Duration::from_millis(50));
+        }
+    }
+}
+
+impl Drop for App {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}

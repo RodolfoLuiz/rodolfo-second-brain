@@ -52,3 +52,12 @@ pub trait BlobStore: Send + Sync {
     fn put(&self, bytes: &[u8]) -> Result<Sha256, BlobError>;
     fn get(&self, hash: Sha256) -> Result<Vec<u8>, BlobError>;
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("falha ao acessar as configurações: {0}")]
+pub struct SettingError(pub String);
+
+pub trait SettingStore: Send + Sync {
+    fn get(&self, key: &str) -> Result<Option<String>, SettingError>;
+    fn set(&self, key: &str, value: &str) -> Result<(), SettingError>;
+}

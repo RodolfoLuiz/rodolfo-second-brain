@@ -1,0 +1,51 @@
+use kernel::{NoteId, SpaceId};
+use notes::{NoteError, NoteRepositoryError};
+use spaces::SpaceError;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Subject {
+    App,
+    Note(NoteId),
+    Space(SpaceId),
+}
+
+// Only fixed words and identifiers reach the log: error messages may quote what the user wrote.
+pub trait Journal: Send + Sync {
+    fn record(&self, operation: &'static str, subject: Subject, outcome: &'static str);
+}
+
+pub fn note_code(error: &NoteError) -> &'static str {
+    match error {
+        NoteError::EmptyTitle => "empty_title",
+        NoteError::InvalidTitle => "invalid_title",
+        NoteError::InvalidTag => "invalid_tag",
+        NoteError::NotFound => "not_found",
+        NoteError::SpaceNotFound => "space_not_found",
+        NoteError::SpaceArchived => "space_archived",
+        NoteError::Conflict => "conflict",
+        NoteError::NotEditableByTool => "not_editable",
+        NoteError::Expired => "expired",
+        NoteError::UnsupportedImage => "unsupported_image",
+        NoteError::ImageTooLarge => "image_too_large",
+        NoteError::ImageNotFound => "image_not_found",
+        NoteError::TemplateNotFound => "template_not_found",
+        NoteError::TemplateNameTaken => "template_name_taken",
+        NoteError::Repository(NoteRepositoryError::Storage(_)) => "storage",
+        NoteError::Repository(_) => "repository",
+        NoteError::Reach(_) => "reach",
+        NoteError::Blob(_) => "blob",
+        NoteError::Export(_) => "export",
+    }
+}
+
+pub fn space_code(error: &SpaceError) -> &'static str {
+    match error {
+        SpaceError::EmptyName => "empty_name",
+        SpaceError::InvalidName => "invalid_name",
+        SpaceError::NameTaken => "name_taken",
+        SpaceError::SelfLink => "self_link",
+        SpaceError::NotFound => "not_found",
+        SpaceError::Archived => "archived",
+        SpaceError::Repository(_) => "storage",
+    }
+}

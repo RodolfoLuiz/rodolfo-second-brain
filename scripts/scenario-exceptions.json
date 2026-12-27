@@ -1,22 +1,4 @@
 {
-  "1.15": [
-    {"cenario": "desktop-shell/Tela inicial", "motivo": "o CSS do editor tem teste de fundo branco; falta a janela"},
-    "desktop-shell/Abrir o app duas vezes",
-    "desktop-shell/Falha ao processar uma nota",
-    {"cenario": "desktop-shell/Conversão com falha", "motivo": "o banco é verificado; falta o app informar onde está a cópia"}
-  ],
-  "1.16": [
-    {"cenario": "knowledge-spaces/Criar um estudo", "motivo": "verificado no domínio; falta aparecer em Estudos"},
-    {"cenario": "knowledge-spaces/Nome repetido", "motivo": "recusa e mensagem no domínio; falta a tela"},
-    {"cenario": "notes/Nota com fórmula", "motivo": "texto preservado e visualização verificados em separado; falta a tela"},
-    {"cenario": "notes/Reabrir o app", "motivo": "persistência e envio do editor verificados em separado"},
-    {"cenario": "notes/Falha ao salvar", "motivo": "o banco preserva o texto anterior; falta o aviso na tela"},
-    {"cenario": "notes/Colar uma imagem", "motivo": "editor e armazenamento verificados em separado"},
-    {"cenario": "notes/Seguir uma ligação", "motivo": "domínio e editor verificados em separado; falta abrir a nota"},
-    {"cenario": "notes/Ligação para outro espaço", "motivo": "domínio e editor verificados em separado"},
-    {"cenario": "notes/Localizar por parte do título", "motivo": "verificado no domínio; falta a tela"},
-    {"cenario": "notes/Nota criada por ferramenta", "motivo": "autoria no domínio; falta a identificação na tela"}
-  ],
   "2.5": [
     "epub-reader/Livro com script"
   ],

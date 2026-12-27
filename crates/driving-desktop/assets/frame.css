@@ -1,0 +1,21 @@
+html,
+body,
+#editor {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+#editor {
+  font-size: 15px;
+}
+
+:focus-visible {
+  outline: 2px solid #0550ae;
+  outline-offset: -2px;
+}
+
+.cm-editor.cm-focused {
+  outline: 2px solid #0550ae;
+  outline-offset: -2px;
+}

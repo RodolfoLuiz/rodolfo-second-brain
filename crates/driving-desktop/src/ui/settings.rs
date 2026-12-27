@@ -1,0 +1,60 @@
+use dioxus::prelude::*;
+
+use super::controller::focus;
+use super::{Boot, Ctl};
+
+const SHORTCUTS: [(&str, &str); 10] = [
+    ("Ctrl+1 a Ctrl+5", "Estudos, Projetos, Revisão, Busca e Configurações"),
+    ("Tab e Shift+Tab", "Ir para o próximo controle ou o anterior"),
+    ("Enter ou Espaço", "Acionar o controle em foco"),
+    ("Ctrl+N", "Nova nota no estudo ou projeto atual"),
+    ("Ctrl+P", "Localizar nota pelo título"),
+    ("Ctrl+E", "Alternar entre editar e visualizar"),
+    ("Ctrl+S", "Salvar agora (o app também salva sozinho)"),
+    ("Ctrl+Enter", "Seguir a ligação sob o cursor"),
+    ("Esc", "Fechar a localização ou voltar"),
+    ("F1", "Abrir esta tela"),
+];
+
+#[component]
+pub fn Settings() -> Element {
+    let ctl = use_context::<Ctl>();
+    let about = use_context::<Boot>().about;
+    let current = ctl.text_size();
+    rsx! {
+        div { class: "page",
+            h1 { "Configurações" }
+            div { class: "row",
+                label { r#for: "text-size", "Tamanho do texto das notas" }
+                select {
+                    id: "text-size",
+                    onmounted: focus,
+                    onchange: move |event| {
+                        if let Ok(pixels) = event.value().parse() {
+                            ctl.set_text_size(pixels);
+                        }
+                    },
+                    for (pixels, name) in [(13u8, "Pequeno"), (15, "Normal"), (18, "Grande")] {
+                        option { key: "{pixels}", value: "{pixels}", selected: current == pixels, "{name}" }
+                    }
+                }
+            }
+            h2 { "Atalhos" }
+            dl {
+                for (keys, meaning) in SHORTCUTS {
+                    dt { kbd { "{keys}" } }
+                    dd { "{meaning}" }
+                }
+            }
+            h2 { "Sobre" }
+            dl {
+                dt { "Versão" }
+                dd { "{about.version}" }
+                dt { "Dados" }
+                dd { "{about.data_folder.display()}" }
+                dt { "Registros" }
+                dd { "{about.log_folder.display()}" }
+            }
+        }
+    }
+}

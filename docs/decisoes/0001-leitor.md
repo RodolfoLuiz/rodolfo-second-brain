@@ -101,6 +101,8 @@ Medidas no protótipo:
 - Ao trocar de seção, o overlay é recriado. As marcações precisam ser adicionadas de novo (evento `create-overlay`).
 - A CFI depende do DOM. O saneamento é parte do formato salvo: mudar nós exige migrar as âncoras.
 - O Dioxus não tem o atributo tipado `sandbox`; usar `"sandbox": ...` no `rsx!`.
+- O `dioxus-desktop` 0.7.10 só compila em release com a feature `devtools`. O DevTools continua desligado, porque o padrão do `wry` segue `debug_assertions`.
+- O WebView2 acrescenta aos argumentos do app o que estiver em `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`, inclusive a porta de depuração. O release se relança sem as variáveis `WEBVIEW2_*`.
 - `with_windows_browser_args` substitui os argumentos padrão do wry; repetir `--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection`.
 - O NetLog é uma boa checagem de rede no teste da 2.5 (`--log-net-log`).
 

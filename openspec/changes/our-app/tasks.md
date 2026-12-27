@@ -35,8 +35,8 @@ Já se sabe que dependem do usuário: 4.6 e 8.3 (credenciais do Google), 6.10 (p
 - [x] 1.12 Implementar os repositórios de notas e o armazenamento de imagens por SHA-256. Verificar: suíte de contrato, imagem repetida guardada uma vez e falha de gravação sem perda do texto anterior.
 - [x] 1.13 Implementar a exportação para Markdown com imagens. Verificar: exportar para pasta vazia, recusar sobrescrita sem confirmação e não incluir outro espaço.
 - [x] 1.14 Criar o pacote `web/` com CodeMirror 6, build por esbuild, Biome e bundle versionado, mais o job de CI que confere o bundle. Verificar: `npm run check` passa e o bundle gerado é idêntico ao versionado.
-- [ ] 1.15 Implementar a janela em `driving-desktop` e `app`: navegação, fundo branco, instância única, logs sem conteúdo e configurações (`desktop-shell`). Verificar: testes dos cenários aplicáveis, contraste calculado das cores e abertura dupla focando a janela existente.
-- [ ] 1.16 Implementar as telas de espaços e notas com salvamento automático, imagens, fórmulas, citações recebidas, localização rápida, lixeira e atalhos. Verificar: criar estudo e nota, fechar e reabrir o app com o texto mantido, usando só o teclado.
+- [x] 1.15 Implementar a janela em `driving-desktop` e `app`: navegação, fundo branco, instância única, logs sem conteúdo e configurações (`desktop-shell`). Verificar: testes dos cenários aplicáveis, contraste calculado das cores e abertura dupla focando a janela existente.
+- [x] 1.16 Implementar as telas de espaços e notas com salvamento automático, imagens, fórmulas, citações recebidas, localização rápida, lixeira e atalhos. Verificar: criar estudo e nota, fechar e reabrir o app com o texto mantido, usando só o teclado.
 - [x] 1.17 Criar `scripts/check-scenarios` que lista cenários sem teste correspondente, com arquivo de exceções por fase futura, e incluí-lo no CI. Verificar: remover um teste faz o script falhar.
 
 ## 2. Leitor de EPUB

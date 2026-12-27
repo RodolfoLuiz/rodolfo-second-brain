@@ -1,0 +1,41 @@
+{
+  "host": [
+    {
+      "type": "setDocument",
+      "documentId": "01920000-0000-7000-8000-000000000001",
+      "text": "# á\n$x^2$",
+      "missingLinks": ["B"]
+    },
+    { "type": "setMissingLinks", "documentId": "01920000-0000-7000-8000-000000000001", "titles": [] },
+    { "type": "setMode", "mode": "preview" },
+    { "type": "setMode", "mode": "edit" },
+    { "type": "insertText", "documentId": "01920000-0000-7000-8000-000000000001", "text": "![](attachment:aa)" },
+    {
+      "type": "imageStored",
+      "documentId": "01920000-0000-7000-8000-000000000001",
+      "requestId": "image-1",
+      "sha256": "aa"
+    },
+    { "type": "imageFailed", "documentId": "01920000-0000-7000-8000-000000000001", "requestId": "image-1" },
+    { "type": "flush", "requestId": "flush-1" },
+    { "type": "focus" },
+    { "type": "setTextSize", "pixels": 16 }
+  ],
+  "frame": [
+    { "type": "ready" },
+    { "type": "change", "documentId": "01920000-0000-7000-8000-000000000001", "text": "olá" },
+    { "type": "flushed", "requestId": "flush-1", "documentId": "01920000-0000-7000-8000-000000000001" },
+    { "type": "flushed", "requestId": "flush-2", "documentId": null },
+    {
+      "type": "storeImage",
+      "documentId": "01920000-0000-7000-8000-000000000001",
+      "requestId": "image-1",
+      "fileName": "figura.png",
+      "mimeType": "image/png",
+      "dataBase64": "iVBORw0KGgo="
+    },
+    { "type": "openLink", "documentId": "01920000-0000-7000-8000-000000000001", "title": "B" },
+    { "type": "openExternal", "documentId": "01920000-0000-7000-8000-000000000001", "url": "https://exemplo.test/a" },
+    { "type": "key", "key": "p", "shift": false }
+  ]
+}

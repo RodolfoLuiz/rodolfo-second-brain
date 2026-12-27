@@ -25,3 +25,7 @@ export type IslandMessage =
     }
   | { type: "openLink"; documentId: string; title: string }
   | { type: "openExternal"; documentId: string; url: string };
+
+export type FrameCommand = HostMessage | { type: "setTextSize"; pixels: number };
+
+export type FrameMessage = IslandMessage | { type: "ready" } | { type: "key"; key: string; shift: boolean };

@@ -1,0 +1,163 @@
+use std::ffi::OsString;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use adapter_sqlite::{Database, OpenError, SqliteSettings, SqliteSpaces};
+use adapter_system::{FileLog, FolderTarget, FsBlobStore, SystemClock, UuidV7Generator};
+use driving_desktop::journal::{Journal, Subject};
+use driving_desktop::services::Services;
+use driving_desktop::window::{APP_NAME, StartupFailure};
+use kernel::{Clock, IdGenerator, SpaceId};
+use notes::{ExportTarget, Reach, ReachError, SpaceReach};
+use spaces::Spaces;
+
+use crate::SpacesReach;
+
+const HOME_ARGUMENT: &str = "--home";
+const HOME_VARIABLE: &str = "RODOLFO_SECOND_BRAIN_HOME";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Layout {
+    pub root: PathBuf,
+    pub data: PathBuf,
+    pub database: PathBuf,
+    pub blobs: PathBuf,
+    pub logs: PathBuf,
+    pub webview: PathBuf,
+}
+
+impl Layout {
+    pub fn new(root: PathBuf) -> Self {
+        let data = root.join("data");
+        Self {
+            database: data.join("brain.db"),
+            data,
+            blobs: root.join("blobs"),
+            logs: root.join("logs"),
+            webview: root.join("webview"),
+            root,
+        }
+    }
+}
+
+// An explicit choice never falls back to the user's own folder.
+pub fn home_folder(
+    arguments: impl IntoIterator<Item = OsString>,
+    variable: impl Fn(&str) -> Option<OsString>,
+) -> Option<PathBuf> {
+    let mut arguments = arguments.into_iter();
+    let chosen = match arguments.find(|argument| argument == HOME_ARGUMENT) {
+        Some(_) => Some(arguments.next()?),
+        None => variable(HOME_VARIABLE),
+    };
+    let folder = match chosen {
+        Some(folder) => PathBuf::from(folder),
+        None => PathBuf::from(variable("LOCALAPPDATA")?).join(APP_NAME),
+    };
+    std::path::absolute(&folder)
+        .ok()
+        .filter(|_| !folder.as_os_str().is_empty())
+}
+
+// WebView2 lets these variables add arguments, such as a debugging port, to the ones the app passes.
+pub fn webview_overrides(names: impl IntoIterator<Item = OsString>) -> Vec<OsString> {
+    let overrides = |name: &OsString| name.to_string_lossy().to_ascii_uppercase().starts_with("WEBVIEW2_");
+    names.into_iter().filter(overrides).collect()
+}
+
+struct OwnedReach {
+    spaces: SqliteSpaces,
+    ids: Arc<dyn IdGenerator>,
+}
+
+impl SpaceReach for OwnedReach {
+    fn reach(&self, space: SpaceId) -> Result<Reach, ReachError> {
+        SpacesReach(Spaces::new(&self.spaces, self.ids.as_ref())).reach(space)
+    }
+}
+
+pub struct LogJournal(pub FileLog);
+
+impl Journal for LogJournal {
+    fn record(&self, operation: &'static str, subject: Subject, outcome: &'static str) {
+        let subject = match subject {
+            Subject::App => String::new(),
+            Subject::Note(id) => format!(" note={id}"),
+            Subject::Space(id) => format!(" space={id}"),
+        };
+        self.0.line(&format!("{operation}{subject} {outcome}"));
+    }
+}
+
+// The panic payload may quote user text, so only the place is kept.
+pub fn log_panics_without_their_message(log: FileLog) {
+    std::panic::set_hook(Box::new(move |panic| {
+        let at = panic.location().map(|at| {
+            let file = std::path::Path::new(at.file()).file_name().unwrap_or_default();
+            format!("{}:{}", file.to_string_lossy(), at.line())
+        });
+        log.line(&format!("app.panic {}", at.unwrap_or_default()));
+    }));
+}
+
+fn export_target(folder: PathBuf) -> Box<dyn ExportTarget> {
+    Box::new(FolderTarget::new(folder))
+}
+
+fn open_code(error: &OpenError) -> &'static str {
+    match error {
+        OpenError::Missing(_) => "missing",
+        OpenError::NewerVersion { .. } => "newer_version",
+        OpenError::OlderVersion { .. } => "older_version",
+        OpenError::Backup(_) => "backup_failed",
+        OpenError::Migration { .. } => "migration_failed",
+        OpenError::Journal(_) => "journal_mode",
+        OpenError::Io(_) => "io",
+        OpenError::Sqlite(_) => "sqlite",
+    }
+}
+
+pub fn compose(layout: &Layout, log: FileLog) -> Result<Services, StartupFailure> {
+    let journal = Arc::new(LogJournal(log));
+    let database = Database::open(&layout.database).map_err(|error| {
+        journal.record("database.open", Subject::App, open_code(&error));
+        StartupFailure {
+            message: explain(&error),
+        }
+    })?;
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+    let ids: Arc<dyn IdGenerator> = Arc::new(UuidV7Generator::new(Arc::clone(&clock)));
+    Ok(Services {
+        spaces: Arc::new(database.spaces()),
+        notes: Arc::new(database.notes()),
+        reach: Arc::new(OwnedReach {
+            spaces: database.spaces(),
+            ids: Arc::clone(&ids),
+        }),
+        blobs: Arc::new(FsBlobStore::new(layout.blobs.clone())),
+        settings: Arc::new(SqliteSettings::new(database)),
+        clock,
+        ids,
+        export_target,
+        journal,
+    })
+}
+
+// The migration cause quotes whole SQL scripts, which would bury where the copy is.
+fn explain(error: &OpenError) -> String {
+    let message = match error {
+        OpenError::Migration { backup, .. } => {
+            let copy = backup
+                .as_ref()
+                .map(|path| format!("; há uma cópia em {}", path.display()));
+            format!(
+                "a atualização dos dados falhou e os dados anteriores continuam intactos{}",
+                copy.unwrap_or_default()
+            )
+        }
+        other => other.to_string(),
+    };
+    let mut letters = message.chars();
+    let first = letters.next().map(|c| c.to_uppercase().to_string()).unwrap_or_default();
+    format!("{first}{}.", letters.as_str().trim_end_matches('.'))
+}

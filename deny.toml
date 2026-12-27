@@ -1,18 +1,24 @@
 [graph]
-targets = []
+targets = ["x86_64-pc-windows-msvc"]
 all-features = false
 
 [advisories]
 db-path = "~/.cargo/advisory-db"
 db-urls = ["https://github.com/rustsec/advisory-db"]
 yanked = "deny"
-ignore = []
+ignore = [
+    { id = "RUSTSEC-2024-0436", reason = "paste sem manutenção (1.0.15 é a última); macro procedural, roda só na compilação; chega por dioxus-desktop 0.7.10 > image 0.25.10 > ravif > rav1e 0.8.1, todas na versão mais nova, sem como desligar o AVIF daqui" },
+]
 
 [licenses]
 allow = [
     "Apache-2.0",
+    "BSD-2-Clause", # no binário: rav1e, v_frame e av1-grain, por dioxus-desktop > image
+    "BSD-3-Clause", # no binário: ravif, avif-serialize, exr e lebe (image) e subtle (dioxus-desktop)
+    "ISC", # no binário: libloading, por dioxus > subsecond
     "MIT",
     "Unicode-3.0",
+    "Zlib", # no binário: slotmap, const_format e konst, por dioxus-core
 ]
 confidence-threshold = 0.8
 

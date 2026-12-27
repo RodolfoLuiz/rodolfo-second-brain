@@ -28,6 +28,25 @@ O app SHALL permitir usar o mesmo livro em mais de um estudo, com anotações e 
 - **WHEN** o usuário sublinha um trecho do livro em "ML" e abre o mesmo livro em "Estatística"
 - **THEN** o sublinhado não aparece em "Estatística"
 
+### Requirement: Remover livro de um estudo
+O app SHALL permitir remover um livro de um estudo e MUST pedir confirmação quando houver marcações, informando quantas serão apagadas.
+
+#### Scenario: Remover livro sem marcações
+- **WHEN** o usuário remove de "ML" um livro sem marcações
+- **THEN** o livro sai de "ML"
+
+#### Scenario: Remover livro com marcações
+- **WHEN** o usuário remove de "ML" um livro que tem marcações
+- **THEN** o app informa quantas marcações e notas serão apagadas e só remove após a confirmação
+
+#### Scenario: Livro usado em outro estudo
+- **WHEN** o usuário remove de "ML" um livro que também está em "Estatística"
+- **THEN** o livro, as marcações e a posição de leitura de "Estatística" não mudam
+
+#### Scenario: Cards de livro removido
+- **WHEN** o usuário remove um livro cujos trechos deram origem a cards
+- **THEN** os cards mantêm histórico e agendamento, com a origem marcada como excluída
+
 ### Requirement: Leitura
 O app SHALL oferecer sumário, avanço de página, tamanho de letra ajustável, busca no livro e retomada da última posição.
 

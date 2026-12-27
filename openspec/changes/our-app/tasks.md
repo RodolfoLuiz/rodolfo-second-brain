@@ -48,6 +48,7 @@ Já se sabe que dependem do usuário: 4.6 e 8.3 (credenciais do Google), 6.10 (p
 - [ ] 2.5 Integrar o foliate-js ao app com protocolo local, CSP, sandbox, saneamento de atributos, regra de host e mensagens tipadas (`docs/decisoes/0001-leitor.md`). Verificar: testes de serialização das mensagens e teste de script e rede no repositório, com contagem de conexões TCP e controle positivo.
 - [ ] 2.6 Implementar a biblioteca e a tela de leitura: sumário, tamanho da letra, busca no livro e retomada. Verificar: reabrir na mesma posição e buscar um termo conhecido.
 - [ ] 2.7 Implementar realce, sublinhado, marcadores, notas no trecho e retorno à origem. Verificar: marcar, mudar o tamanho da letra, reiniciar e conferir o mesmo trecho; remover marcação com nota pede confirmação.
+- [ ] 2.8 Implementar a remoção de livro de um estudo, no domínio, no SQLite e na tela, com confirmação e contagem quando houver marcações (`epub-reader`, "Remover livro de um estudo"). Verificar: testes dos cenários, contagem conferida na mesma transação da remoção e cards do livro preservados.
 
 ## 3. Cards e revisão
 

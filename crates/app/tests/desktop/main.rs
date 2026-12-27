@@ -4,6 +4,7 @@
 mod archive;
 mod backup;
 mod books;
+mod calendar;
 mod cards;
 mod evaluation;
 mod harness;

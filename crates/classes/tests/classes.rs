@@ -494,3 +494,156 @@ fn a_nova_tentativa_depois_de_uma_falha_nao_cria_outra_nota() {
         assert_eq!(world.list(ml)[0].event.note.map(|held| held.note), Some(note));
     }
 }
+
+#[test]
+fn a_agenda_que_falha_nao_impede_a_leitura_das_outras() {
+    let world = World::new();
+    let ml = world.study("ML");
+    world
+        .classes()
+        .select_calendars(&["quebrada", "aulas"])
+        .expect("calendars");
+    world.calendar.answer(Err(CalendarError::Failed));
+    world.calendar.answer(Ok(Delta {
+        changed: vec![occurrence("a", "ML T1", MONDAY)],
+        removed: Vec::new(),
+        cursor: Some("c".to_owned()),
+    }));
+
+    assert_eq!(
+        world.classes().refresh(&world.calendar),
+        Err(ClassError::Calendar(CalendarError::Failed))
+    );
+
+    assert_eq!(world.titles(ml), ["ML T1"]);
+}
+
+#[test]
+fn sem_autorizacao_nenhuma_outra_agenda_e_consultada() {
+    let world = World::new();
+    world.classes().select_calendars(&["um", "dois"]).expect("calendars");
+    world.calendar.answer(Err(CalendarError::ReconnectRequired));
+
+    assert_eq!(
+        world.classes().refresh(&world.calendar),
+        Err(ClassError::Calendar(CalendarError::ReconnectRequired))
+    );
+    assert_eq!(world.calendar.asked().len(), 1);
+}
+
+#[test]
+fn uma_ocorrencia_fora_da_janela_so_vale_para_uma_aula_ja_conhecida() {
+    let world = World::new();
+    let ml = world.study("ML");
+    world.sync(vec![occurrence("a", "ML T1", MONDAY)], &[]);
+    let far = MONDAY + Duration::days(200);
+
+    world.sync(vec![occurrence("a", "ML T1", far), occurrence("b", "ML T30", far)], &[]);
+
+    let list = world.list(ml);
+    assert_eq!(list.len(), 1, "a new occurrence beyond the window is left for later");
+    assert_eq!(list[0].event.start, far);
+}
+
+#[test]
+fn a_mesma_ocorrencia_repetida_numa_leitura_vale_uma_vez() {
+    let world = World::new();
+    let ml = world.study("ML");
+
+    world.sync(
+        vec![
+            occurrence("a", "ML antes", MONDAY),
+            occurrence("a", "ML depois", MONDAY),
+        ],
+        &[],
+    );
+
+    assert_eq!(world.titles(ml), ["ML depois"]);
+}
+
+#[test]
+fn esquecer_os_marcadores_forca_a_leitura_completa() {
+    let world = World::new();
+    world.sync(Vec::new(), &[]);
+    world.classes().forget_cursors().expect("forget");
+
+    world.sync(Vec::new(), &[]);
+
+    let asked = world.calendar.asked();
+    assert_eq!(asked[1].cursor, None);
+    assert_eq!(world.classes().selected_calendars(), Ok(vec!["aulas".to_owned()]));
+}
+
+#[test]
+fn a_nota_criada_enquanto_a_agenda_era_lida_nao_se_perde() {
+    let world = World::new();
+    let ml = world.study("ML");
+    world.sync(vec![occurrence("a", "ML T1", MONDAY)], &[]);
+    let class = world.list(ml)[0].event.id;
+    world.calendar.answer(Ok(Delta {
+        changed: vec![occurrence("a", "ML T1 nova sala", MONDAY)],
+        removed: Vec::new(),
+        cursor: Some("depois".to_owned()),
+    }));
+
+    let reading = world.classes().fetch(&world.calendar).expect("fetch");
+    assert_eq!(world.titles(ml), ["ML T1"], "reading the calendar writes nothing");
+    let note = world.classes().open_note(class).expect("note");
+    world.classes().apply(reading).expect("apply");
+
+    let found = &world.list(ml)[0].event;
+    assert_eq!(
+        (found.title.as_str(), found.note.map(|held| held.note)),
+        ("ML T1 nova sala", Some(note))
+    );
+}
+
+#[test]
+fn o_que_foi_lido_de_uma_agenda_que_saiu_da_escolha_e_descartado() {
+    let world = World::new();
+    let ml = world.study("ML");
+    world.calendar.answer(Ok(Delta {
+        changed: vec![occurrence("a", "ML T1", MONDAY)],
+        removed: Vec::new(),
+        cursor: Some("c".to_owned()),
+    }));
+    let reading = world.classes().fetch(&world.calendar).expect("fetch");
+    world.classes().select_calendars(&[]).expect("none");
+
+    world.classes().apply(reading).expect("apply");
+
+    assert!(world.list(ml).is_empty());
+}
+
+#[test]
+fn cada_regra_mostra_as_aulas_que_pega() {
+    let world = World::new();
+    let ml = world.study("ML");
+    world.classes().add_rule(ml, "Estat").expect("rule");
+    let other = world.study("Fran");
+    world.sync(
+        vec![
+            occurrence("b", "ML T2", MONDAY + Duration::days(7)),
+            occurrence("a", "ML T1", MONDAY),
+            occurrence("c", "Estatística 1", MONDAY),
+            occurrence("d", "Francês", MONDAY),
+        ],
+        &[],
+    );
+
+    let caught: Vec<(String, Vec<String>)> = world
+        .classes()
+        .caught(ml)
+        .expect("caught")
+        .into_iter()
+        .map(|(rule, events)| (rule.prefix, events.into_iter().map(|event| event.title).collect()))
+        .collect();
+
+    let expected = [("ML", vec!["ML T1", "ML T2"]), ("Estat", vec!["Estatística 1"])];
+    let expected: Vec<(String, Vec<String>)> = expected
+        .into_iter()
+        .map(|(prefix, titles)| (prefix.to_owned(), titles.into_iter().map(str::to_owned).collect()))
+        .collect();
+    assert_eq!(caught, expected);
+    assert_eq!(world.classes().caught(other).expect("caught")[0].1.len(), 1);
+}

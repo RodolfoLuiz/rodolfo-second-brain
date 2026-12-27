@@ -89,12 +89,12 @@ Já se sabe que dependem do usuário: 4.6 e 8.3 (credenciais do Google), 6.10 (p
 - [x] 6.3 Criar a migração 006, com sqlite-vec registrado no único ponto com `unsafe`, uma tabela FTS5 por espaço e `space_id` como partition key. Verificar: alterar um espaço não muda ordem nem pontuação da busca em outro (teste de propriedade).
 - [x] 6.4 Implementar a busca por texto com acentos e escape da pergunta. Verificar: termos em português, inglês e francês, siglas e perguntas com aspas e operadores do FTS.
 - [ ] 6.5 Implementar `adapter-embeddings`: download confirmado, verificação de integridade, CPU e DirectML, carga sob demanda. Verificar: funcionamento sem GPU, arquivo corrompido descartado e tempos e memória medidos na máquina alvo em `docs/decisoes/0003-embeddings.md`. **[PENDENTE: implementada e testada com servidor falso e modelo mínimo; falta a autorização do usuário para baixar o BGE-M3 (2,12 GB) e medir tempos e memória, veja `docs/pendencias.md`]**
-- [ ] 6.6 Implementar a indexação no Sync, a remoção de conteúdo excluído, a carga inicial do que já foi sincronizado e a reindexação na troca de modelo. Verificar: interrupção mantém o modelo anterior em uso e a retomada conclui.
-- [ ] 6.7 Implementar a busca híbrida e sua tela, com origem, espaços ligados e modo só texto. Verificar: cenários de `brain-search` e de `knowledge-spaces`, incluindo o espaço pequeno ao lado de um grande.
+- [x] 6.6 Implementar a indexação no Sync, a remoção de conteúdo excluído, a carga inicial do que já foi sincronizado e a reindexação na troca de modelo. Verificar: interrupção mantém o modelo anterior em uso e a retomada conclui.
+- [x] 6.7 Implementar a busca híbrida e sua tela, com origem, espaços ligados e modo só texto. Verificar: cenários de `brain-search` e de `knowledge-spaces`, incluindo o espaço pequeno ao lado de um grande.
 - [ ] 6.8 Implementar o grafo: relações de notas, livros, tags e origem, conceitos extraídos por LLM e tela de relações. Verificar: conceitos homônimos em espaços distintos continuam separados e falha na extração não afeta a busca.
-- [ ] 6.9 Implementar o conjunto de avaliação com recall@10, MRR, nDCG@10, p95 e bootstrap por pergunta. Verificar: métricas conferidas com casos calculados à mão e perguntas guardadas só nos dados locais.
+- [x] 6.9 Implementar o conjunto de avaliação com recall@10, MRR, nDCG@10, p95 e bootstrap por pergunta. Verificar: métricas conferidas com casos calculados à mão e perguntas guardadas só nos dados locais.
 - [ ] 6.10 Reunir com o usuário ao menos 60 perguntas reais e comparar modelos, RRF e combinação convexa, grafo e reranker. Verificar: resultados agregados, sem conteúdo pessoal, em `docs/decisoes/0004-busca.md`, e só recursos com ganho ligados.
-- [ ] 6.11 Adicionar `search_brain` ao `rodolfo-second-brain-mcp` e semelhança por embeddings aos cards. Verificar: mesma ordem do app e funcionamento em modo só texto sem o modelo.
+- [x] 6.11 Adicionar `search_brain` ao `rodolfo-second-brain-mcp` e semelhança por embeddings aos cards. Verificar: mesma ordem do app e funcionamento em modo só texto sem o modelo.
 
 ## 7. Projetos e repositórios
 
@@ -106,8 +106,8 @@ Já se sabe que dependem do usuário: 4.6 e 8.3 (credenciais do Google), 6.10 (p
 ## 8. Google Calendar
 
 - [x] 8.1 Implementar o contexto `classes`: regras por título, ocorrências recorrentes, conflito entre estudos e preservação de notas (`calendar-classes`). Verificar: testes dos cenários com relógio falso.
-- [ ] 8.2 Implementar a migração 009 e o `CalendarSource` com `calendar.readonly`, atualização incremental e dados locais. Verificar: servidor falso com remarcação, exclusão, recorrência, expiração e queda de rede; nenhuma chamada de escrita existe no adaptador.
-- [ ] 8.3 Implementar as telas de conexão, regras e aulas. Verificar: criar nota da aula, reabrir a mesma nota e, com autorização do usuário, conferir com a agenda real.
+- [x] 8.2 Implementar a migração 009 e o `CalendarSource` com `calendar.readonly`, atualização incremental e dados locais. Verificar: servidor falso com remarcação, exclusão, recorrência, expiração e queda de rede; nenhuma chamada de escrita existe no adaptador.
+- [ ] 8.3 Implementar as telas de conexão, regras e aulas. Verificar: criar nota da aula, reabrir a mesma nota e, com autorização do usuário, conferir com a agenda real. **[PENDENTE: telas prontas e testadas com servidor falso; falta conferir com a agenda real do usuário, ver `docs/pendencias.md`]**
 
 ## 9. Frequência adaptativa
 

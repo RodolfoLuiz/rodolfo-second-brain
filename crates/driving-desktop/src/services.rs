@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use brain::{GraphRepository, QuestionSet};
 use cards::{CardRepository, Cards, Scheduler, Studies};
+use classes::{ClassNotes, ClassRepository, ClassStudies, Classes};
 use kernel::{BlobStore, Clock, IdGenerator, SettingStore, Sha256, SpaceId};
 use notes::{ExportTarget, ImageType, NoteRepository, Notes, Ports, SpaceReach};
 use projects::{ProjectNotes, ProjectRepository, ProjectSpaces, Projects, RepoLocator};
@@ -10,6 +11,7 @@ use spaces::{SpaceRepository, Spaces};
 
 use crate::assistant::Assistant;
 use crate::backup_host::BackupHost;
+use crate::calendar_host::CalendarHost;
 use crate::journal::Journal;
 use crate::library::Library;
 use crate::model_host::ModelHost;
@@ -22,7 +24,15 @@ pub struct ProjectParts {
     pub open_folder: fn(&Path) -> std::io::Result<()>,
 }
 
+pub struct ClassParts {
+    pub repository: Arc<dyn ClassRepository>,
+    pub studies: Arc<dyn ClassStudies>,
+    pub notes: Arc<dyn ClassNotes>,
+    pub calendar: Arc<dyn CalendarHost>,
+}
+
 pub struct Services {
+    pub classes: ClassParts,
     pub projects: ProjectParts,
     pub spaces: Arc<dyn SpaceRepository>,
     pub graph: Arc<dyn GraphRepository>,
@@ -56,6 +66,16 @@ impl Services {
             spaces: self.projects.spaces.as_ref(),
             notes: self.projects.notes.as_ref(),
             locator: self.projects.locator.as_ref(),
+            clock: self.clock.as_ref(),
+            ids: self.ids.as_ref(),
+        })
+    }
+
+    pub fn classes(&self) -> Classes<'_> {
+        Classes::new(classes::Ports {
+            repository: self.classes.repository.as_ref(),
+            studies: self.classes.studies.as_ref(),
+            notes: self.classes.notes.as_ref(),
             clock: self.clock.as_ref(),
             ids: self.ids.as_ref(),
         })

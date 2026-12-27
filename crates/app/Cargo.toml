@@ -29,6 +29,7 @@ driving-desktop.workspace = true
 backup.workspace = true
 brain.workspace = true
 cards.workspace = true
+classes.workspace = true
 driving-mcp.workspace = true
 kernel.workspace = true
 notes.workspace = true
@@ -40,7 +41,6 @@ thiserror.workspace = true
 time.workspace = true
 
 [dev-dependencies]
-classes.workspace = true
 app = { path = ".", features = ["fake-google"] }
 time = { workspace = true, features = ["macros"] }
 base64.workspace = true

@@ -222,10 +222,14 @@ Não há frequência fixa: o intervalo ótimo [depende do prazo de retenção](h
 1. Ordenar revisões por tempo; os 20% mais recentes viram validação.
 2. Treinar os candidatos geral e do estudo só com dados anteriores ao corte. O corte temporal também vale para os outros estudos no modelo geral.
 3. Comparar o log loss dos candidatos e do ativo na mesma validação.
-4. Ativar o melhor candidato se o intervalo de 95% da diferença (bootstrap por card) ficar abaixo de zero.
+4. Ativar o melhor candidato se o intervalo de 97,5% da diferença (bootstrap por card) ficar abaixo de zero.
 5. Treinar de novo com todos os dados, salvar a versão e recalcular o estado de memória pelo histórico, sem mudar datas já marcadas.
 
 Os mínimos (400 e 100 revisões) são um ponto de partida conservador, não um valor da literatura.
+
+**Por que 97,5%:** escolher o melhor de dois candidatos dá duas chances de erro. Nas simulações de 27/12/2026 com um estudo vizinho e memória igual à padrão, o intervalo de 95% trocou de modelo sem motivo em 5,8% dos casos (466 de 8.000), acima da meta de 5%. Com 97,5% (correção de Bonferroni) foram 4,0% (317 de 8.000), e 3,4% somando seis reavaliações mensais.
+
+**O custo é a demora:** com memória diferente da padrão, a troca certa ocorre em 5% a 26% das avaliações com 500 revisões, 37% a 38% com 2.500, 76% a 89% com 6.000 e 92% a 98% com 12.000. Os mínimos permitem avaliar, mas a adaptação costuma exigir milhares de revisões.
 
 ### 13. Google
 

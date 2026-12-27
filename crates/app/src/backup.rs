@@ -23,7 +23,7 @@ const FOLDER: &str = "backup.folder";
 const CLIENT_ID: &str = "google.client_id";
 const NOTICE: &str = "backup.notice";
 const DAILY_CHECK: Duration = Duration::from_secs(30);
-const APPROVAL: Duration = Duration::from_secs(300);
+pub(crate) const APPROVAL: Duration = Duration::from_secs(300);
 const CLOSING: Duration = Duration::from_secs(5);
 const FIRST_RETRY: time::Duration = time::Duration::minutes(5);
 const LAST_RETRY: time::Duration = time::Duration::hours(4);
@@ -223,7 +223,7 @@ impl BackupCenter {
     }
 
     // Kept while the client is the same: it serialises the renewal of tokens.
-    fn auth(&self) -> Result<GoogleAuth, String> {
+    pub(crate) fn auth(&self) -> Result<GoogleAuth, String> {
         let client_id = self.setting(CLIENT_ID);
         if client_id.is_empty() {
             return Err(NO_CLIENT.to_owned());
@@ -244,22 +244,30 @@ impl BackupCenter {
         }
     }
 
+    pub(crate) fn google(&self) -> &GoogleSetup {
+        &self.inner.parts.google
+    }
+
+    pub(crate) fn connection(&self, feature: Feature) -> Cloud {
+        let client_id = self.setting(CLIENT_ID);
+        if client_id.is_empty() {
+            return Cloud::NoClient;
+        }
+        let auth = self.auth_for(client_id);
+        match (auth.has_client_secret(), auth.status(feature)) {
+            (Ok(false), _) => Cloud::NoClient,
+            (Ok(true), Ok(Status::Connected)) => Cloud::Connected,
+            (Ok(true), Ok(Status::Disconnected)) => Cloud::Disconnected,
+            (Ok(true), Ok(Status::ReconnectRequired)) => Cloud::Reconnect,
+            _ => Cloud::VaultFailed,
+        }
+    }
+
     fn cloud(&self) -> Cloud {
         if let Some(cloud) = self.memory().cloud {
             return cloud;
         }
-        let cloud = if self.setting(CLIENT_ID).is_empty() {
-            Cloud::NoClient
-        } else {
-            let auth = self.auth_for(self.setting(CLIENT_ID));
-            match (auth.has_client_secret(), auth.status(Feature::Backup)) {
-                (Ok(false), _) => Cloud::NoClient,
-                (Ok(true), Ok(Status::Connected)) => Cloud::Connected,
-                (Ok(true), Ok(Status::Disconnected)) => Cloud::Disconnected,
-                (Ok(true), Ok(Status::ReconnectRequired)) => Cloud::Reconnect,
-                _ => Cloud::VaultFailed,
-            }
-        };
+        let cloud = self.connection(Feature::Backup);
         self.memory().cloud = Some(cloud);
         cloud
     }

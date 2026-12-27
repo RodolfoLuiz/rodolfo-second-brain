@@ -1,5 +1,7 @@
 mod assistant;
 mod backup;
+mod calendar;
+mod classes;
 mod compose;
 mod data;
 mod google_setup;
@@ -12,6 +14,8 @@ mod studies;
 mod test_model;
 
 pub use backup::{BackupCenter, BackupParts, GoogleSetup, Waits};
+pub use calendar::CalendarCenter;
+pub use classes::{LiveClassNotes, SpacesClasses};
 pub use compose::{Layout, compose, home_folder, log_panics_without_their_message, webview_overrides};
 pub use data::{DataError, open_data};
 pub use mcp::{Mcp, compose_mcp};

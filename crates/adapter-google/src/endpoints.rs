@@ -6,6 +6,7 @@ pub struct Endpoints {
     pub(crate) files: String,
     pub(crate) upload: String,
     pub(crate) upload_origin: String,
+    pub(crate) calendar: String,
     pub(crate) secure: bool,
 }
 
@@ -18,6 +19,7 @@ impl Endpoints {
             files: "https://www.googleapis.com/drive/v3/files".to_owned(),
             upload: "https://www.googleapis.com/upload/drive/v3/files".to_owned(),
             upload_origin: "https://www.googleapis.com/".to_owned(),
+            calendar: "https://www.googleapis.com/calendar/v3".to_owned(),
             secure: true,
         }
     }
@@ -32,6 +34,7 @@ impl Endpoints {
             files: format!("{origin}/drive/v3/files"),
             upload: format!("{origin}/upload/drive/v3/files"),
             upload_origin: format!("{origin}/"),
+            calendar: format!("{origin}/calendar/v3"),
             secure: false,
         }
     }

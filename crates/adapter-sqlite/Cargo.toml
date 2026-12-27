@@ -9,6 +9,7 @@ publish.workspace = true
 backup.workspace = true
 brain.workspace = true
 cards.workspace = true
+classes.workspace = true
 kernel.workspace = true
 notes.workspace = true
 projects.workspace = true

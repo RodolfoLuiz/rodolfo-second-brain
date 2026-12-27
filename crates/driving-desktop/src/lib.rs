@@ -1,5 +1,6 @@
 pub mod assistant;
 pub mod backup_host;
+pub mod calendar_host;
 pub mod card_meaning;
 pub mod draft;
 pub mod evaluation;

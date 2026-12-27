@@ -13,7 +13,7 @@ use cards::{Studies, StudiesError, StudyState};
 use driving_desktop::journal::{Journal, Subject};
 use driving_desktop::library::Library;
 use driving_desktop::model_host::ModelHost;
-use driving_desktop::services::{ProjectParts, Services};
+use driving_desktop::services::{ClassParts, ProjectParts, Services};
 use driving_desktop::window::{APP_NAME, StartupFailure};
 use kernel::{Clock, IdGenerator, SpaceId};
 use notes::{ExportTarget, Reach, ReachError, SpaceReach};
@@ -25,8 +25,8 @@ use crate::model::LocalModel;
 #[cfg(debug_assertions)]
 use crate::test_model::TestModel;
 use crate::{
-    BackupCenter, BackupParts, CardStudies, DataError, LiveProjectNotes, ReadingStudies, SpacesProjects, SpacesReach,
-    open_data,
+    BackupCenter, BackupParts, CalendarCenter, CardStudies, DataError, LiveClassNotes, LiveProjectNotes,
+    ReadingStudies, SpacesClasses, SpacesProjects, SpacesReach, open_data,
 };
 
 const HOME_ARGUMENT: &str = "--home";
@@ -186,6 +186,32 @@ pub fn compose(layout: &Layout, log: FileLog) -> Result<Services, StartupFailure
         spaces: database.spaces(),
         ids: Arc::clone(&ids),
     });
+    let class_repository: Arc<dyn classes::ClassRepository> = Arc::new(database.classes());
+    let class_studies: Arc<dyn classes::ClassStudies> = Arc::new(SpacesClasses(Arc::new(database.spaces())));
+    let class_notes: Arc<dyn classes::ClassNotes> = Arc::new(LiveClassNotes {
+        repository: Arc::new(database.notes()),
+        reach: Arc::new(OwnedReach {
+            spaces: database.spaces(),
+            ids: Arc::clone(&ids),
+        }),
+        blobs: blobs.clone(),
+        clock: Arc::clone(&clock),
+        ids: Arc::clone(&ids),
+    });
+    let classes = ClassParts {
+        calendar: Arc::new(CalendarCenter::new(
+            backup.as_ref().clone(),
+            class_repository.clone(),
+            class_studies.clone(),
+            class_notes.clone(),
+            Arc::clone(&clock),
+            Arc::clone(&ids),
+            journal.clone(),
+        )),
+        repository: class_repository,
+        studies: class_studies,
+        notes: class_notes,
+    };
     let (model, embedder) = search_model(layout, journal.clone());
     let projects = ProjectParts {
         repository: Arc::new(database.projects()),
@@ -195,6 +221,7 @@ pub fn compose(layout: &Layout, log: FileLog) -> Result<Services, StartupFailure
         open_folder,
     };
     Ok(Services {
+        classes,
         projects,
         backup,
         assistant: assistant(&database, layout, Arc::clone(&studies), &clock, &ids, embedder),

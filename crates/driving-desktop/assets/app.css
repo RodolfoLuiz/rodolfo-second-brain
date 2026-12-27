@@ -752,3 +752,11 @@ form.options p {
   padding: 4px 10px;
   text-align: left;
 }
+
+.choose {
+  flex-basis: 100%;
+}
+
+#rules details ul {
+  margin: 4px 0;
+}

@@ -1,7 +1,9 @@
 mod background;
 mod backup;
 mod book;
+mod calendar;
 mod cards;
+mod classes;
 mod controller;
 mod drafts;
 mod evaluation;
@@ -143,6 +145,8 @@ fn Shell(services: controller::Handle) -> Element {
                     Screen::Evaluation => rsx! { evaluation::EvaluationView {} },
                     Screen::Settings => rsx! { settings::Settings {} },
                     Screen::Backup => rsx! { backup::Backup {} },
+                    Screen::Calendar => rsx! { calendar::Calendar {} },
+                    Screen::Classes(id) => rsx! { classes::Classes { key: "{id}", id } },
                     Screen::Space(id) => rsx! { space::SpaceView { key: "{id}", id } },
                     Screen::Note(_) => rsx! { note::NoteHead {} },
                     Screen::Library(space) => rsx! { shelf::Shelf { key: "{space}", space } },

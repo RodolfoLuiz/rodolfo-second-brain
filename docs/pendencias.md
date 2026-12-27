@@ -114,3 +114,29 @@ paráfrases de perguntas diferentes.
 
 **Como conferir.** Aprove alguns cards, gere outros sobre o mesmo conteúdo e anote os avisos "Muito parecido com" que
 estiverem errados e os que faltarem.
+
+## 8.3: aulas com a agenda real do Google
+
+**O que falta.** A agenda foi testada só contra um servidor falso. Falta conferir com uma conta real, sobretudo o
+que depende do comportamento do Google: a leitura incremental depois de uma leitura com janela, a resposta à
+consulta de um evento excluído, e os eventos de dia inteiro e recorrentes.
+
+**Passo a passo.**
+
+1. Siga a parte "Agenda das aulas" de `docs/google.md` e conecte a conta.
+2. Marque a agenda das aulas e crie, em um estudo, a regra pelo começo do título.
+3. Crie uma nota a partir de uma aula.
+4. Na agenda do Google (no navegador, não no app): remarque essa aula para outro dia, exclua outra ocorrência de
+   uma aula recorrente e crie um evento de dia inteiro que a regra pegue.
+5. Volte ao app, abra **Aulas** e clique em **Atualizar agora**.
+6. Remarque a aula com nota para mais de 90 dias à frente e atualize de novo.
+
+**Como conferir.**
+
+- A lista mostra só os eventos que a regra pega, com data e hora iguais às da agenda; o de dia inteiro aparece no
+  dia certo.
+- A aula remarcada mostra o novo horário e **Abrir nota** abre a mesma nota.
+- A ocorrência excluída some; se ela tinha nota, aparece como "removida da agenda" e a nota continua.
+- Na agenda do Google nada foi criado nem alterado pelo app.
+- **Desconectar** tira o acesso em <https://myaccount.google.com/connections> (confira se o backup continuou
+  conectado) e as aulas e notas continuam no app.

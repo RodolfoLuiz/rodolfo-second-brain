@@ -253,6 +253,15 @@ impl SyncRepository for InMemoryDrafts {
             .any(|(owner, task)| owner == space && task.excerpt == *excerpt && task.state == JobState::Done))
     }
 
+    fn done(&self, space: SpaceId) -> Queued<Vec<ExcerptRef>> {
+        Ok(self
+            .lock()
+            .tasks()
+            .filter(|(owner, task)| *owner == space && task.state == JobState::Done)
+            .map(|(_, task)| task.excerpt.clone())
+            .collect())
+    }
+
     fn claim(&self, space: SpaceId, run: SyncRunId, now: OffsetDateTime, lease: Duration) -> Queued<Option<Claim>> {
         let mut state = self.lock();
         let expired =

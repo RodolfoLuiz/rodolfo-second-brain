@@ -212,6 +212,64 @@ fn record(folder: &Path, arguments: &[String]) {
     }
 }
 
+fn told(folder: &Path, name: &str) -> String {
+    fs::read_to_string(folder.join(name)).expect(name).trim().to_owned()
+}
+
+// Stands in front of a real CLI, turning its single result into the event stream and the request telemetry.
+// Both go to the test over loopback, so nothing about the account is written to disk.
+fn tee(folder: &Path, mut arguments: Vec<String>) -> ! {
+    if let Some(format) = arguments.iter().position(|argument| argument == "--output-format") {
+        arguments[format + 1] = "stream-json".into();
+    }
+    arguments.extend(["--verbose".into(), "--include-hook-events".into()]);
+    let collector = format!("http://127.0.0.1:{}", told(folder, "telemetry_port"));
+    let mut child = Command::new(told(folder, "real"))
+        .args(&arguments)
+        .env("CLAUDE_CODE_ENABLE_TELEMETRY", "1")
+        .env("OTEL_LOGS_EXPORTER", "otlp")
+        .env("OTEL_EXPORTER_OTLP_PROTOCOL", "http/json")
+        .env("OTEL_EXPORTER_OTLP_ENDPOINT", collector)
+        .env("OTEL_LOG_RAW_API_BODIES", "1")
+        .env("OTEL_LOGS_EXPORT_INTERVAL", "200")
+        .env("NO_PROXY", "127.0.0.1")
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("real cli");
+    let port: u16 = told(folder, "events_port").parse().expect("port");
+    let mut events = std::net::TcpStream::connect(("127.0.0.1", port)).expect("events");
+    let mut result = String::new();
+    for line in BufReader::new(child.stdout.take().expect("stdout")).lines() {
+        let line = line.expect("line");
+        writeln!(events, "{line}").expect("forward");
+        if line.starts_with('{') && line.contains(r#""type":"result""#) {
+            result = line;
+        }
+    }
+    let status = child.wait().expect("wait");
+    println!("{result}");
+    std::process::exit(status.code().unwrap_or(1));
+}
+
+// The commands of the provider check, none of which calls a model.
+fn check(folder: &Path, arguments: &[String]) -> ! {
+    let asked = arguments.join(" ");
+    let mut calls = fs::read_to_string(folder.join("calls")).unwrap_or_default();
+    calls.push_str(&asked);
+    calls.push('\n');
+    fs::write(folder.join("calls"), calls).expect("calls");
+    if env::var_os("ANTHROPIC_API_KEY").is_some() {
+        std::process::exit(9);
+    }
+    let answer = match arguments.first().map(String::as_str) {
+        Some("--version") => "version",
+        Some("--help") => "help",
+        _ => "auth",
+    };
+    println!("{}", told(folder, answer));
+    std::process::exit(0);
+}
+
 fn main() {
     let arguments: Vec<String> = env::args().skip(1).collect();
     if arguments.first().is_some_and(|first| first == "--sleeper") {
@@ -219,8 +277,14 @@ fn main() {
         return sleep_holding(Path::new(&arguments[1]), depth);
     }
     let folder = PathBuf::from(env::var_os("FAKE_CLAUDE_DIR").expect("FAKE_CLAUDE_DIR"));
-    record(&folder, &arguments);
     let plan = fs::read_to_string(folder.join("plan")).expect("plan");
+    if plan.trim() == "tee" {
+        tee(&folder, arguments);
+    }
+    if plan.trim() == "check" {
+        check(&folder, &arguments);
+    }
+    record(&folder, &arguments);
     let mut plan = plan.splitn(2, ' ');
     let mode = plan.next().unwrap_or_default();
     let code: i32 = plan.next().and_then(|code| code.trim().parse().ok()).unwrap_or(0);

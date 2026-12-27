@@ -4,12 +4,12 @@ use cards::{
     CardContent, CardError, DraftInbox, Generation, Origins, Proposal, ProposalPorts, Proposals, Studies, StudyState,
     Submission,
 };
-use kernel::{Clock, IdGenerator, JobId, SpaceId, SyncItemId, SyncRunId};
+use kernel::{Clock, IdGenerator, JobId, SettingError, SpaceId, SyncItemId, SyncRunId};
 
 use crate::{
     CancelToken, CardOutput, CardTask, Claim, ConfigError, Excerpt, ExcerptRef, Failure, LlmConfig,
-    MAX_GENERATED_CARDS, NewItem, ProviderError, Providers, QueueError, Release, SyncRepository, TaskConfig, TaskKind,
-    UntrustedText,
+    MAX_GENERATED_CARDS, NewItem, ProviderError, ProviderId, Providers, QueueError, Release, SyncRepository,
+    TaskConfig, TaskKind, UntrustedText,
 };
 
 pub const LEASE_MARGIN: Duration = Duration::from_secs(60);
@@ -30,6 +30,16 @@ pub enum SyncError {
     Queue(#[from] QueueError),
     #[error("{0}")]
     Config(#[from] ConfigError),
+    #[error("confirme o envio do conteúdo ao provedor antes de gerar cards")]
+    ConsentNeeded(ProviderId),
+    #[error("a prévia é de outro estudo")]
+    OtherSpace,
+    #[error("falha ao ler o material do estudo: {0}")]
+    Library(String),
+    #[error("falha ao gravar no brain: {0}")]
+    Brain(String),
+    #[error("{0}")]
+    Settings(#[from] SettingError),
 }
 
 #[derive(Debug, Clone, PartialEq)]

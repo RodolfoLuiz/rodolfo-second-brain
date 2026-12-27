@@ -477,6 +477,8 @@ fn broken_lines_on_stdin_do_not_stop_the_server_and_stdout_is_only_protocol() {
     assert_eq!(code, 0, "{stderr}");
     assert_eq!(rest, "");
     assert!(!stderr.contains("JSON"), "{stderr}");
+    let log = world.log();
+    assert!(!log.contains("app.panic"), "{log}");
 }
 
 #[test]
@@ -499,6 +501,8 @@ fn a_client_that_leaves_in_the_middle_stops_the_server_without_partial_writes() 
     let (_, _, stderr) = raw.finish();
 
     assert!(!stderr.contains("panic"), "{stderr}");
+    let log = world.log();
+    assert!(!log.contains("app.panic"), "{log}");
     let written = world.notes(|notes| notes.list(ml)).expect("list");
     assert!(written.len() <= 20);
     for summary in written {

@@ -183,6 +183,16 @@ Cada item tem um hash do conteúdo normalizado. O Sync monta a diferença, grava
 
 A fila guarda só a origem e o hash de cada trecho, sem o texto, que é lido na hora de gerar. Cada tarefa tem uma concessão com prazo e um número de tentativa: se o processo morre, outro a retoma, e o resultado atrasado do primeiro é recusado. Os rascunhos levam execução, item e tentativa, e só aparecem quando a tarefa termina; por isso o `rodolfo-second-brain-mcp` recebe esses três dados, a origem e o hash, além do estudo. Ele é composto só com a caixa de propostas, sem acesso à gravação de cards. O app devolve à fila as tarefas interrompidas ao abrir, depois de garantida a instância única.
 
+**Trechos e hashes** (`sync`):
+
+- Uma nota é dividida em blocos (parágrafo, lista, tabela, código, fórmula, citação), e títulos são fronteiras. Um bloco nunca é cortado.
+- Um trecho junta blocos até 1.600 caracteres (cerca de 400 tokens). Uma sobra abaixo de 400 entra no anterior, e a folga até 2.400 deixa um parágrafo crescer sem partir o trecho. Um bloco acima de 20.000 fica de fora e é avisado na prévia.
+- Para um parágrafo alterado reprocessar um só trecho, os trechos já concluídos são reconhecidos no texto atual onde estiverem, e só o que sobra é redividido.
+- Hash `excerpt-v1`: SHA-256 dos blocos, com fim de linha LF, sem espaço no fim das linhas e prosa com espaços colapsados. Título da nota e caminho de títulos acompanham o trecho, mas não entram no hash. Mudar essa definição reprocessa tudo.
+- Cada marcação de livro com texto ou nota é um trecho próprio. Marcador sem nota não entra.
+- Nada é enviado sem a confirmação do usuário para o provedor configurado.
+- O que foi excluído aparece na prévia como removido enquanto o brain não existir para dizer o que ele ainda guarda (fase 6).
+
 ### 12. Agendamento e modelo adaptativo
 
 A crate `fsrs` 7 fica atrás de `Scheduler` e `ModelTrainer`. Padrões: retenção de 90%, um passo de aprendizado de 10 minutos e virada do dia às 4h, no fuso local. O [manual do Anki](https://docs.ankiweb.net/deck-options.html) recomenda 90%, passos concluídos no mesmo dia e retenção abaixo de 97%.

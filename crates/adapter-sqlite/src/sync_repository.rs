@@ -147,6 +147,24 @@ impl SyncRepository for SqliteSync {
         )
     }
 
+    fn done(&self, space: SpaceId) -> Outcome<Vec<ExcerptRef>> {
+        let connection = self.database.connection();
+        let sql = format!(
+            "SELECT item.source, item.content_sha256 FROM {TASKS} WHERE item.space_id = ?1 AND job.state = 'done' \
+             ORDER BY item.source, item.content_sha256"
+        );
+        let mut statement = connection.prepare(&sql).map_err(translate)?;
+        let rows = statement.query_map([space.to_string()], |row| {
+            Ok(ExcerptRef {
+                source: parsed(row, 0)?,
+                hash: parsed(row, 1)?,
+            })
+        });
+        rows.map_err(translate)?
+            .collect::<rusqlite::Result<_>>()
+            .map_err(translate)
+    }
+
     fn claim(&self, space: SpaceId, run: SyncRunId, now: OffsetDateTime, lease: Duration) -> Outcome<Option<Claim>> {
         self.transaction(|transaction| {
             let ids = params![space.to_string(), run.to_string(), millis(now), MAX_ATTEMPTS];

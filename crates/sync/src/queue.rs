@@ -110,6 +110,7 @@ pub trait SyncRepository: Send + Sync {
         at: OffsetDateTime,
     ) -> Result<usize, QueueError>;
     fn processed(&self, space: SpaceId, excerpt: &ExcerptRef) -> Result<bool, QueueError>;
+    fn done(&self, space: SpaceId) -> Result<Vec<ExcerptRef>, QueueError>;
     fn claim(
         &self,
         space: SpaceId,

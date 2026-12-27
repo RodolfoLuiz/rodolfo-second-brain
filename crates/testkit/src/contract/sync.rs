@@ -30,7 +30,8 @@ macro_rules! sync_repository_contract {
             cancelar_e_retomar,
             enfileirar_pula_o_que_esta_feito_ou_em_andamento,
             estudos_nao_se_misturam,
-            parar_uma_execucao_nao_toca_em_outra_em_andamento
+            parar_uma_execucao_nao_toca_em_outra_em_andamento,
+            os_concluidos_sao_listados_por_estudo
         );
     };
     (@cases $store:expr; $($case:ident),+) => {$(
@@ -179,6 +180,22 @@ macro_rules! case {
         }
     };
 }
+
+case!(os_concluidos_sao_listados_por_estudo, world, {
+    let ml = world.space("ML");
+    let french = world.space("Francês");
+    let excerpts = [world.excerpt(), world.excerpt(), world.excerpt()];
+    let (run, _) = world.enqueue(ml, &excerpts);
+    world.enqueue(french, &[world.excerpt()]);
+    assert_eq!(ok(world.queue.done(ml)), []);
+
+    let first = world.start(ml, run);
+    ok(world.complete(&first, &[]));
+    world.start(ml, run);
+
+    assert_eq!(ok(world.queue.done(ml)), std::slice::from_ref(&excerpts[0]));
+    assert_eq!(ok(world.queue.done(french)), []);
+});
 
 case!(rascunho_avulso_grava_e_le_de_volta, world, {
     let ml = world.space("ML");

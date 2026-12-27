@@ -106,7 +106,7 @@ impl ServerHandler for Server {
 }
 
 pub fn serve(server: Server) -> io::Result<()> {
-    let runtime = tokio::runtime::Builder::new_current_thread().build()?;
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_time().build()?;
     runtime.block_on(async {
         let transport = AsyncRwTransport::new(tokio::io::stdin(), tokio::io::stdout()).with_max_line_length(MAX_LINE);
         if let Ok(running) = server.serve(transport).await {

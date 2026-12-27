@@ -27,6 +27,8 @@ sync.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+time.workspace = true
+reading.workspace = true
 base64.workspace = true
 adapter-llm.workspace = true
 adapter-google = { workspace = true, features = ["test-endpoints"] }

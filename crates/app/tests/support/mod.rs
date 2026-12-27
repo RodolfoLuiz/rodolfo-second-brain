@@ -21,15 +21,19 @@ use tokio::runtime::Runtime;
 pub const SERVER: &str = env!("CARGO_BIN_EXE_rodolfo-second-brain-mcp");
 
 pub struct World {
-    pub folder: TempDir,
     pub layout: Layout,
     pub database: Database,
     pub ids: Arc<dyn IdGenerator>,
+    // Last, so that the database is closed before the folder is removed.
+    pub folder: TempDir,
 }
 
 impl World {
     pub fn new() -> Self {
-        let folder = tempfile::tempdir().expect("folder");
+        Self::in_folder(tempfile::tempdir().expect("folder"))
+    }
+
+    pub fn in_folder(folder: TempDir) -> Self {
         let layout = Layout::new(folder.path().to_owned());
         let database = Database::open(&layout.data.database()).expect("database");
         let clock: Arc<dyn Clock> = Arc::new(SystemClock);

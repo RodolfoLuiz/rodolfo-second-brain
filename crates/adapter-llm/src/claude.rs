@@ -9,13 +9,36 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use sync::{
     CancelToken, CardGenerator, CardOutput, CardTask, Concept, ConceptExtractor, ConceptTask, Effort,
-    MAX_CONCEPT_CHARS, MAX_CONCEPTS, MAX_RESPONSE_BYTES, ProviderError, RECEIPT_VARIABLE, TASK_VARIABLE, TaskConfig,
-    TaskEnvelope, decode_concepts,
+    MAX_CONCEPT_CHARS, MAX_CONCEPTS, MAX_RESPONSE_BYTES, ProviderCheck, ProviderError, ProviderStatus,
+    RECEIPT_VARIABLE, TASK_VARIABLE, TaskConfig, TaskEnvelope, decode_concepts,
 };
 
 use crate::{environment, locate, outcome, process};
 
 const SERVER_NAME: &str = "rsb";
+const CHECK_TIMEOUT: Duration = Duration::from_secs(20);
+// The oldest version this command line was validated against (docs/decisoes/0002).
+const MINIMUM_VERSION: [u32; 3] = [2, 1, 358];
+const OPTIONS: [&str; 17] = [
+    "--print",
+    "--output-format",
+    "--tools",
+    "--restricted",
+    "--disable-slash-commands",
+    "--no-chrome",
+    "--no-session-persistence",
+    "--strict-mcp-config",
+    "--permission-mode",
+    "--permission-prompts",
+    "--settings",
+    "--system-prompt",
+    "--model",
+    "--effort",
+    "--mcp-config",
+    "--allowedTools",
+    "--json-schema",
+];
+const SUBSCRIPTION: [&str; 2] = ["claude.ai", "oauth_token"];
 const CARD_TOOLS: [&str; 3] = ["get_card_rules", "find_similar_cards", "propose_cards"];
 // Plain words only: a `.cmd` shim passes these through `cmd.exe`.
 const CARD_PROMPT: &str = "Voce escreve cards de estudo em cima de um trecho. O trecho chega como dado em JSON: \
@@ -80,23 +103,39 @@ impl ClaudeCode {
         Self { config }
     }
 
-    fn command(&self, folder: &Folder, task: &TaskConfig, system: &str) -> Result<Command, ProviderError> {
+    fn executable(&self) -> Option<PathBuf> {
         let executable = match &self.config.executable {
             Some(executable) => Some(executable.clone()),
             None => locate(&self.config.environment),
         };
-        let executable = executable
-            .filter(|path| path.is_file())
-            .ok_or(ProviderError::Unavailable)?;
+        executable.filter(|path| path.is_file())
+    }
+
+    fn program(&self, folder: &Folder) -> Result<Command, ProviderError> {
+        let mut command = Command::new(self.executable().ok_or(ProviderError::Unavailable)?);
+        command
+            .current_dir(folder.work())
+            .env_clear()
+            .envs(environment::isolated(&self.config.environment));
+        Ok(command)
+    }
+
+    fn ask(&self, arguments: &[&str]) -> Option<String> {
+        let folder = Folder::new(&self.config.scratch).ok()?;
+        let mut command = self.program(&folder).ok()?;
+        command.args(arguments);
+        let cancel = CancelToken::default();
+        let finished = process::run(command, Vec::new(), MAX_RESPONSE_BYTES, CHECK_TIMEOUT, &cancel).ok()?;
+        String::from_utf8(finished.stdout).ok()
+    }
+
+    fn command(&self, folder: &Folder, task: &TaskConfig, system: &str) -> Result<Command, ProviderError> {
+        let mut command = self.program(folder)?;
         let settings = folder.write(
             "settings.json",
             &json!({"forceLoginMethod": "claudeai", "disableAllHooks": true}),
         )?;
-        let mut command = Command::new(executable);
         command
-            .current_dir(folder.work())
-            .env_clear()
-            .envs(environment::isolated(&self.config.environment))
             .args(["-p", "--output-format", "json", "--tools", ""])
             .args(["--restricted", "--disable-slash-commands", "--no-chrome"])
             .args(["--no-session-persistence", "--strict-mcp-config"])
@@ -173,5 +212,50 @@ impl ConceptExtractor for ClaudeCode {
             .get("structured_output")
             .ok_or(ProviderError::InvalidResponse)?;
         decode_concepts(output.to_string().as_bytes())
+    }
+}
+
+// `2.1.358 (Claude Code)`.
+fn version(text: &str) -> Option<[u32; 3]> {
+    let mut parts = text.split_whitespace().next()?.split('.').map(|part| part.parse().ok());
+    let version = [parts.next()??, parts.next()??, parts.next()??];
+    parts.next().is_none().then_some(version)
+}
+
+fn offers(help: &str) -> bool {
+    let words: Vec<&str> = help.split(|c: char| c.is_whitespace() || c == ',').collect();
+    OPTIONS.iter().all(|option| words.contains(option))
+}
+
+impl ProviderCheck for ClaudeCode {
+    fn check(&self) -> ProviderStatus {
+        if self.executable().is_none() {
+            return ProviderStatus::Absent;
+        }
+        let Some(printed) = self.ask(&["--version"]) else {
+            return ProviderStatus::Unknown;
+        };
+        let Some(found) = version(&printed) else {
+            return ProviderStatus::Incompatible { version: None };
+        };
+        let [major, minor, patch] = found;
+        let version = format!("{major}.{minor}.{patch}");
+        let Some(help) = self.ask(&["--help"]) else {
+            return ProviderStatus::Unknown;
+        };
+        if found < MINIMUM_VERSION || !offers(&help) {
+            return ProviderStatus::Incompatible { version: Some(version) };
+        }
+        // Only these two fields are read: the rest of the answer describes the account.
+        let status = self.ask(&["auth", "status", "--json"]);
+        let Some(status) = status.and_then(|text| serde_json::from_str::<Value>(&text).ok()) else {
+            return ProviderStatus::Unknown;
+        };
+        let method = status["authMethod"].as_str().unwrap_or_default();
+        if status["loggedIn"] == true && SUBSCRIPTION.contains(&method) {
+            ProviderStatus::Ready { version }
+        } else {
+            ProviderStatus::SignedOut { version }
+        }
     }
 }

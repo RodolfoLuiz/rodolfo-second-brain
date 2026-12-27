@@ -14,7 +14,7 @@ serde.workspace = true
 serde_json.workspace = true
 spaces.workspace = true
 sync.workspace = true
-tokio = { workspace = true, features = ["io-std", "rt"] }
+tokio = { workspace = true, features = ["io-std", "rt", "time"] }
 
 [lints]
 workspace = true

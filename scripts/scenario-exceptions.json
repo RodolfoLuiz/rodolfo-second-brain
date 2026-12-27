@@ -40,14 +40,6 @@
     "llm-providers/Claude Code ausente",
     "llm-providers/Primeiro uso"
   ],
-  "5.8": [
-    "card-authoring/Mesma proposta por caminhos diferentes",
-    "knowledge-spaces/Gerar cards em estudo ligado",
-    "llm-providers/Resposta inválida",
-    "study-sync/Alterar um parágrafo",
-    "study-sync/Nota alterada com cards em revisão",
-    "study-sync/Estudo ligado"
-  ],
   "5.9": [
     "card-authoring/Aprovar com edição",
     "card-authoring/Descartar",

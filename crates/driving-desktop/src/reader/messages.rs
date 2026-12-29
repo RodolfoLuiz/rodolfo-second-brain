@@ -57,6 +57,16 @@ pub struct ShownMark {
     pub note: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Layout {
+    pub scrolled: bool,
+    // In pixels.
+    pub width: u16,
+    // Percent of the letter; zero keeps what the book asks for.
+    pub spacing: u16,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(
     tag = "type",
@@ -70,6 +80,7 @@ pub enum ReaderCommand {
         url: String,
         position: Option<String>,
         text_size: u16,
+        layout: Layout,
         read_only: bool,
     },
     Check {
@@ -102,6 +113,10 @@ pub enum ReaderCommand {
     SetTextSize {
         book_id: String,
         percent: u16,
+    },
+    SetLayout {
+        book_id: String,
+        layout: Layout,
     },
     Search {
         book_id: String,

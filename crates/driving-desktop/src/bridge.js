@@ -10,7 +10,7 @@ window.addEventListener("message", (event) => {
 window.addEventListener("keydown", (event) => {
   const key = event.key.toLowerCase();
   const shortcut = event.ctrlKey && !event.altKey && !event.shiftKey && shortcuts.includes(key);
-  if (!shortcut && key !== "escape" && key !== "f1") {
+  if (!shortcut && !["escape", "f1", "f11"].includes(key)) {
     sendCardKey(event);
     return;
   }

@@ -29,8 +29,22 @@ export interface Hit {
   after: string;
 }
 
+export interface Layout {
+  scrolled: boolean;
+  width: number;
+  spacing: number;
+}
+
 export type ReaderCommand =
-  | { type: "open"; bookId: string; url: string; position: string | null; textSize: number; readOnly: boolean }
+  | {
+      type: "open";
+      bookId: string;
+      url: string;
+      position: string | null;
+      textSize: number;
+      layout: Layout;
+      readOnly: boolean;
+    }
   | { type: "check"; bookId: string; marks: { id: string; cfi: string }[] }
   | { type: "sectionTexts"; bookId: string }
   | { type: "locate"; bookId: string; id: string; section: number; start: number; end: number }
@@ -38,6 +52,7 @@ export type ReaderCommand =
   | { type: "goTo"; bookId: string; target: string; select: boolean }
   | { type: "turn"; bookId: string; forward: boolean }
   | { type: "setTextSize"; bookId: string; percent: number }
+  | { type: "setLayout"; bookId: string; layout: Layout }
   | { type: "search"; bookId: string; query: string; sequence: number }
   | { type: "cancelSearch"; bookId: string }
   | { type: "clearSearch"; bookId: string }

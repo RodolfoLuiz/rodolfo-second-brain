@@ -6,6 +6,7 @@
       "url": "http://livro.localhost/livro/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "position": "epubcfi(/6/4!/4/2,/1:0,/1:9)",
       "textSize": 100,
+      "layout": { "scrolled": true, "width": 720, "spacing": 0 },
       "readOnly": false
     },
     {
@@ -45,6 +46,11 @@
       "type": "setTextSize",
       "bookId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "percent": 120
+    },
+    {
+      "type": "setLayout",
+      "bookId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "layout": { "scrolled": false, "width": 560, "spacing": 180 }
     },
     {
       "type": "search",

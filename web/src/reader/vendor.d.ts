@@ -11,6 +11,7 @@ declare module "foliate/view.js" {
   }
 
   export interface Renderer extends HTMLElement {
+    scrolled?: boolean;
     getContents(): { index: number; doc: Document; overlayer?: unknown }[];
     setStyles(styles: [string, string]): void;
     goTo(target: unknown): Promise<void>;
@@ -19,6 +20,7 @@ declare module "foliate/view.js" {
   export class View extends HTMLElement {
     book: {
       sections: Section[];
+      dir?: string;
       toc?: TocItem[];
       transformTarget: EventTarget;
     };
@@ -34,8 +36,8 @@ declare module "foliate/view.js" {
     goTo(target: string): Promise<unknown>;
     goLeft(): Promise<void>;
     goRight(): Promise<void>;
-    next(): Promise<void>;
-    prev(): Promise<void>;
+    next(distance?: number): Promise<void>;
+    prev(distance?: number): Promise<void>;
     getCFI(index: number, range?: Range): string;
     resolveCFI(cfi: string): { index: number; anchor: (document: Document) => Range };
     resolveNavigation(target: string): { index: number; anchor?: (document: Document) => Range } | undefined;

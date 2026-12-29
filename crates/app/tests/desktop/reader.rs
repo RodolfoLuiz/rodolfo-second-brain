@@ -27,7 +27,7 @@ pub fn wait_annotations(home: &Home, expected: i64) {
     wait_for("the annotations", || (annotations(home) == expected).then_some(()));
 }
 
-fn underline_covers(app: &App, text: &str) -> bool {
+pub fn underline_covers(app: &App, text: &str) -> bool {
     let lines = passage(app, text);
     let marks = drawn(app);
     let Some(mark) = marks.iter().find(|one| one.style == "underline") else {
@@ -42,22 +42,23 @@ fn underline_covers(app: &App, text: &str) -> bool {
         })
 }
 
-fn wait_underlined(app: &App, text: &str) {
+pub fn wait_underlined(app: &App, text: &str) {
     wait_for("the underline over the phrase", || {
         underline_covers(app, text).then_some(())
     });
 }
 
 fn next_page(app: &mut App) {
-    let before = first_visible(app);
+    let place = |app: &App| in_book(app, "(r => [d.title, r.x, r.y])(f.getBoundingClientRect())");
+    let before = place(app);
     app.key("PageDown", "PageDown", 34, "");
     wait_for("the next page", || {
-        let now = first_visible(app);
-        (!now.is_empty() && now != before).then_some(())
+        let now = place(app);
+        (now.is_some() && now != before && !first_visible(app).is_empty()).then_some(())
     });
 }
 
-fn click_button(app: &mut App, scope: &str, label: &str) {
+pub fn click_button(app: &mut App, scope: &str, label: &str) {
     let script = format!(
         "(() => {{ const b = [...document.querySelectorAll({} + ' button')].find(e => \
          (e.getAttribute('aria-label') || e.innerText).trim() === {}); b?.click(); return !!b; }})()",

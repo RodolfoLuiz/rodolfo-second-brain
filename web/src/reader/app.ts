@@ -2,21 +2,29 @@ import { compare } from "foliate/epubcfi.js";
 import { Overlayer } from "foliate/overlayer.js";
 import "foliate/view.js";
 import type { TocItem, View } from "foliate/view.js";
-import type { Anchor, Mark, MarkAction, ReaderCommand, ReaderMessage, TocEntry } from "./messages.ts";
+import type { Anchor, Layout, Mark, MarkAction, ReaderCommand, ReaderMessage, TocEntry } from "./messages.ts";
 import { sanitizeResource } from "./sanitize.ts";
 import { bookStyles } from "./styles.ts";
 import { bodyText, context, pageStart, rangeAt } from "./text.ts";
 import { createToolbar, SHORTCUTS } from "./toolbar.ts";
+import { createGestures, type Edges, EVERY_EDGE } from "./wheel.ts";
 
 const COLORS = { yellow: "#ffd400", green: "#3ccf5e", blue: "#48b9f5", pink: "#ff6fae" };
-const HOST_KEYS = new Set(["escape", "t", "m", "b", "+", "=", "-", "f1", "/"]);
+const HOST_KEYS = new Set(["escape", "t", "m", "b", "+", "=", "-", "f1", "f11", "/"]);
 const HOST_CONTROL_KEYS = new Set(["1", "2", "3", "4", "5", "f", "p", "n", "s", "e"]);
 const MAX_HITS = 500;
 const MAX_TOC = 2000;
-const WHEEL_STEP = 40;
-const WHEEL_PAUSE = 200;
+const ARROW_STEP = 60;
+const LINE_STEP = 16;
+// Text repeated when a screen is turned, so that no line is lost in the cut.
+const SCREEN_OVERLAP = 48;
+const SCROLL_IDLE = 300;
 
 type Command<T extends ReaderCommand["type"]> = Extract<ReaderCommand, { type: T }>;
+interface Place {
+  range: Range;
+  atStart: boolean;
+}
 type Target = { kind: "selection"; anchor: Anchor; clear: () => void } | { kind: "mark"; id: string; cfi: string };
 
 export function startReader(view: Window): void {
@@ -59,8 +67,13 @@ export function startReader(view: Window): void {
   let marks = new Map<string, Mark>();
   let userMoves = 0;
   let search = 0;
-  let wheel = 0;
-  let turnedAt = 0;
+  const gesture = createGestures();
+  let textSize = 100;
+  let layout: Layout = { scrolled: true, width: 720, spacing: 0 };
+  let place: Place | null = null;
+  let held: Place | null = null;
+  let resizing = 0;
+  let reported = 0;
   let quiet = false;
   let turns: Promise<unknown> = Promise.resolve();
   let waiting = 0;
@@ -86,7 +99,14 @@ export function startReader(view: Window): void {
     reader?.renderer.getContents()[0]?.doc.getSelection()?.removeAllRanges();
   };
 
+  // Whoever moves in the book after a layout change is not brought back.
+  const forget = () => {
+    held = null;
+    view.clearTimeout(resizing);
+  };
+
   const move = async (action: () => Promise<unknown>) => {
+    forget();
     userMoves++;
     try {
       await action();
@@ -95,10 +115,32 @@ export function startReader(view: Window): void {
     }
   };
 
-  const paged = (action: (book: View) => Promise<unknown>) => {
+  const scroller = (): HTMLElement | null => {
+    const book = reader;
+    if (!book?.renderer.scrolled) return null;
+    const frame = book.renderer.getContents()[0]?.doc.defaultView?.frameElement;
+    return frame?.parentElement?.parentElement ?? null;
+  };
+
+  const edges = (): Edges => {
+    const box = scroller();
+    if (!box) return EVERY_EDGE;
+    return { start: box.scrollTop <= 1, end: box.scrollHeight - box.clientHeight - box.scrollTop <= 2 };
+  };
+
+  const hasNeighbour = (book: View, forward: boolean): boolean => {
+    const { sections } = book.book;
+    const step = forward ? 1 : -1;
+    for (let index = (book.renderer.getContents()[0]?.index ?? 0) + step; sections[index]; index += step) {
+      if (sections[index]?.linear !== "no") return true;
+    }
+    return false;
+  };
+
+  const paged = (action: (book: View) => Promise<unknown>, always = false) => {
     hide();
     const book = reader;
-    if (!book || waiting >= 2) return;
+    if (!book || (waiting >= 2 && !always)) return;
     waiting++;
     turns = turns
       .then(() => move(() => action(book)))
@@ -106,7 +148,14 @@ export function startReader(view: Window): void {
       .finally(() => waiting--);
   };
 
-  const turn = (forward: boolean) => paged((book) => (forward ? book.next() : book.prev()));
+  const turn = (forward: boolean, always = false) =>
+    paged(async (book) => {
+      const box = scroller();
+      // The engine locks up when asked for a chapter that does not exist.
+      if (box && edges()[forward ? "end" : "start"] && !hasNeighbour(book, forward)) return;
+      const distance = box ? Math.max(ARROW_STEP, box.clientHeight - SCREEN_OVERLAP) : undefined;
+      await (forward ? book.next(distance) : book.prev(distance));
+    }, always);
 
   const around = (range: Range): DOMRect => {
     const rect = range.getBoundingClientRect();
@@ -119,8 +168,77 @@ export function startReader(view: Window): void {
     return [...range.getClientRects()].some((rect) => {
       const frame = range.startContainer.ownerDocument?.defaultView?.frameElement?.getBoundingClientRect();
       const x = rect.left + (frame?.left ?? 0) + rect.width / 2;
-      return rect.width > 0 && x > bounds.left && x < bounds.right;
+      const y = rect.top + (frame?.top ?? 0) + rect.height / 2;
+      return rect.width > 0 && x > bounds.left && x < bounds.right && y > bounds.top && y < bounds.bottom;
     });
+  };
+
+  // The engine leaves out a line cut by the top of the screen, even one that can still be read.
+  const topOfScreen = (): Range | null => {
+    const seen = reader?.lastLocation?.range ?? null;
+    const box = scroller();
+    const doc = reader?.renderer.getContents()[0]?.doc;
+    const frame = doc?.defaultView?.frameElement;
+    if (!seen || !box || !doc || !frame) return seen;
+    const top = box.getBoundingClientRect().top - frame.getBoundingClientRect().top;
+    const range = doc.createRange();
+    const readable = (rect: DOMRect | undefined) => !!rect && rect.width > 0 && rect.top + rect.height / 2 > top;
+    const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+      if (!node.data.trim()) continue;
+      range.selectNodeContents(node);
+      if (![...range.getClientRects()].some(readable)) continue;
+      let low = 0;
+      let high = node.length - 1;
+      while (low < high) {
+        const middle = (low + high) >> 1;
+        range.setStart(node, middle);
+        range.setEnd(node, middle + 1);
+        const rect = range.getClientRects()[0];
+        if (rect && rect.top + rect.height / 2 > top) high = middle;
+        else low = middle + 1;
+      }
+      if (seen.comparePoint(node, low) >= 0) return seen;
+      range.setStart(node, low);
+      range.setEnd(seen.endContainer, seen.endOffset);
+      return range;
+    }
+    return seen;
+  };
+
+  const restore = () => {
+    turns = turns
+      .then(async () => {
+        const book = reader;
+        const content = book?.renderer.getContents()[0];
+        const kept = held;
+        held = null;
+        if (!book || !content || !kept || kept.range.startContainer.ownerDocument !== content.doc) return;
+        const { range } = kept;
+        const line = range.cloneRange();
+        const { startContainer: node, startOffset } = range;
+        if (node.nodeType === Node.TEXT_NODE) line.setEnd(node, Math.min((node as Text).length, startOffset + 40));
+        const selection = content.doc.getSelection();
+        const selected = selection?.isCollapsed === false ? selection.getRangeAt(0).cloneRange() : null;
+        await book.renderer.goTo({ index: content.index, anchor: () => (kept.atStart ? 0 : line) });
+        if (!selected) return;
+        selection?.removeAllRanges();
+        selection?.addRange(selected);
+      })
+      .catch(() => undefined);
+  };
+
+  const here = (range: Range): Place => ({
+    range: range.cloneRange(),
+    atStart: scroller() !== null && edges().start,
+  });
+
+  const keepPlace = (change: () => void) => {
+    hide();
+    const range = topOfScreen();
+    held ??= range && here(range);
+    change();
+    view.requestAnimationFrame(() => view.requestAnimationFrame(restore));
   };
 
   const documentOf = (book: View, index: number) => {
@@ -140,7 +258,9 @@ export function startReader(view: Window): void {
     const contents = book?.renderer.getContents()[0];
     if (!book || !location || !contents) return;
     const chapter = location.tocItem?.label?.trim() ?? "";
-    const start = pageStart(location.range, isShown);
+    const screen = topOfScreen() ?? location.range;
+    if (!held) place = here(screen);
+    const start = pageStart(screen, isShown);
     const anchor: Anchor = start
       ? { cfi: book.getCFI(contents.index, start), quote: start.toString(), ...context(start), chapter }
       : { cfi: location.cfi, quote: "", before: "", after: "", chapter };
@@ -159,13 +279,18 @@ export function startReader(view: Window): void {
       })
       .map((mark) => mark.id);
     const moved = userMoves > 0 || reason === "page" || reason === "snap" || reason === "scroll";
-    const fraction = Number.isFinite(location.fraction) ? Math.min(1, Math.max(0, location.fraction as number)) : 0;
+    const box = scroller();
+    if (box) reported = box.scrollTop;
+    const finished = box !== null && edges().end && !hasNeighbour(book, true);
+    const read = Number.isFinite(location.fraction) ? Math.min(1, Math.max(0, location.fraction as number)) : 0;
+    const fraction = finished ? 1 : read;
     send({ type: "relocated", bookId, page: anchor, fraction, moved, bookmarks });
   };
 
   const onKey = (event: KeyboardEvent) => {
     const key = event.key.toLowerCase();
     if (event.altKey) return;
+    if (key.startsWith("arrow")) forget();
     if (event.ctrlKey || event.metaKey) {
       if (!HOST_CONTROL_KEYS.has(key)) return;
       event.preventDefault();
@@ -189,7 +314,12 @@ export function startReader(view: Window): void {
     if (event.shiftKey && key.startsWith("arrow")) return;
     if (key === "arrowright" || key === "arrowleft") {
       event.preventDefault();
-      paged((book) => (key === "arrowright" ? book.goRight() : book.goLeft()));
+      turn((key === "arrowright") !== (reader?.book.dir === "rtl"));
+    } else if ((key === "arrowdown" || key === "arrowup") && scroller()) {
+      event.preventDefault();
+      const down = key === "arrowdown";
+      if (!edges()[down ? "end" : "start"]) scroller()?.scrollBy({ top: down ? ARROW_STEP : -ARROW_STEP });
+      else if (!event.repeat) turn(down);
     } else if (key === "pagedown" || (key === " " && !event.shiftKey)) {
       event.preventDefault();
       turn(true);
@@ -204,13 +334,45 @@ export function startReader(view: Window): void {
 
   const onWheel = (event: WheelEvent) => {
     if (event.ctrlKey) return;
+    const box = scroller();
+    forget();
+    const sideways = Math.abs(event.deltaX) > Math.abs(event.deltaY);
+    if (box && sideways) return;
+    const delta = sideways ? event.deltaX : event.deltaY;
+    const clock = (event.view ?? view).performance;
+    const step = gesture(delta, clock.timeOrigin + event.timeStamp, edges());
+    if (step === "free" && box) {
+      const outside = event.currentTarget === page && !stage.contains(event.target as Node);
+      if (outside) box.scrollBy({ top: event.deltaMode === event.DOM_DELTA_LINE ? delta * LINE_STEP : delta });
+      return;
+    }
     event.preventDefault();
-    wheel += Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
-    if (Math.abs(wheel) < WHEEL_STEP || event.timeStamp - turnedAt < WHEEL_PAUSE) return;
-    const forward = wheel > 0;
-    wheel = 0;
-    turnedAt = event.timeStamp;
-    turn(forward);
+    if (step === "turn" && !(box && waiting > 0)) turn(delta > 0, true);
+  };
+
+  const watchScroll = (book: View) => {
+    let idle = 0;
+    book.renderer.addEventListener("scroll", () => {
+      const box = scroller();
+      if (!box) return;
+      if (Math.abs(box.scrollTop - reported) > 1) hide();
+      view.clearTimeout(idle);
+      idle = view.setTimeout(() => {
+        const content = book.renderer.getContents()[0];
+        const now = scroller();
+        if (book !== reader || !content || !now) return;
+        // The engine skips the report of the first scroll after it places the text.
+        if (Math.abs(now.scrollTop - reported) > 1) now.dispatchEvent(new Event("scroll"));
+        else if (!toolbar.visible()) onSelection(content.doc, content.index);
+      }, SCROLL_IDLE);
+    });
+  };
+
+  const applyLayout = (book: View) => {
+    book.renderer.setStyles(bookStyles(textSize, layout.spacing, layout.scrolled));
+    book.renderer.setAttribute("max-inline-size", `${layout.width}px`);
+    book.renderer.setAttribute("margin", layout.scrolled ? "0px" : "28px");
+    book.renderer.setAttribute("flow", layout.scrolled ? "scrolled" : "paginated");
   };
 
   const onSelection = (doc: Document, index: number) => {
@@ -231,6 +393,7 @@ export function startReader(view: Window): void {
       const anchor = { cfi, quote: range.toString(), ...context(range), chapter };
       target = { kind: "selection", anchor, clear: () => selection?.removeAllRanges() };
     }
+    if (scroller() && !isShown(range)) return;
     toolbar.show(around(range), target.kind === "mark");
   };
 
@@ -247,6 +410,7 @@ export function startReader(view: Window): void {
     doc.addEventListener("pointerdown", () => {
       pressed = true;
       quiet = false;
+      forget();
       hide();
     });
     doc.addEventListener("pointerup", () => {
@@ -352,10 +516,11 @@ export function startReader(view: Window): void {
     }
     const renderer = book.renderer;
     renderer.setAttribute("max-column-count", "1");
-    renderer.setAttribute("max-inline-size", "720px");
-    renderer.setAttribute("margin", "28px");
     renderer.setAttribute("gap", "5%");
-    renderer.setStyles(bookStyles(command.textSize));
+    textSize = command.textSize;
+    layout = command.layout;
+    applyLayout(book);
+    watchScroll(book);
     renderer.addEventListener("relocate", ((event: CustomEvent<{ reason: string }>) =>
       report(event.detail.reason)) as EventListener);
     await book.init(
@@ -467,7 +632,12 @@ export function startReader(view: Window): void {
         break;
       case "setTextSize":
         hide();
-        book.renderer.setStyles(bookStyles(command.percent));
+        textSize = command.percent;
+        keepPlace(() => applyLayout(book));
+        break;
+      case "setLayout":
+        layout = command.layout;
+        keepPlace(() => applyLayout(book));
         break;
       case "search":
         await runSearch(book, command);
@@ -490,6 +660,11 @@ export function startReader(view: Window): void {
     void run(event.data);
   });
   page.addEventListener("keydown", onKey);
+  view.addEventListener("resize", () => {
+    held ??= place;
+    view.clearTimeout(resizing);
+    resizing = view.setTimeout(restore, 120);
+  });
   page.addEventListener("wheel", onWheel, { passive: false });
   if (page.body.dataset.contextMenu === "off") view.addEventListener("contextmenu", (event) => event.preventDefault());
   send({ type: "ready" });

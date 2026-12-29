@@ -20,6 +20,7 @@ mod projects;
 mod reader;
 mod reading;
 mod relations;
+mod scroll;
 mod search;
 mod search_model;
 mod shell;

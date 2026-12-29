@@ -435,8 +435,9 @@ impl Ctl {
                 _ => self.warn("Os livros ficam dentro de um estudo."),
             },
             "f" => self.open_search(),
+            "f11" => self.toggle_focus_mode(),
             "escape" => {
-                if self.close_reader_layer() || self.keep_book() {
+                if self.leave_focus_mode() || self.close_reader_layer() || self.keep_book() {
                 } else if self.screen() == Screen::Backup {
                     if !self.close_backup_layer() {
                         self.request(Action::Go(Screen::Settings));

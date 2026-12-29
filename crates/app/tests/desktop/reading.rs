@@ -193,7 +193,8 @@ pub fn first_visible(app: &App) -> String {
         const w = d.createTreeWalker(d.body, 4); let n; const r = d.createRange(); \
         while ((n = w.nextNode())) for (let i = 0; i < n.length; i++) { if (!n.data[i].trim()) continue; \
         r.setStart(n, i); r.setEnd(n, i + 1); const c = r.getClientRects()[0]; if (!c) continue; \
-        const x = c.x + o.x + c.width / 2; if (x > s.left && x < s.right) return n.data.slice(i, i + 40); } \
+        const x = c.x + o.x + c.width / 2, y = c.y + o.y + c.height / 2; \
+        if (x > s.left && x < s.right && y > s.top && y < s.bottom) return n.data.slice(i, i + 40); } \
         return ''; })()";
     let found = in_book(app, expression).and_then(|value| value.as_str().map(str::to_owned));
     found.unwrap_or_default()

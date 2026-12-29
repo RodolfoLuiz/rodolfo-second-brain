@@ -137,7 +137,9 @@ fn Shell(services: controller::Handle) -> Element {
     let screen = ctl.screen();
     rsx! {
         div { class: "app",
-            Nav {}
+            if !ctl.focus_mode() {
+                Nav {}
+            }
             main {
                 Alerts {}
                 match screen {

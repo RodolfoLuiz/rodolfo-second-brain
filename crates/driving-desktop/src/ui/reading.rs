@@ -11,7 +11,7 @@ use super::{Action, Ctl, Screen};
 use crate::journal::{Subject, reading_code};
 use crate::reader::anchors::{Lost, matches, relocate};
 use crate::reader::messages::{
-    self, CheckMark, Hit, MarkAction, MarkStyle, PageAnchor, ReaderCommand, ReaderMessage, ShownMark, TocEntry,
+    self, CheckMark, Hit, Layout, MarkAction, MarkStyle, PageAnchor, ReaderCommand, ReaderMessage, ShownMark, TocEntry,
 };
 use crate::reader::note::MarkNote;
 use crate::reader::position::Position;
@@ -20,6 +20,18 @@ use crate::wording::reading_message;
 
 const BRIDGE: &str = include_str!("../reader_bridge.js");
 pub const BOOK_TEXT_SIZE: &str = "reader.text_size";
+const PAGED: &str = "reader.paged";
+const TEXT_WIDTH: &str = "reader.text_width";
+const LINE_SPACING: &str = "reader.line_spacing";
+pub const WIDTHS: [(u16, &str); 4] = [(560, "Estreita"), (720, "Média"), (900, "Larga"), (1200, "Muito larga")];
+pub const SPACINGS: [(u16, &str); 5] = [
+    (0, "Do livro"),
+    (130, "Compacto"),
+    (155, "Normal"),
+    (180, "Amplo"),
+    (210, "Muito amplo"),
+];
+const DEFAULT_WIDTH: u16 = 720;
 const DEFAULT_TEXT_SIZE: u16 = 100;
 const SMALLEST_TEXT: u16 = 70;
 const LARGEST_TEXT: u16 = 200;
@@ -43,6 +55,7 @@ pub enum Panel {
     Contents,
     Search,
     Marks,
+    Text,
 }
 
 #[derive(Clone, Default)]
@@ -75,6 +88,7 @@ pub struct Reader {
     locating: usize,
     order: Vec<AnnotationId>,
     pub panel: Panel,
+    pub focus: bool,
     pub search: Search,
     pub note: Option<MarkNote>,
     pub note_error: Option<String>,
@@ -228,6 +242,7 @@ impl Ctl {
             locating: 0,
             order: Vec::new(),
             panel: Panel::Closed,
+            focus: false,
             search: Search::default(),
             note: None,
             note_error: None,
@@ -426,7 +441,7 @@ impl Ctl {
                 self.with_reader(|reader| reader.external = Some(url));
             }
             ReaderMessage::Key { key, ctrl, .. } => {
-                if ctrl || key == "f1" || key == "escape" {
+                if ctrl || ["f1", "f11"].contains(&key.as_str()) || key == "escape" {
                     self.shortcut(&key);
                 } else {
                     self.reader_key(&key);
@@ -448,6 +463,7 @@ impl Ctl {
             book_id,
             position: position.map(|cfi| cfi.as_str().to_owned()),
             text_size: size,
+            layout: self.book_layout(),
             read_only,
         });
     }
@@ -856,6 +872,34 @@ impl Ctl {
         self.focus_book();
     }
 
+    pub fn focus_mode(self) -> bool {
+        (self.reader)().is_some_and(|reader| reader.focus)
+    }
+
+    pub fn toggle_focus_mode(self) {
+        if self.leave_focus_mode() || !self.save_reading() {
+            return;
+        }
+        if self.peek_reader(|reader| reader.panel) == Some(Panel::Search) {
+            self.clear_search();
+        }
+        self.with_reader(|reader| {
+            reader.panel = Panel::Closed;
+            reader.note = None;
+            reader.focus = true;
+        });
+        self.focus_book();
+    }
+
+    pub(crate) fn leave_focus_mode(self) -> bool {
+        if self.peek_reader(|reader| reader.focus) != Some(true) {
+            return false;
+        }
+        self.with_reader(|reader| reader.focus = false);
+        self.focus_book();
+        true
+    }
+
     pub fn close_external(self) {
         self.with_reader(|reader| reader.external = None);
         self.focus_book();
@@ -959,6 +1003,35 @@ impl Ctl {
             self.warn("Não foi possível salvar a configuração.");
         }
         self.command(|book_id| ReaderCommand::SetTextSize { book_id, percent });
+        self.with_reader(|_| ());
+    }
+
+    pub fn book_layout(self) -> Layout {
+        let stored = |key: &str| self.services().settings.get(key).ok().flatten();
+        let one_of = |key: &str, known: &[(u16, &str)], default: u16| {
+            let value = stored(key).and_then(|text| text.parse().ok());
+            value
+                .filter(|value| known.iter().any(|(one, _)| one == value))
+                .unwrap_or(default)
+        };
+        Layout {
+            scrolled: stored(PAGED).as_deref() != Some("true"),
+            width: one_of(TEXT_WIDTH, &WIDTHS, DEFAULT_WIDTH),
+            spacing: one_of(LINE_SPACING, &SPACINGS, 0),
+        }
+    }
+
+    pub fn set_book_layout(self, layout: Layout) {
+        let settings = &self.services().settings;
+        let saved = settings
+            .set(PAGED, &(!layout.scrolled).to_string())
+            .and_then(|()| settings.set(TEXT_WIDTH, &layout.width.to_string()))
+            .and_then(|()| settings.set(LINE_SPACING, &layout.spacing.to_string()));
+        if saved.is_err() {
+            self.services().journal.record("settings.save", Subject::App, "storage");
+            self.warn("Não foi possível salvar a configuração.");
+        }
+        self.command(|book_id| ReaderCommand::SetLayout { book_id, layout });
         self.with_reader(|_| ());
     }
 

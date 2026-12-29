@@ -3,8 +3,9 @@ use reading::{Annotation, Color, Confirmation, Mark};
 
 use super::Ctl;
 use super::controller::focus;
-use super::reading::{MAX_QUERY_CHARS, Panel, Reader, Status};
+use super::reading::{MAX_QUERY_CHARS, Panel, Reader, SPACINGS, Status, WIDTHS};
 use crate::reader::anchors::Lost;
+use crate::reader::messages::Layout;
 use crate::wording::kind_name;
 
 const SHOWN_QUOTE: usize = 220;
@@ -43,6 +44,7 @@ pub fn BookView() -> Element {
     let pressed = |one: Panel| if panel == one { "true" } else { "false" };
     rsx! {
         div { class: "reader",
+            if !reader.focus {
             header { class: "reader-bar",
                 button { class: "link", id: "back-to-books", onclick: move |_| ctl.leave_book(space), "← Livros" }
                 div { class: "reader-title",
@@ -77,10 +79,18 @@ pub fn BookView() -> Element {
                         if bookmarked { "Página marcada" } else { "Marcar página" }
                     }
                 }
+                button {
+                    aria_expanded: pressed(Panel::Text),
+                    title: "Rolagem, largura e espaço entre linhas",
+                    onclick: move |_| ctl.toggle_panel(Panel::Text),
+                    "Texto"
+                }
                 button { aria_label: "Diminuir a letra", title: "Diminuir a letra (-)", onclick: move |_| ctl.change_book_text_size(false), "A−" }
                 button { aria_label: "Aumentar a letra", title: "Aumentar a letra (+)", onclick: move |_| ctl.change_book_text_size(true), "A+" }
+                button { title: "Esconder o menu e as barras (F11; Esc volta)", onclick: move |_| ctl.toggle_focus_mode(), "Foco" }
             }
-            if reader.read_only {
+            }
+            if reader.read_only && !reader.focus {
                 p { class: "reader-note muted", "Estudo arquivado: só leitura. A posição e as marcações não mudam." }
             }
             if reader.status == Status::Failed {
@@ -98,6 +108,7 @@ pub fn BookView() -> Element {
                             Panel::Contents => contents(ctl, &reader),
                             Panel::Search => rsx! { SearchPanel {} },
                             Panel::Marks => marks(ctl, &reader),
+                            Panel::Text => text(ctl),
                             Panel::Closed => rsx! {},
                         }
                     }
@@ -110,6 +121,59 @@ pub fn BookView() -> Element {
                 }
             }
             {dialogs(ctl, &reader)}
+        }
+    }
+}
+
+fn text(ctl: Ctl) -> Element {
+    let layout = ctl.book_layout();
+    let choose = move |event: Event<FormData>, change: fn(&mut Layout, u16)| {
+        if let Ok(value) = event.value().parse() {
+            let mut layout = ctl.book_layout();
+            change(&mut layout, value);
+            ctl.set_book_layout(layout);
+        }
+    };
+    rsx! {
+        h2 { "Texto" }
+        fieldset { id: "book-mode",
+            legend { "Modo de leitura" }
+            for (scrolled, label) in [(true, "Rolagem contínua"), (false, "Páginas")] {
+                label { key: "{label}", class: "row",
+                    input {
+                        r#type: "radio",
+                        name: "book-mode",
+                        checked: layout.scrolled == scrolled,
+                        onmounted: move |event| {
+                            if ctl.book_layout().scrolled == scrolled {
+                                focus(event);
+                            }
+                        },
+                        onchange: move |_| ctl.set_book_layout(Layout { scrolled, ..ctl.book_layout() }),
+                    }
+                    "{label}"
+                }
+            }
+        }
+        label { class: "field",
+            "Largura do texto"
+            select {
+                id: "book-width",
+                onchange: move |event| choose(event, |layout, value| layout.width = value),
+                for (value, label) in WIDTHS {
+                    option { key: "{value}", value: "{value}", selected: layout.width == value, "{label}" }
+                }
+            }
+        }
+        label { class: "field",
+            "Espaço entre linhas"
+            select {
+                id: "book-spacing",
+                onchange: move |event| choose(event, |layout, value| layout.spacing = value),
+                for (value, label) in SPACINGS {
+                    option { key: "{value}", value: "{value}", selected: layout.spacing == value, "{label}" }
+                }
+            }
         }
     }
 }

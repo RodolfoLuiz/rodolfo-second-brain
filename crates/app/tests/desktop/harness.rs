@@ -216,7 +216,12 @@ fn attach(announced: &Path) -> (u16, Session) {
         let text = std::fs::read_to_string(announced).ok()?;
         text.lines().next()?.parse().ok()
     });
-    let page = wait_for("the window", || session(port, "http://dioxus.index.html"));
+    let mut page = wait_for("the window", || session(port, "http://dioxus.index.html"));
+    // Tells a click from outside, by whoever is using the computer, from a defect.
+    page.eval(
+        "window.outside = []; for (const type of ['pointerdown', 'blur', 'focus']) addEventListener(type, \
+          e => outside.push(type + ' ' + (e.target.id || e.target.nodeName || 'window')), true); 0",
+    );
     (port, page)
 }
 
@@ -318,7 +323,7 @@ impl App {
             if start.elapsed() >= TIMEOUT {
                 let seen = self.page.eval(
                     "[document.visibilityState, document.hasFocus(), document.activeElement?.outerHTML.slice(0, 120), \
-                     document.querySelector('main')?.innerText.slice(0, 400), document.getElementById('new-space')?.value]",
+                     document.querySelector('main')?.innerText.slice(0, 400), document.getElementById('new-space')?.value, window.outside?.slice(-12)]",
                 );
                 panic!("timed out waiting for {condition}; seen {seen}");
             }

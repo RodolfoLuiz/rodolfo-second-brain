@@ -587,9 +587,12 @@ fn ajustar_a_divisoria() {
     app.mouse("mouseMoved", x, y, 0);
     app.mouse("mousePressed", x, y, 1);
     app.wait("document.querySelector('.drag-layer') !== null");
+    // No hand is faster than the frame that puts the layer over the book.
+    rest(&app);
     app.mouse("mouseMoved", x - 40.0, y, 1);
     app.mouse("mouseMoved", x - 90.0, y, 1);
     app.mouse("mouseReleased", x - 90.0, y, 0);
+    app.mouse("mouseMoved", x - 90.0, y + 1.0, 0);
     app.wait("document.querySelector('.drag-layer') === null");
     let dragged = sides(&mut app);
     assert!(

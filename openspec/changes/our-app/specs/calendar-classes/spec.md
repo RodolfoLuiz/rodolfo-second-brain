@@ -28,6 +28,10 @@ O app SHALL permitir escolher agendas e regras de título que associam eventos a
 - **WHEN** a regra de "ML" é o título começar com "ML" e a agenda tem eventos "ML T1" e "Dentista"
 - **THEN** só "ML T1" aparece em "ML"
 
+#### Scenario: Título que começa com emoji
+- **WHEN** a regra de "ML" é o título começar com "ML" e a agenda tem o evento "💼 ML T1"
+- **THEN** ele aparece em "ML"
+
 #### Scenario: Evento em dois estudos
 - **WHEN** um evento corresponde às regras de dois estudos
 - **THEN** o app pede que o usuário escolha um

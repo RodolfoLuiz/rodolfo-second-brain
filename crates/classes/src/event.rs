@@ -38,7 +38,10 @@ pub struct ClassRule {
 
 impl ClassRule {
     pub fn matches(&self, title: &str) -> bool {
-        title.trim().to_lowercase().starts_with(&self.prefix.to_lowercase())
+        let (title, prefix) = (title.trim().to_lowercase(), self.prefix.to_lowercase());
+        // Titles often open with an emoji, which a rule written in letters leaves out.
+        let words = title.trim_start_matches(|letter: char| !letter.is_alphanumeric());
+        title.starts_with(&prefix) || words.starts_with(&prefix)
     }
 }
 

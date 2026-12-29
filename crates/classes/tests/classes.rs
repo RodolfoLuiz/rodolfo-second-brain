@@ -160,6 +160,24 @@ fn a_regra_por_titulo_traz_so_as_aulas_que_comecam_com_ela() {
 }
 
 #[test]
+fn titulo_que_comeca_com_emoji() {
+    let rule = |prefix: &str| classes::ClassRule {
+        study: "01920000-0000-7000-8000-000000000001".parse().expect("id"),
+        prefix: prefix.to_owned(),
+    };
+    for title in ["💼 ML · G2 — Redes", "❤️ ML", "  (ML) revisão", "🇫🇷 ml", "ML T1"] {
+        assert!(rule("ML").matches(title), "{title}");
+    }
+    for title in ["💼 Aula de ML", "🏋️ Academia", "💼", ""] {
+        assert!(!rule("ML").matches(title), "{title}");
+    }
+    assert!(rule("💼 ML").matches("💼 ML · G2"));
+    assert!(!rule("💼 ML").matches("❤️ ML"));
+    assert!(rule("🔁").matches("🔁 Francês"));
+    assert!(!rule("🔁").matches("🇫🇷 Francês"));
+}
+
+#[test]
 fn regras_vazias_repetidas_ou_fora_de_um_estudo_ativo_sao_recusadas() {
     let world = World::new();
     let ml = world.study("ML");

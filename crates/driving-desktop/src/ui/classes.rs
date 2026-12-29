@@ -124,7 +124,7 @@ fn Rules(id: SpaceId) -> Element {
     rsx! {
         h2 { "Regras por título" }
         p { class: "muted",
-            "Entra no estudo a aula cujo título começa com o texto da regra, sem diferenciar maiúsculas." }
+            "Entra no estudo a aula cujo título começa com o texto da regra, sem diferenciar maiúsculas. Emojis e símbolos antes do título não atrapalham." }
         div { id: "rules",
             ul { class: "list",
                 for (rule, events) in rules {

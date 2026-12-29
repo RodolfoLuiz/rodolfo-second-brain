@@ -5,7 +5,8 @@ cliente no seu projeto do Google Cloud; o mesmo cliente serve às duas funções
 funciona, inclusive o backup em uma pasta do computador.
 
 Passos conferidos na documentação oficial do Google em 27/12/2026. As páginas não informavam a data da última
-atualização, e os nomes dos menus podem mudar.
+atualização, e os nomes dos menus podem mudar. O passo a passo foi revisto em 29/12/2026, a partir da tela de
+**Credentials** de um projeto que já existia.
 
 ## O que o app pede
 
@@ -19,21 +20,36 @@ Drive, e o contrário também não.
 
 ## Passo a passo
 
-1. Entre em <https://console.cloud.google.com/> com a conta que vai guardar o backup e crie um projeto.
-2. Na biblioteca de APIs (**APIs & Services > Library**), ative a **Google Drive API**.
-3. Abra **Menu > Google Auth platform > Branding** e clique em **Get Started**:
-   - **App Information**: um nome para o app e o e-mail de suporte.
+Os links abrem direto a página certa. **Antes de cada passo, confira no alto da tela se o projeto selecionado é o do
+app.**
+
+1. **Crie um projeto só para o app**, mesmo que você já tenha outro: <https://console.cloud.google.com/projectcreate>.
+   Use o nome `rodolfo-second-brain` e a conta que vai guardar o backup. A tela de autorização vale para o projeto
+   inteiro, então um projeto à parte evita que mudanças ou uma revogação feitas aqui afetem outros programas.
+2. **Selecione o projeto novo** no seletor ao lado de "Google Cloud".
+3. **Ative as duas APIs**, com o botão **Enable** de cada página:
+   - Drive: <https://console.cloud.google.com/apis/library/drive.googleapis.com>
+   - Agenda: <https://console.cloud.google.com/apis/library/calendar-json.googleapis.com>
+4. **Configure a tela de autorização**: <https://console.cloud.google.com/auth/overview>, botão **Get started**. No menu
+   de **APIs & Services**, o caminho é **OAuth consent screen**.
+   - **App Information**: o nome do app e o seu e-mail.
    - **Audience**: **External**.
-   - **Contact Information**: o e-mail para avisos do projeto.
-   - Aceite a política de dados de usuário e clique em **Create**.
-4. Em **Data Access**, clique em **Add or Remove Scopes**, marque o escopo `drive.file` da tabela acima e salve.
-5. Em **Audience**, clique em **Publish app** para passar o app para **In production** (veja a seção seguinte).
-6. Em **Clients**, clique em **Create client**, escolha o tipo **Desktop app**, dê um nome e clique em **Create**.
-7. Copie o **client ID** e o **client secret** na hora: o segredo só é mostrado, ou baixado, no momento da criação.
-   Se perder, crie outro segredo ou outro cliente.
-8. No app, abra **Configurações > Backup e restauração**, cole os dois valores e clique em **Salvar cliente**.
-9. Clique em **Conectar ao Google**, aprove no navegador que abrir e volte ao app.
-10. Clique em **Enviar backup agora** para conferir.
+   - **Contact Information**: o seu e-mail.
+   - Aceite a política e clique em **Create**.
+
+   Se o botão **Get started** não aparecer, o projeto já foi configurado: confira se é mesmo o projeto novo.
+5. **Declare as permissões**: <https://console.cloud.google.com/auth/scopes>, **Add or remove scopes**. Marque
+   `drive.file` e `calendar.readonly`, clique em **Update** e depois em **Save**.
+6. **Publique**: <https://console.cloud.google.com/auth/audience>, **Publish app**, **Confirm**. Isso não divulga nada:
+   só evita que a autorização expire em 7 dias. Não é preciso enviar o app para verificação.
+7. **Crie o cliente**: <https://console.cloud.google.com/auth/clients>, **Create client**, tipo **Desktop app**, qualquer
+   nome, **Create**. Em **APIs & Services > Credentials**, o mesmo se faz em **Create credentials > OAuth client ID**.
+8. **Copie o client ID e o client secret** nessa hora: o segredo só é mostrado, ou baixado, no momento da criação. Se
+   perder, crie outro segredo.
+9. No app, abra **Configurações > Backup e restauração**, cole os dois valores e clique em **Salvar cliente**.
+10. Clique em **Conectar ao Google** e aprove no navegador. Se aparecer o aviso de que o Google não verificou o app,
+    confira se o nome é o do seu projeto e siga por **Advanced**.
+11. Clique em **Enviar backup agora** para conferir.
 
 O client secret fica no Cofre de Credenciais do Windows, assim como a autorização recebida. Eles não vão para o
 banco, para os registros nem para o backup. Não os coloque em arquivos do repositório.
@@ -42,12 +58,9 @@ banco, para os registros nem para o backup. Não os coloque em arquivos do repos
 
 Com o cliente do passo a passo acima:
 
-1. No mesmo projeto, em **APIs & Services > Library**, ative a **Google Calendar API**.
-2. Em **Google Auth platform > Data Access**, clique em **Add or Remove Scopes**, marque também
-   `calendar.readonly` e salve.
-3. No app, abra **Configurações > Agenda do Google**, clique em **Conectar ao Google**, aprove no navegador e
+1. No app, abra **Configurações > Agenda do Google**, clique em **Conectar ao Google**, aprove no navegador e
    marque as agendas das aulas. Se o cliente ainda não foi salvo, a tela leva ao cadastro (o mesmo do backup).
-4. Em cada estudo, abra **Aulas** e crie a regra pelo começo do título dos eventos.
+2. Em cada estudo, abra **Aulas** e crie a regra pelo começo do título dos eventos.
 
 A página de escopos da Calendar API não diz em que categoria o `calendar.readonly` cai; a tela **Data Access**
 mostra. Se ele aparecer como sensível, um app publicado e não verificado exibe um aviso na aprovação e fica
@@ -63,7 +76,7 @@ janela de 30 dias atrás a 90 dias à frente.
 ## Publicar ou deixar em teste
 
 Com o app em **Testing**, só entram as contas cadastradas em **Audience > Test users**, e a autorização **expira em
-7 dias**: o backup e a agenda param até você conectar de novo. Por isso o passo 5 publica o app.
+7 dias**: o backup e a agenda param até você conectar de novo. Por isso o passo 6 publica o app.
 
 Publicado, o Google pode avisar que o app não foi verificado quando ele pede escopos sensíveis ou restritos, e
 apps não verificados nessa situação têm limite de 100 usuários. O `drive.file` não é sensível.

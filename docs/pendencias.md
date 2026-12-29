@@ -2,7 +2,7 @@
 
 O que foi construído e ainda depende de uma ação sua para ser dado como verificado.
 
-A lista oficial de tarefas é `openspec/changes/our-app/tasks.md`: o que falta está com `- [ ]`.
+A lista oficial de tarefas é `openspec/changes/real-use-validation/tasks.md`: o que falta está com `- [ ]`. Os números abaixo são os da change original, `our-app`, já arquivada.
 
 | Tarefa | O que falta | Onde está o passo a passo |
 |---|---|---|

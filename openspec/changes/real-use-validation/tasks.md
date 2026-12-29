@@ -1,0 +1,13 @@
+# Tasks
+
+Tarefas trazidas de `our-app`, com o número antigo entre parênteses. O passo a passo está em `docs/pendencias.md`. Só marque o que foi de fato conferido com o usuário.
+
+## 1. Conferir com uso real
+
+- [ ] 1.1 (8.3) Implementar as telas de conexão, regras e aulas. Verificar: criar nota da aula, reabrir a mesma nota e, com autorização do usuário, conferir com a agenda real. **[PENDENTE: telas prontas e testadas com servidor falso; falta conferir com a agenda real do usuário, ver `docs/pendencias.md`]**
+- [ ] 1.2 (4.6) Implementar a tela de backup, a execução diária e `docs/google.md` com o passo a passo do cliente OAuth. Verificar: com a conta do usuário e a autorização dele, enviar um backup, restaurá-lo em um perfil limpo e comparar o conteúdo. **[PENDENTE: implementada e testada com servidor falso; falta enviar e restaurar um backup com a conta Google do usuário, veja `docs/pendencias.md`]**
+- [ ] 1.3 (6.10) Reunir com o usuário ao menos 60 perguntas reais e comparar modelos, RRF e combinação convexa, grafo e reranker. Verificar: resultados agregados, sem conteúdo pessoal, em `docs/decisoes/0004-busca.md`, e só recursos com ganho ligados.
+- [ ] 1.4 (10.3) Atualizar `D:\dev\projects\aprendizados\AGENTS.md` e listar para o usuário os textos do roadmap e do Calendar que citam Obsidian ou Anki, sem alterar a agenda. Verificar: lista entregue e mudanças do `AGENTS.md` revisadas pelo usuário.
+- [ ] 1.5 (10.4) Executar uma aula real do início ao fim com a skill atualizada. Verificar: nota no estudo certo, rascunhos aprovados e cards na fila.
+- [ ] 1.6 (10.5) Rodar todos os testes, o script de cenários sem exceções e uma restauração de backup após duas semanas de uso. Verificar: tudo passa e o usuário confirma que o app atende ao uso diário.
+- [ ] 1.7 (10.7) Limpar o que os agentes geraram durante a implementação, depois de todas as outras tarefas (pedido do usuário). Dentro do repositório: worktrees de `.agent-tmp`, branches temporárias já juntadas à `main`, `target/agente-*`, `target/experimentar` e o modelo de medição. Fora dele: pastas temporárias dos testes, capturas e sobras de execuções de teste, e o cache de build `ort.pyke.io`. Corrigir antes a causa: os testes não podem deixar pastas temporárias para trás. Listar tudo com tamanho e conteúdo, separar o que não foi criado pelos agentes e só apagar com o ok do usuário; preservar os dados reais do app, os backups, o modelo em uso e trabalho não comitado. Verificar: a suíte completa não aumenta o número de pastas temporárias, o app compila e abre a partir de um clone limpo, e a lista final mostra o que foi apagado e o espaço liberado.

@@ -1,6 +1,6 @@
 # AGENTS.md: rodolfo-second-brain
 
-App desktop só para Windows, de um único usuário, em Rust (Dioxus Desktop) com SQLite local. O contexto do produto está em `openspec/config.yaml`; o plano, em `openspec/changes/our-app/`.
+App desktop só para Windows, de um único usuário, em Rust (Dioxus Desktop) com SQLite local. O contexto do produto está em `openspec/config.yaml`; as especificações, em `openspec/specs/`; o que está em andamento, em `openspec/changes/`.
 
 ## Arquitetura
 

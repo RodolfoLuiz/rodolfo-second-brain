@@ -175,7 +175,7 @@ export function startReader(view: Window): void {
   };
 
   // The engine leaves out a line cut by the top of the screen, even one that can still be read.
-  const topOfScreen = (): Range | null => {
+  const topOfScreen = (scrolled = false): Range | null => {
     const seen = reader?.lastLocation?.range ?? null;
     const box = scroller();
     const doc = reader?.renderer.getContents()[0]?.doc;
@@ -199,9 +199,10 @@ export function startReader(view: Window): void {
         if (rect && rect.top + rect.height / 2 > top) high = middle;
         else low = middle + 1;
       }
-      if (seen.comparePoint(node, low) >= 0) return seen;
+      if (!scrolled && seen.comparePoint(node, low) >= 0) return seen;
       range.setStart(node, low);
-      range.setEnd(seen.endContainer, seen.endOffset);
+      if (scrolled) range.setEnd(doc.body, doc.body.childNodes.length);
+      else range.setEnd(seen.endContainer, seen.endOffset);
       return range;
     }
     return seen;
@@ -253,13 +254,13 @@ export function startReader(view: Window): void {
     return found;
   };
 
-  const report = (reason: string) => {
+  const report = (reason: string, scrolled = false) => {
     const book = reader;
     const location = book?.lastLocation;
     const contents = book?.renderer.getContents()[0];
     if (!book || !location || !contents) return;
     const chapter = location.tocItem?.label?.trim() ?? "";
-    const screen = topOfScreen() ?? location.range;
+    const screen = topOfScreen(scrolled) ?? location.range;
     if (!held) place = here(screen);
     const start = pageStart(screen, isShown);
     const anchor: Anchor = start
@@ -272,6 +273,7 @@ export function startReader(view: Window): void {
           const { index, anchor: resolve } = book.resolveCFI(mark.cfi);
           if (index !== contents.index) return false;
           const range = resolve(contents.doc);
+          if (scrolled) return isShown(range);
           const { range: page } = location;
           return page.comparePoint(range.startContainer, range.startOffset) === 0;
         } catch {
@@ -281,16 +283,23 @@ export function startReader(view: Window): void {
       .map((mark) => mark.id);
     const moved = userMoves > 0 || reason === "page" || reason === "snap" || reason === "scroll";
     const box = scroller();
-    if (box) reported = box.scrollTop;
+    if (box && !scrolled) reported = box.scrollTop;
     const finished = box !== null && edges().end && !hasNeighbour(book, true);
     const read = Number.isFinite(location.fraction) ? Math.min(1, Math.max(0, location.fraction as number)) : 0;
     const fraction = finished ? 1 : read;
     send({ type: "relocated", bookId, page: anchor, fraction, moved, bookmarks });
   };
 
+  // The engine only reports a scroll some time after it stops, and the reader may leave before that.
+  const reportNow = () => {
+    const box = scroller();
+    if (box && waiting === 0 && !held && Math.abs(box.scrollTop - reported) > 1) report("scroll", true);
+  };
+
   const onKey = (event: KeyboardEvent) => {
     const key = event.key.toLowerCase();
     if (event.altKey) return;
+    if (event.ctrlKey || HOST_KEYS.has(key)) reportNow();
     if (key.startsWith("arrow")) forget();
     if (event.ctrlKey || event.metaKey) {
       if (!HOST_CONTROL_KEYS.has(key)) return;
@@ -419,6 +428,7 @@ export function startReader(view: Window): void {
       later();
     });
     doc.addEventListener("keydown", onKey);
+    doc.documentElement.addEventListener("mouseleave", reportNow);
     doc.addEventListener("wheel", onWheel, { passive: false });
     const link = (event: Event) => (event.target as Element | null)?.closest?.("a, area") ?? null;
     doc.addEventListener("auxclick", (event) => {
@@ -664,6 +674,7 @@ export function startReader(view: Window): void {
     void run(event.data);
   });
   page.addEventListener("keydown", onKey);
+  page.documentElement.addEventListener("mouseleave", reportNow);
   view.addEventListener("resize", () => {
     held ??= place;
     view.clearTimeout(resizing);

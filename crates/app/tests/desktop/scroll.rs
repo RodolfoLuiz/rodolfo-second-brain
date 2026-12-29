@@ -530,3 +530,25 @@ fn abrir_um_painel_no_comeco_do_capitulo_nao_move_o_livro() {
     assert!((rest(&app).1 - start.1).abs() < 1.0);
     app.close();
 }
+
+#[test]
+fn sair_logo_depois_de_rolar_guarda_a_posicao() {
+    let _serial = serial();
+    let home = Home::new();
+    let mut app = ml_with_novel(&home);
+    let start = rest(&app);
+    wheel(&mut app, 700.0);
+    wait_for("the scroll", || (moved(&app).1 >= start.1 + 699.0).then_some(()));
+    app.escape();
+    app.wait("document.getElementById('shelf') !== null");
+
+    open_book(&mut app, TITLE);
+    let back = rest(&app);
+    assert!(
+        (back.1 - start.1 - 700.0).abs() < 40.0,
+        "left at {} px and came back to {} px",
+        start.1 + 700.0,
+        back.1
+    );
+    app.close();
+}

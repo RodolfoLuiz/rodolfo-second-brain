@@ -52,7 +52,7 @@ Vale para todas as tarefas:
 
 - [x] 6.1 Rodar o portão completo e conferir backup e restauração em uma pasta temporária com vínculos gravados. Aceite: portão passando, `scripts/scenario-exceptions.json` sem entradas desta change, e aula, marcações e último livro iguais depois de restaurar.
 - [x] 6.2 Com o ok do usuário e o app fechado, instalar os dois executáveis novos e trocar a skill em uso, guardando uma cópia da anterior. Aceite: o app abre com os dados existentes, a cópia de segurança anterior à migração existe e `list_classes` responde pelo servidor instalado.
-- [ ] 6.3 O usuário estuda uma aula real com livro e uma sem livro. Aceite: ele confirma que as marcações aparecem na aula certa e que a skill `aula` as considera; o que incomodar vira ajuste ou item em `docs/pendencias.md`.
+- [x] 6.3 O usuário estuda uma aula real com livro e uma sem livro. Aceite: ele confirma que as marcações aparecem na aula certa e que a skill `aula` as considera; o que incomodar vira ajuste ou item em `docs/pendencias.md`.
 
 ## Workflow follow-up
 

@@ -2,6 +2,18 @@
 
 O que foi construído e ainda depende de uma ação sua para ser dado como verificado.
 
+A lista oficial de tarefas é `openspec/changes/our-app/tasks.md`: o que falta está com `- [ ]`.
+
+| Tarefa | O que falta | Onde está o passo a passo |
+|---|---|---|
+| 4.6 | Backup com uma conta real do Google | nesta página |
+| 8.3 | Aulas com a agenda real do Google | nesta página |
+| 6.10 | 60 perguntas reais para avaliar a busca | nesta página |
+| 10.3 | Revisar o `AGENTS.md` dos estudos e trocar o Anki no plano | `tasks.md` |
+| 10.4 | Uma aula real com a skill nova | `tasks.md` |
+| 10.5 | Duas semanas de uso, todos os testes e uma restauração | `tasks.md` |
+| 10.7 | Limpeza final do que os agentes geraram | `tasks.md` |
+
 ## 4.6: backup com uma conta real do Google
 
 **O que falta.** Tudo o que envolve o Google foi testado só contra um servidor falso. Falta enviar um backup para o

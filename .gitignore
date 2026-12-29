@@ -1,27 +1,39 @@
+# Compilação
 target/
 node_modules/
+*.log
 
+# Dados pessoais: bancos, livros e coleções
 *.db
 *.db-*
 *.sqlite
 *.sqlite3
 *.sqlite-*
-
+*.anki2
 *.epub
 
+# Modelos baixados
 /models/
 *.onnx
 *.onnx_data
 *.safetensors
 *.gguf
 
-token*.json
-credentials*.json
-client_secret*.json
+# Credenciais
 .env
 .env.*
 !.env.example
+token*.json
+credentials*.json
+client_secret*.json
+*.pem
+*.key
+*.pfx
 
-*.log
-.agent-tmp/
+# Configuração desta máquina
+.mcp.json
 .claude/settings.local.json
+.agent-tmp/
+.vscode/
+.idea/
+Thumbs.db

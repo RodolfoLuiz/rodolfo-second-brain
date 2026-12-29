@@ -26,6 +26,7 @@ pub(crate) const MIGRATIONS: &[M<'static>] = &[
     M::up(include_str!("../migrations/008_projects.sql")).foreign_key_check(),
     M::up(include_str!("../migrations/009_classes.sql")).foreign_key_check(),
     M::up(include_str!("../migrations/010_memory_models.sql")).foreign_key_check(),
+    M::up(include_str!("../migrations/011_class_reading.sql")).foreign_key_check(),
 ];
 pub const SCHEMA_VERSION: u32 = MIGRATIONS.len() as u32;
 

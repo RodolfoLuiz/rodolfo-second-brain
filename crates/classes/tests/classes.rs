@@ -665,3 +665,75 @@ fn cada_regra_mostra_as_aulas_que_pega() {
     assert_eq!(caught, expected);
     assert_eq!(world.classes().caught(other).expect("caught")[0].1.len(), 1);
 }
+
+#[test]
+fn aula_marcada_e_remarcada() {
+    let world = World::new();
+    let ml = world.study("ML");
+    world.sync(vec![occurrence("a", "ML T1", MONDAY)], &[]);
+    let class = world.list(ml)[0].event.id;
+    world.repository.mark(class, ml);
+
+    let later = MONDAY + Duration::days(2);
+    world.sync(vec![occurrence("a", "Aula de revisão", later)], &[]);
+
+    let view = world.list(ml).pop().expect("class");
+    assert_eq!((view.event.id, view.event.start), (class, later));
+    assert_eq!(view.event.title, "Aula de revisão");
+    assert_eq!(view.assignment, Assignment::Study(ml));
+    world.classes().remove_rule(ml, "ML").expect("rule");
+    assert_eq!(world.list(ml).len(), 1);
+    assert_eq!(world.classes().study_of(class), Ok(Some(ml)));
+    let note = world.classes().open_note(class).expect("note");
+    assert_eq!(world.notes.get(note).0, ml);
+}
+
+#[test]
+fn aula_marcada_e_excluida() {
+    let world = World::new();
+    let ml = world.study("ML");
+    world.sync(
+        vec![occurrence("a", "ML T1", MONDAY), occurrence("b", "ML T2", MONDAY)],
+        &[],
+    );
+    let class = world.list(ml)[0].event.id;
+    world.repository.mark(class, ml);
+
+    world.sync(vec![], &["a", "b"]);
+
+    let left = world.list(ml);
+    assert_eq!(left.len(), 1);
+    assert_eq!((left[0].event.id, left[0].event.removed), (class, true));
+    world.classes().select_calendars(&[]).expect("calendars");
+    assert_eq!(world.titles(ml), ["ML T1"]);
+}
+
+#[test]
+fn a_marcacao_feita_enquanto_a_agenda_era_lida_segura_a_aula() {
+    let world = World::new();
+    let ml = world.study("ML");
+    world.sync(vec![occurrence("a", "ML T1", MONDAY)], &[]);
+    let class = world.list(ml)[0].event.id;
+    world.calendar.answer(Ok(Delta {
+        removed: vec!["a".to_owned()],
+        ..Delta::default()
+    }));
+    let read = world.classes().fetch(&world.calendar).expect("fetch");
+    world.repository.mark(class, ml);
+
+    world.classes().apply(read).expect("apply");
+
+    assert!(world.list(ml)[0].event.removed);
+}
+
+#[test]
+fn uma_aula_disputada_ou_desconhecida_nao_tem_estudo() {
+    let world = World::new();
+    let ml = world.study("ML");
+    world.study("ML T");
+    world.sync(vec![occurrence("a", "ML T1", MONDAY)], &[]);
+    let class = world.list(ml)[0].event.id;
+    assert_eq!(world.classes().study_of(class), Ok(None));
+    let unknown = kernel::ClassId::from(world.ids.next_id());
+    assert_eq!(world.classes().study_of(unknown), Ok(None));
+}

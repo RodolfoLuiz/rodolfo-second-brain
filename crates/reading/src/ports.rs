@@ -1,6 +1,6 @@
 use std::fmt;
 
-use kernel::SpaceId;
+use kernel::{ClassId, SpaceId};
 
 use crate::{CoverType, Text};
 
@@ -84,4 +84,13 @@ pub enum StudySpacesError {
 
 pub trait StudySpaces: Send + Sync {
     fn state(&self, space: SpaceId) -> Result<SpaceState, StudySpacesError>;
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("falha ao consultar as aulas: {0}")]
+pub struct StudyClassesError(pub String);
+
+pub trait StudyClasses: Send + Sync {
+    // False for a class that does not exist, belongs to another study or is still disputed.
+    fn holds(&self, study: SpaceId, class: ClassId) -> Result<bool, StudyClassesError>;
 }

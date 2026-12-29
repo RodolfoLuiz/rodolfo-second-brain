@@ -185,6 +185,7 @@ impl App {
                 "Capítulo 1",
             ),
             note: note.map(Text::new),
+            class: None,
             created_at: now,
             updated_at: now,
             revision: 1,

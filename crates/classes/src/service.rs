@@ -289,6 +289,17 @@ impl<'a> Classes<'a> {
         Ok(views)
     }
 
+    // `None` for a class that is unknown, unmatched or still disputed.
+    pub fn study_of(&self, class: ClassId) -> Result<Option<SpaceId>, ClassError> {
+        let Some(event) = self.ports.repository.event(class)? else {
+            return Ok(None);
+        };
+        Ok(match assignment(&event, &self.active_rules()?) {
+            Some(Assignment::Study(study)) => Some(study),
+            _ => None,
+        })
+    }
+
     pub fn choose(&self, class: ClassId, study: SpaceId) -> Result<(), ClassError> {
         let event = self.event(class)?;
         if !matching(&event, &self.active_rules()?).contains(&study) {
@@ -390,6 +401,7 @@ impl<'a> Classes<'a> {
                 chosen: None,
                 note: None,
                 reserved: None,
+                marked: None,
             });
             saved.push(updated(event, occurrence));
         }
@@ -462,7 +474,7 @@ fn within(event: &ClassEvent, window: Window) -> bool {
 }
 
 fn noted(event: &ClassEvent) -> bool {
-    event.note.is_some() || event.reserved.is_some()
+    event.note.is_some() || event.reserved.is_some() || event.marked.is_some()
 }
 
 fn updated(event: ClassEvent, occurrence: Occurrence) -> ClassEvent {
@@ -486,10 +498,13 @@ fn matching(event: &ClassEvent, rules: &[ClassRule]) -> Vec<SpaceId> {
     studies.into_iter().collect()
 }
 
-// A note ties the class to its study, whatever the rules or the title become.
+// A note or a mark ties the class to its study, whatever the rules or the title become.
 fn assignment(event: &ClassEvent, rules: &[ClassRule]) -> Option<Assignment> {
     if let Some(held) = event.note {
         return Some(Assignment::Study(held.study));
+    }
+    if let Some(study) = event.marked {
+        return Some(Assignment::Study(study));
     }
     let matching = matching(event, rules);
     if let Some(chosen) = event.chosen.filter(|chosen| matching.contains(chosen)) {

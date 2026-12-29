@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use driving_desktop::library::Library;
 use reading::{Anchor, EpubInfo, ShelfBook, Text};
-use testkit::{FakeClock, FakeInspector, FakeSpaces, InMemoryBlobs, InMemoryBooks, SequentialIds};
+use testkit::{FakeClasses, FakeClock, FakeInspector, FakeSpaces, InMemoryBlobs, InMemoryBooks, SequentialIds};
 use time::macros::{datetime, offset};
 
 pub const PNG: &[u8] = b"\x89PNG\r\n\x1a\ncapa";
@@ -22,6 +22,7 @@ impl World {
         let library = Library {
             books: Arc::new(InMemoryBooks::default()),
             studies: spaces.clone(),
+            classes: Arc::new(FakeClasses::default()),
             inspector: inspector.clone(),
             blobs: Arc::new(InMemoryBlobs::default()),
             clock: Arc::new(FakeClock::new(datetime!(2026-12-26 12:00 UTC), offset!(-3))),

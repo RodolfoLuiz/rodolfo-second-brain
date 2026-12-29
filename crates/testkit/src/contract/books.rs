@@ -88,6 +88,7 @@ impl<B: BookRepository> World<B> {
                 "Capítulo I",
             ),
             note: note.map(Text::new),
+            class: None,
             created_at: NOW,
             updated_at: NOW,
             revision: 1,

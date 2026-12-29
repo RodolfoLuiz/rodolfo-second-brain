@@ -82,6 +82,7 @@ fn migracoes_criam_as_tabelas_estritas_do_design() {
         tables,
         [
             "annotation",
+            "annotation_class",
             "attachment",
             "backup_run",
             "book",
@@ -92,6 +93,7 @@ fn migracoes_criam_as_tabelas_estritas_do_design() {
             "card_state",
             "chunk",
             "chunk_space",
+            "class_book",
             "class_event",
             "class_rule",
             "draft_image",
@@ -123,7 +125,7 @@ fn migracoes_criam_as_tabelas_estritas_do_design() {
     );
     assert_eq!(
         fixture.strings("SELECT CAST(user_version AS TEXT) FROM pragma_user_version"),
-        ["10"]
+        ["11"]
     );
 }
 
@@ -384,4 +386,79 @@ fn historico_de_modelos_e_so_de_inclusao() {
     fixture.refused(&format!(
         "INSERT INTO model_activation VALUES (2, '{ML}', 1, 'pinned', 'outro', 'default', 'padrao', 'default')"
     ));
+}
+
+const CLASS: &str = "0190b8a4-7c2e-7f31-9a4b-000000000051";
+const OTHER_CLASS: &str = "0190b8a4-7c2e-7f31-9a4b-000000000052";
+const OTHER_MARK: &str = "0190b8a4-7c2e-7f31-9a4b-000000000042";
+
+fn class_event(id: &str) -> String {
+    format!(
+        "INSERT INTO class_event VALUES ('{id}', 'aulas', '{id}', 'ML T1', 1, 2, 0, 0, NULL, NULL, NULL, NULL, NULL)"
+    )
+}
+
+fn with_marked_class() -> Fixture {
+    let fixture = with_book();
+    let hash = book_hash();
+    fixture.ok(&format!(
+        "INSERT INTO study_book VALUES ('{STATS}', '{hash}', 'b', NULL, 1)"
+    ));
+    fixture.ok(&annotation(ANNOTATION, ML, "underline", "NULL"));
+    fixture.ok(&annotation(OTHER_MARK, STATS, "underline", "NULL"));
+    fixture.ok(&class_event(CLASS));
+    fixture.ok(&class_event(OTHER_CLASS));
+    fixture.ok(&held(ANNOTATION, ML, CLASS));
+    fixture
+}
+
+fn held(annotation: &str, space: &str, class: &str) -> String {
+    format!("INSERT INTO annotation_class VALUES ('{annotation}', '{space}', '{class}')")
+}
+
+#[test]
+fn a_aula_com_marcacao_nao_e_apagada_por_baixo() {
+    let fixture = with_marked_class();
+    fixture.refused(&format!("DELETE FROM class_event WHERE id = '{CLASS}'"));
+    fixture.ok(&format!("DELETE FROM class_event WHERE id = '{OTHER_CLASS}'"));
+    assert_eq!(fixture.count("annotation_class"), 1);
+}
+
+#[test]
+fn apagar_a_marcacao_apaga_o_vinculo() {
+    let fixture = with_marked_class();
+    fixture.ok(&format!("DELETE FROM annotation WHERE id = '{ANNOTATION}'"));
+    assert_eq!(fixture.count("annotation_class"), 0);
+    assert_eq!(fixture.count("class_event"), 2);
+}
+
+#[test]
+fn tirar_o_livro_do_estudo_apaga_vinculos_e_ultimo_livro() {
+    let fixture = with_marked_class();
+    let hash = book_hash();
+    fixture.ok(&format!("INSERT INTO class_book VALUES ('{CLASS}', '{ML}', '{hash}')"));
+    fixture.ok(&format!("DELETE FROM annotation WHERE space_id = '{ML}'"));
+    fixture.ok(&format!("DELETE FROM study_book WHERE space_id = '{ML}'"));
+    assert_eq!((fixture.count("annotation_class"), fixture.count("class_book")), (0, 0));
+    assert_eq!((fixture.count("class_event"), fixture.count("annotation")), (2, 1));
+}
+
+#[test]
+fn o_vinculo_nao_aceita_aula_de_outro_espaco() {
+    let fixture = with_marked_class();
+    fixture.refused(&held(OTHER_MARK, STATS, CLASS));
+    fixture.refused(&held(OTHER_MARK, ML, OTHER_CLASS));
+    fixture.ok(&held(OTHER_MARK, STATS, OTHER_CLASS));
+    fixture.refused(&format!(
+        "UPDATE annotation_class SET class_id = '{CLASS}' WHERE annotation_id = '{OTHER_MARK}'"
+    ));
+    for column in ["note", "reserved"] {
+        let fixture = with_marked_class();
+        fixture.ok(&format!(
+            "UPDATE class_event SET {column}_id = '{SOURCE}', {column}_space_id = '{ML}' WHERE id = '{OTHER_CLASS}'"
+        )
+        .replace("reserved_id", "reserved_note_id"));
+        fixture.refused(&held(OTHER_MARK, STATS, OTHER_CLASS));
+        fixture.ok(&format!("UPDATE annotation_class SET class_id = '{OTHER_CLASS}'"));
+    }
 }

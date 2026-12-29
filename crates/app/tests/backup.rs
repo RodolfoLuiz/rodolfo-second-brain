@@ -249,6 +249,8 @@ fn seed(world: &World) {
              ('{note}', '{ml}', '{book}', 'highlight', 'green', 'epubcfi(/6/6)', 'trecho', 'a', 'b', 'c', 'nota', 1, 2, 2);
          INSERT INTO annotation VALUES
              ('{other}', '{ml}', '{book}', 'bookmark', NULL, 'epubcfi(/6/8)', '', '', '', '', NULL, 1, 1, 1);
+         INSERT INTO annotation_class VALUES ('{note}', '{ml}', '{note}');
+         INSERT INTO class_book VALUES ('{note}', '{ml}', '{book}');
          INSERT INTO attachment VALUES ('{basic}', '{ml}', '{note}', '{figure}', 'image/png', 'f.png', 1);
          INSERT INTO card VALUES ('{basic}', '{ml}', 'basic', 'pergunta ![f](attachment:{figure})', 'resposta',
              'note:{note}', 0, 1, 1, NULL, 1);

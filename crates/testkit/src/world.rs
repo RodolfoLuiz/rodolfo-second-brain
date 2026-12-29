@@ -1,7 +1,10 @@
+use std::collections::BTreeMap;
+use std::sync::{Mutex, PoisonError};
+
 use cards::{Studies, StudiesError, StudyState};
-use kernel::SpaceId;
+use kernel::{ClassId, SpaceId};
 use notes::{Reach, ReachError, SpaceReach};
-use reading::{SpaceState, StudySpaces, StudySpacesError};
+use reading::{SpaceState, StudyClasses, StudyClassesError, StudySpaces, StudySpacesError};
 use spaces::{SpaceError, SpaceKind, SpaceRepository, Spaces};
 
 use crate::{InMemorySpaces, SequentialIds};
@@ -99,5 +102,26 @@ impl Studies for FakeSpaces {
             .filter(|space| space.kind == SpaceKind::Study && !space.archived)
             .map(|space| space.id)
             .collect())
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct FakeClasses {
+    held: Mutex<BTreeMap<ClassId, SpaceId>>,
+}
+
+impl FakeClasses {
+    pub fn teach(&self, study: SpaceId, class: ClassId) {
+        self.held
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(class, study);
+    }
+}
+
+impl StudyClasses for FakeClasses {
+    fn holds(&self, study: SpaceId, class: ClassId) -> Result<bool, StudyClassesError> {
+        let held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        Ok(held.get(&class) == Some(&study))
     }
 }

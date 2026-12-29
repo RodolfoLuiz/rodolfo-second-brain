@@ -89,6 +89,8 @@ pub fn reading_code(error: &ReadingError) -> &'static str {
         ReadingError::NotAStudy => "not_a_study",
         ReadingError::BookNotFound => "book_not_found",
         ReadingError::AnnotationNotFound => "annotation_not_found",
+        ReadingError::ClassNotFound => "class_not_found",
+        ReadingError::Classes(_) => "classes",
         ReadingError::NoteWouldBeLost => "note_would_be_lost",
         ReadingError::EmptyQuote => "empty_quote",
         ReadingError::QuoteTooLong => "quote_too_long",

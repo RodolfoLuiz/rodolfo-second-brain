@@ -1,11 +1,11 @@
 #![cfg(test)]
 
-use kernel::{Sha256, SourceRef, SpaceId};
+use kernel::{ClassId, IdGenerator, Sha256, SourceRef, SpaceId};
 use reading::{
     Anchor, Annotation, Color, Confirmation, CoverImage, CoverType, EpubError, EpubInfo, Location, Mark, Marks,
     NewMark, Ports, Reading, ReadingError, ShelfBook, Text, TitleSource, UNTITLED, locate,
 };
-use testkit::{FakeClock, FakeInspector, FakeSpaces, InMemoryBlobs, InMemoryBooks, SequentialIds};
+use testkit::{FakeClasses, FakeClock, FakeInspector, FakeSpaces, InMemoryBlobs, InMemoryBooks, SequentialIds};
 use time::UtcOffset;
 use time::macros::datetime;
 
@@ -15,6 +15,7 @@ const BARE: &[u8] = b"livro sem titulo";
 struct World {
     repository: InMemoryBooks,
     spaces: FakeSpaces,
+    classes: FakeClasses,
     inspector: FakeInspector,
     blobs: InMemoryBlobs,
     clock: FakeClock,
@@ -40,6 +41,7 @@ impl Default for World {
         Self {
             repository: InMemoryBooks::default(),
             spaces: FakeSpaces::default(),
+            classes: FakeClasses::default(),
             inspector,
             blobs: InMemoryBlobs::default(),
             clock: FakeClock::new(datetime!(2026-03-10 01:30 UTC), UtcOffset::UTC),
@@ -53,6 +55,7 @@ impl World {
         Reading::new(Ports {
             repository: &self.repository,
             studies: &self.spaces,
+            classes: &self.classes,
             inspector: &self.inspector,
             blobs: &self.blobs,
             clock: &self.clock,
@@ -70,6 +73,7 @@ impl World {
             mark,
             anchor: &anchor,
             note,
+            class: None,
         };
         self.reading().mark(space, book, new).expect("mark")
     }
@@ -191,6 +195,7 @@ fn estudo_arquivado_e_somente_leitura() {
         mark: Mark::Bookmark,
         anchor: &anchor,
         note: None,
+        class: None,
     };
 
     assert_eq!(reading.mark(ml, book, new).map(|_| ()), archived);
@@ -247,6 +252,7 @@ fn livro_de_outro_estudo_nao_e_alcancado() {
         mark: Mark::Underline,
         anchor: &anchor,
         note: None,
+        class: None,
     };
     assert_eq!(world.reading().mark(stats, book, new).map(|_| ()), missing);
     assert_eq!(world.reading().set_position(stats, book, anchor.cfi()), missing);
@@ -292,6 +298,7 @@ fn realce_sem_texto_e_recusado_e_marcador_de_pagina_nao() {
             mark,
             anchor,
             note: None,
+            class: None,
         };
         world.reading().mark(ml, book, new).map(|_| ())
     };
@@ -434,6 +441,7 @@ fn leitor_de_um_livro_removido_nao_grava_posicao_marcacao_nem_nota() {
         mark: Mark::Underline,
         anchor: &anchor,
         note: Some("tarde demais"),
+        class: None,
     };
     assert_eq!(world.reading().mark(ml, book, new), Err(ReadingError::BookNotFound));
     let note = world
@@ -476,6 +484,7 @@ fn livros_marcados_saem_na_ordem_do_livro() {
             mark: Mark::Underline,
             anchor: &anchor,
             note: None,
+            class: None,
         };
         world.reading().mark(ml, book, new).expect("mark");
     }
@@ -487,4 +496,123 @@ fn livros_marcados_saem_na_ordem_do_livro() {
     assert_eq!(marked[0].book.book.sha256, book);
     let found: Vec<&str> = marked[0].marks.iter().map(|one| one.anchor.cfi().as_str()).collect();
     assert_eq!(found, in_book_order);
+}
+
+impl World {
+    fn class(&self, study: SpaceId) -> ClassId {
+        let class = ClassId::from(self.ids.next_id());
+        self.classes.teach(study, class);
+        class
+    }
+
+    fn mark_in(&self, space: SpaceId, book: Sha256, class: Option<ClassId>) -> Result<Annotation, ReadingError> {
+        let anchor = anchor("/6/4");
+        let new = NewMark {
+            mark: Mark::Underline,
+            anchor: &anchor,
+            note: Some("nota"),
+            class,
+        };
+        self.reading().mark(space, book, new)
+    }
+
+    fn marks_of(&self, space: SpaceId, class: ClassId) -> Vec<Annotation> {
+        let marks = self.reading().class_marks(space, class).expect("class marks");
+        marks.into_iter().map(|one| one.mark).collect()
+    }
+}
+
+#[test]
+fn mudar_de_aula() {
+    let world = World::default();
+    let ml = world.spaces.study("ML");
+    let book = world.add(ml).book.sha256;
+    let (first, second) = (world.class(ml), world.class(ml));
+    let made = world.mark_in(ml, book, Some(first)).expect("mark");
+    assert_eq!(made.class, Some(first));
+
+    let moved = world.reading().assign(ml, made.id, Some(second)).expect("assign");
+
+    assert_eq!(world.marks_of(ml, first), []);
+    assert_eq!(world.marks_of(ml, second), std::slice::from_ref(&moved));
+    let expected = Annotation {
+        class: Some(second),
+        ..made.clone()
+    };
+    assert_eq!(world.annotations(ml, book), [expected]);
+
+    let freed = world.reading().assign(ml, made.id, None).expect("release");
+    assert_eq!(freed.class, None);
+    assert_eq!(world.marks_of(ml, second), []);
+    assert_eq!(world.annotations(ml, book)[0].note, made.note);
+}
+
+#[test]
+fn aula_de_outro_estudo() {
+    let world = World::default();
+    let (ml, rl) = (world.spaces.study("ML"), world.spaces.study("RL"));
+    let book = world.add(ml).book.sha256;
+    let foreign = world.class(rl);
+    let made = world.mark_in(ml, book, None).expect("mark");
+
+    assert_eq!(
+        world.reading().assign(ml, made.id, Some(foreign)),
+        Err(ReadingError::ClassNotFound)
+    );
+    assert_eq!(world.mark_in(ml, book, Some(foreign)), Err(ReadingError::ClassNotFound));
+    assert_eq!(
+        world.reading().set_last_book(ml, foreign, book),
+        Err(ReadingError::ClassNotFound)
+    );
+    assert_eq!(world.annotations(ml, book), [made]);
+}
+
+#[test]
+fn remover_uma_marcacao_vinculada() {
+    let world = World::default();
+    let ml = world.spaces.study("ML");
+    let book = world.add(ml).book.sha256;
+    let class = world.class(ml);
+    let made = world.mark_in(ml, book, Some(class)).expect("mark");
+    let kept = world.mark_in(ml, book, Some(class)).expect("mark");
+
+    let removed = world.reading().remove(ml, made.id, Confirmation::DeleteNote);
+
+    assert_eq!(removed, Ok(()));
+    assert_eq!(world.annotations(ml, book), std::slice::from_ref(&kept));
+    assert_eq!(world.marks_of(ml, class), [kept]);
+}
+
+#[test]
+fn ultimo_livro_removido_do_estudo() {
+    let world = World::default();
+    let ml = world.spaces.study("ML");
+    let book = world.add(ml).book.sha256;
+    let class = world.class(ml);
+    assert_eq!(world.reading().last_book(ml, class), Ok(None));
+    world.reading().set_last_book(ml, class, book).expect("last book");
+    assert_eq!(world.reading().last_book(ml, class), Ok(Some(book)));
+
+    world.reading().remove_book(ml, book, Marks::default()).expect("remove");
+
+    assert_eq!(world.reading().last_book(ml, class), Ok(None));
+    assert_eq!(
+        world.reading().set_last_book(ml, class, book),
+        Err(ReadingError::BookNotFound)
+    );
+}
+
+#[test]
+fn estudo_arquivado_mostra_as_marcacoes_da_aula_e_nao_muda_o_vinculo() {
+    let world = World::default();
+    let ml = world.spaces.study("ML");
+    let book = world.add(ml).book.sha256;
+    let class = world.class(ml);
+    let made = world.mark_in(ml, book, Some(class)).expect("mark");
+    world.spaces.archive(ml);
+
+    let reading = world.reading();
+    assert_eq!(world.marks_of(ml, class), std::slice::from_ref(&made));
+    assert_eq!(reading.assign(ml, made.id, None), Err(ReadingError::SpaceArchived));
+    assert_eq!(reading.set_last_book(ml, class, book), Err(ReadingError::SpaceArchived));
 }

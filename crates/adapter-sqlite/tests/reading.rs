@@ -5,7 +5,7 @@ use kernel::SpaceId;
 use reading::{Anchor, EpubInfo, Mark, NewMark, Ports, Reading, SpaceState, StudySpaces, StudySpacesError};
 use rusqlite::Connection;
 use spaces::{SpaceKind, SpaceRepository, Spaces};
-use testkit::{FakeClock, FakeInspector, InMemoryBlobs, SequentialIds};
+use testkit::{FakeClasses, FakeClock, FakeInspector, InMemoryBlobs, SequentialIds};
 use time::UtcOffset;
 use time::macros::datetime;
 
@@ -38,9 +38,11 @@ fn mesmo_livro_em_dois_estudos_com_um_unico_arquivo_guardado() {
     inspector.knows(b"livro sintetico", Ok(EpubInfo::default()));
     let blobs = InMemoryBlobs::default();
     let clock = FakeClock::new(datetime!(2026-03-10 01:30 UTC), UtcOffset::UTC);
+    let classes = FakeClasses::default();
     let reading = Reading::new(Ports {
         repository: &books,
         studies: &studies,
+        classes: &classes,
         inspector: &inspector,
         blobs: &blobs,
         clock: &clock,
@@ -78,9 +80,11 @@ fn a_remocao_do_livro_e_desfeita_inteira_quando_falha_no_meio() {
     inspector.knows(b"livro sintetico", Ok(EpubInfo::default()));
     let blobs = InMemoryBlobs::default();
     let clock = FakeClock::new(datetime!(2026-03-10 01:30 UTC), UtcOffset::UTC);
+    let classes = FakeClasses::default();
     let reading = Reading::new(Ports {
         repository: &books,
         studies: &studies,
+        classes: &classes,
         inspector: &inspector,
         blobs: &blobs,
         clock: &clock,
@@ -92,6 +96,7 @@ fn a_remocao_do_livro_e_desfeita_inteira_quando_falha_no_meio() {
         mark: Mark::Underline,
         anchor: &anchor,
         note: Some("nota"),
+        class: None,
     };
     reading.mark(ml, book, new).expect("mark");
     let informed = reading.marks(ml, book).expect("marks");

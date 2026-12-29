@@ -28,6 +28,8 @@ pub struct ClassEvent {
     pub note: Option<ClassNote>,
     // Written before the note is created, so that a retry finds it instead of making another.
     pub reserved: Option<ClassNote>,
+    // The study of the book marks tied to the class; repositories read it and never save it.
+    pub marked: Option<SpaceId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

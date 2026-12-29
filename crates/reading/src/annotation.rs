@@ -1,4 +1,4 @@
-use kernel::{AnnotationId, Cfi, Sha256, SourceRef, SpaceId};
+use kernel::{AnnotationId, Cfi, ClassId, Sha256, SourceRef, SpaceId};
 use time::OffsetDateTime;
 
 use crate::Text;
@@ -73,6 +73,7 @@ pub struct Annotation {
     pub mark: Mark,
     pub anchor: Anchor,
     pub note: Option<Text>,
+    pub class: Option<ClassId>,
     pub created_at: OffsetDateTime,
     pub updated_at: OffsetDateTime,
     pub revision: u64,

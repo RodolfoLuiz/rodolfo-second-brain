@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use kernel::{AnnotationId, Cfi, Sha256, SpaceId};
+use kernel::{AnnotationId, Cfi, ClassId, Sha256, SpaceId};
 use reading::{
     Annotation, Book, BookRemoval, BookRepository, BookRepositoryError, Marks, Removal, ShelfBook, StudyBook,
 };
@@ -13,6 +13,7 @@ struct State {
     books: BTreeMap<Sha256, Book>,
     studies: BTreeMap<(SpaceId, Sha256), StudyBook>,
     annotations: BTreeMap<AnnotationId, Annotation>,
+    last_books: BTreeMap<ClassId, (SpaceId, Sha256)>,
 }
 
 impl State {
@@ -130,6 +131,34 @@ impl BookRepository for InMemoryBooks {
         Ok(Removal::Removed)
     }
 
+    fn assign(&self, space: SpaceId, id: AnnotationId, class: Option<ClassId>) -> Outcome<()> {
+        let mut state = self.lock();
+        let stored = state.annotations.get_mut(&id).filter(|stored| stored.space == space);
+        stored.ok_or(BookRepositoryError::NotFound)?.class = class;
+        Ok(())
+    }
+
+    fn class_annotations(&self, space: SpaceId, class: ClassId) -> Outcome<Vec<Annotation>> {
+        let mut found: Vec<Annotation> = self.lock().annotations.values().cloned().collect();
+        found.retain(|annotation| annotation.space == space && annotation.class == Some(class));
+        found.sort_by_key(|annotation| (annotation.created_at, annotation.id));
+        Ok(found)
+    }
+
+    fn last_book(&self, space: SpaceId, class: ClassId) -> Outcome<Option<Sha256>> {
+        let held = self.lock().last_books.get(&class).copied();
+        Ok(held.filter(|(owner, _)| *owner == space).map(|(_, book)| book))
+    }
+
+    fn set_last_book(&self, space: SpaceId, class: ClassId, book: Sha256) -> Outcome<()> {
+        let mut state = self.lock();
+        if !state.studies.contains_key(&(space, book)) {
+            return Err(BookRepositoryError::NotFound);
+        }
+        state.last_books.insert(class, (space, book));
+        Ok(())
+    }
+
     fn remove_book(&self, space: SpaceId, book: Sha256, expected: Marks) -> Outcome<BookRemoval> {
         let mut state = self.lock();
         if !state.studies.contains_key(&(space, book)) {
@@ -149,6 +178,7 @@ impl BookRepository for InMemoryBooks {
         }
         state.annotations.retain(|_, one| !held(one));
         state.studies.remove(&(space, book));
+        state.last_books.retain(|_, held| *held != (space, book));
         Ok(BookRemoval::Removed)
     }
 }

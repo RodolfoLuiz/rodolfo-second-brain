@@ -1,4 +1,4 @@
-use kernel::{AnnotationId, Cfi, Sha256, SpaceId};
+use kernel::{AnnotationId, Cfi, ClassId, Sha256, SpaceId};
 use reading::{
     Anchor, Annotation, Book, BookRemoval, BookRepository, BookRepositoryError, Color, Cover, CoverType, Mark, Marks,
     Removal, ShelfBook, StudyBook, Text,
@@ -15,6 +15,7 @@ const SHELF: &str = "SELECT book.sha256, book.size, book.title, book.authors, bo
                      FROM study_book AS study JOIN book ON book.sha256 = study.book_sha256 WHERE study.space_id = ?1";
 const ANNOTATION: &str = "id, space_id, book_sha256, kind, color, cfi, quote, quote_before, quote_after, chapter, \
                           note, created_at, updated_at, revision";
+const HELD: &str = "(SELECT class_id FROM annotation_class WHERE annotation_id = annotation.id)";
 
 type Outcome<T> = Result<T, BookRepositoryError>;
 
@@ -101,29 +102,33 @@ impl BookRepository for SqliteBooks {
         let anchor = &annotation.anchor;
         let sql =
             format!("INSERT INTO annotation ({ANNOTATION}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)");
-        self.database
-            .connection()
-            .execute(
-                &sql,
-                params![
-                    annotation.id.to_string(),
-                    annotation.space.to_string(),
-                    annotation.book.to_string(),
-                    kind,
-                    color,
-                    anchor.cfi().as_str(),
-                    anchor.quote(),
-                    anchor.before(),
-                    anchor.after(),
-                    anchor.chapter(),
-                    annotation.note.as_ref().map(Text::as_str),
-                    millis(annotation.created_at),
-                    millis(annotation.updated_at),
-                    revision(annotation.revision),
-                ],
-            )
-            .map_err(translate)?;
-        Ok(())
+        self.transaction(|transaction| {
+            transaction
+                .execute(
+                    &sql,
+                    params![
+                        annotation.id.to_string(),
+                        annotation.space.to_string(),
+                        annotation.book.to_string(),
+                        kind,
+                        color,
+                        anchor.cfi().as_str(),
+                        anchor.quote(),
+                        anchor.before(),
+                        anchor.after(),
+                        anchor.chapter(),
+                        annotation.note.as_ref().map(Text::as_str),
+                        millis(annotation.created_at),
+                        millis(annotation.updated_at),
+                        revision(annotation.revision),
+                    ],
+                )
+                .map_err(translate)?;
+            if let Some(class) = annotation.class {
+                hold(transaction, annotation.space, annotation.id, class)?;
+            }
+            Ok(())
+        })
     }
 
     fn update_annotation(&self, annotation: &Annotation, expected: u64) -> Outcome<()> {
@@ -170,14 +175,15 @@ impl BookRepository for SqliteBooks {
     }
 
     fn annotation(&self, space: SpaceId, id: AnnotationId) -> Outcome<Option<Annotation>> {
-        let sql = format!("SELECT {ANNOTATION} FROM annotation WHERE space_id = ?1 AND id = ?2");
+        let sql = format!("SELECT {ANNOTATION}, {HELD} FROM annotation WHERE space_id = ?1 AND id = ?2");
         let params = [space.to_string(), id.to_string()];
         Ok(select(&self.database.connection(), &sql, params, read_annotation)?.pop())
     }
 
     fn annotations(&self, space: SpaceId, book: Sha256) -> Outcome<Vec<Annotation>> {
         let sql = format!(
-            "SELECT {ANNOTATION} FROM annotation WHERE space_id = ?1 AND book_sha256 = ?2 ORDER BY created_at, id"
+            "SELECT {ANNOTATION}, {HELD} FROM annotation WHERE space_id = ?1 AND book_sha256 = ?2 \
+             ORDER BY created_at, id"
         );
         let params = [space.to_string(), book.to_string()];
         select(&self.database.connection(), &sql, params, read_annotation)
@@ -205,6 +211,59 @@ impl BookRepository for SqliteBooks {
                 .map_err(translate)?;
             Ok(Removal::Removed)
         })
+    }
+
+    fn assign(&self, space: SpaceId, id: AnnotationId, class: Option<ClassId>) -> Outcome<()> {
+        let key = [space.to_string(), id.to_string()];
+        self.transaction(|transaction| {
+            let exists: bool = transaction
+                .query_row(
+                    "SELECT EXISTS (SELECT 1 FROM annotation WHERE space_id = ?1 AND id = ?2)",
+                    params_from_iter(&key),
+                    |row| row.get(0),
+                )
+                .map_err(translate)?;
+            if !exists {
+                return Err(BookRepositoryError::NotFound);
+            }
+            match class {
+                Some(class) => hold(transaction, space, id, class),
+                None => transaction
+                    .execute(
+                        "DELETE FROM annotation_class WHERE space_id = ?1 AND annotation_id = ?2",
+                        params_from_iter(&key),
+                    )
+                    .map(drop)
+                    .map_err(translate),
+            }
+        })
+    }
+
+    fn class_annotations(&self, space: SpaceId, class: ClassId) -> Outcome<Vec<Annotation>> {
+        let sql = format!(
+            "SELECT {ANNOTATION}, {HELD} FROM annotation WHERE space_id = ?1 AND id IN \
+             (SELECT annotation_id FROM annotation_class WHERE class_id = ?2) ORDER BY created_at, id"
+        );
+        let params = [space.to_string(), class.to_string()];
+        select(&self.database.connection(), &sql, params, read_annotation)
+    }
+
+    fn last_book(&self, space: SpaceId, class: ClassId) -> Outcome<Option<Sha256>> {
+        let sql = "SELECT book_sha256 FROM class_book WHERE space_id = ?1 AND class_id = ?2";
+        let params = [space.to_string(), class.to_string()];
+        Ok(select(&self.database.connection(), sql, params, |row| parsed(row, 0))?.pop())
+    }
+
+    fn set_last_book(&self, space: SpaceId, class: ClassId, book: Sha256) -> Outcome<()> {
+        self.database
+            .connection()
+            .execute(
+                "INSERT INTO class_book (class_id, space_id, book_sha256) VALUES (?1, ?2, ?3) \
+                 ON CONFLICT (class_id) DO UPDATE SET space_id = excluded.space_id, book_sha256 = excluded.book_sha256",
+                [class.to_string(), space.to_string(), book.to_string()],
+            )
+            .map(drop)
+            .map_err(translate)
     }
 
     fn remove_book(&self, space: SpaceId, book: Sha256, expected: Marks) -> Outcome<BookRemoval> {
@@ -244,6 +303,17 @@ impl BookRepository for SqliteBooks {
             Ok(BookRemoval::Removed)
         })
     }
+}
+
+fn hold(connection: &Connection, space: SpaceId, id: AnnotationId, class: ClassId) -> Outcome<()> {
+    connection
+        .execute(
+            "INSERT INTO annotation_class (annotation_id, space_id, class_id) VALUES (?1, ?2, ?3) \
+             ON CONFLICT (annotation_id) DO UPDATE SET class_id = excluded.class_id",
+            [id.to_string(), space.to_string(), class.to_string()],
+        )
+        .map(drop)
+        .map_err(translate)
 }
 
 fn find(connection: &Connection, space: SpaceId, book: Sha256) -> Outcome<Option<ShelfBook>> {
@@ -353,5 +423,6 @@ fn read_annotation(row: &Row<'_>) -> rusqlite::Result<Annotation> {
         created_at: instant(row, 11)?,
         updated_at: instant(row, 12)?,
         revision: u64::try_from(row.get::<_, i64>(13)?).map_err(|_| invalid(13))?,
+        class: row.get::<_, Option<String>>(14)?.map(|_| parsed(row, 14)).transpose()?,
     })
 }

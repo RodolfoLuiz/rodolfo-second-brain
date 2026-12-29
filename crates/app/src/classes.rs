@@ -1,8 +1,9 @@
 use std::sync::Arc;
 
-use classes::{ClassNotes, ClassStudies, Lookup, NoteState, StudyState};
-use kernel::{BlobStore, Clock, IdGenerator, NoteId, SpaceId};
+use classes::{ClassNotes, ClassRepository, ClassStudies, Classes, Lookup, NoteState, Ports as ClassPorts, StudyState};
+use kernel::{BlobStore, ClassId, Clock, IdGenerator, NoteId, SpaceId};
 use notes::{NoteDraft, NoteRepository, Notes, Ports, SpaceReach};
+use reading::{StudyClasses, StudyClassesError};
 use spaces::{SpaceKind, SpaceRepository};
 
 pub struct SpacesClasses(pub Arc<dyn SpaceRepository>);
@@ -56,5 +57,27 @@ impl ClassNotes for LiveClassNotes {
                 NoteState::Live
             }
         }))
+    }
+}
+
+pub struct ReadingClasses {
+    pub repository: Arc<dyn ClassRepository>,
+    pub studies: Arc<dyn ClassStudies>,
+    pub notes: Arc<dyn ClassNotes>,
+    pub clock: Arc<dyn Clock>,
+    pub ids: Arc<dyn IdGenerator>,
+}
+
+impl StudyClasses for ReadingClasses {
+    fn holds(&self, study: SpaceId, class: ClassId) -> Result<bool, StudyClassesError> {
+        let classes = Classes::new(ClassPorts {
+            repository: self.repository.as_ref(),
+            studies: self.studies.as_ref(),
+            notes: self.notes.as_ref(),
+            clock: self.clock.as_ref(),
+            ids: self.ids.as_ref(),
+        });
+        let owner = classes.study_of(class);
+        Ok(owner.map_err(|error| StudyClassesError(error.to_string()))? == Some(study))
     }
 }

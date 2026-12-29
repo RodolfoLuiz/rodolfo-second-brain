@@ -27,7 +27,7 @@ use crate::model::LocalModel;
 use crate::test_model::TestModel;
 use crate::{
     BackupCenter, BackupParts, CalendarCenter, CardStudies, DataError, IsolatedTrainer, LiveClassNotes,
-    LiveProjectNotes, ReadingStudies, SpacesClasses, SpacesProjects, SpacesReach, open_data,
+    LiveProjectNotes, ReadingClasses, ReadingStudies, SpacesClasses, SpacesProjects, SpacesReach, open_data,
 };
 
 const HOME_ARGUMENT: &str = "--home";
@@ -172,14 +172,6 @@ pub fn compose(layout: &Layout, log: FileLog) -> Result<Services, StartupFailure
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let ids: Arc<dyn IdGenerator> = Arc::new(UuidV7Generator::new(Arc::clone(&clock)));
     let blobs = Arc::new(FsBlobStore::new(layout.data.blobs()));
-    let library = Library {
-        books: Arc::new(database.books()),
-        studies: Arc::new(ReadingStudies(Arc::new(database.spaces()))),
-        inspector: Arc::new(ZipEpubInspector::default()),
-        blobs: blobs.clone(),
-        clock: Arc::clone(&clock),
-        ids: Arc::clone(&ids),
-    };
     let backup = Arc::new(BackupCenter::new(BackupParts {
         data: layout.data.clone(),
         database: database.clone(),
@@ -204,6 +196,21 @@ pub fn compose(layout: &Layout, log: FileLog) -> Result<Services, StartupFailure
         clock: Arc::clone(&clock),
         ids: Arc::clone(&ids),
     });
+    let library = Library {
+        books: Arc::new(database.books()),
+        studies: Arc::new(ReadingStudies(Arc::new(database.spaces()))),
+        classes: Arc::new(ReadingClasses {
+            repository: class_repository.clone(),
+            studies: class_studies.clone(),
+            notes: class_notes.clone(),
+            clock: Arc::clone(&clock),
+            ids: Arc::clone(&ids),
+        }),
+        inspector: Arc::new(ZipEpubInspector::default()),
+        blobs: blobs.clone(),
+        clock: Arc::clone(&clock),
+        ids: Arc::clone(&ids),
+    };
     let classes = ClassParts {
         calendar: Arc::new(CalendarCenter::new(
             backup.as_ref().clone(),

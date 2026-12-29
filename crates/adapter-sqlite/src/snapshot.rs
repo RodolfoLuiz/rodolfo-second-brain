@@ -22,7 +22,11 @@ pub const BLOB_COLUMNS: [(&str, &str); 5] = [
     ("draft_image", "sha256"),
 ];
 // Hash columns that point at a book, already listed above.
-pub const BLOB_REFERENCES: [(&str, &str); 2] = [("annotation", "book_sha256"), ("study_book", "book_sha256")];
+pub const BLOB_REFERENCES: [(&str, &str); 3] = [
+    ("annotation", "book_sha256"),
+    ("class_book", "book_sha256"),
+    ("study_book", "book_sha256"),
+];
 
 pub const CONTENT_HASHES: [(&str, &str); 4] = [
     ("card_draft", "content_sha256"),

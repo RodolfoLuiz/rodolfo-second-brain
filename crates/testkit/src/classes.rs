@@ -5,13 +5,14 @@ use classes::{
     Calendar, CalendarError, CalendarSource, ClassEvent, ClassRepository, ClassRepositoryError, ClassRule, Delta,
     Occurrence, SelectedCalendar, Window,
 };
-use kernel::ClassId;
+use kernel::{ClassId, SpaceId};
 
 #[derive(Default)]
 struct State {
     rules: Vec<ClassRule>,
     calendars: Vec<SelectedCalendar>,
     events: BTreeMap<ClassId, ClassEvent>,
+    marked: BTreeMap<ClassId, SpaceId>,
 }
 
 #[derive(Default)]
@@ -19,7 +20,20 @@ pub struct InMemoryClasses {
     state: Mutex<State>,
 }
 
+impl State {
+    fn read(&self, event: &ClassEvent) -> ClassEvent {
+        ClassEvent {
+            marked: self.marked.get(&event.id).copied(),
+            ..event.clone()
+        }
+    }
+}
+
 impl InMemoryClasses {
+    pub fn mark(&self, class: ClassId, study: SpaceId) {
+        self.lock().marked.insert(class, study);
+    }
+
     fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -45,11 +59,13 @@ impl ClassRepository for InMemoryClasses {
     }
 
     fn event(&self, id: ClassId) -> Result<Option<ClassEvent>, ClassRepositoryError> {
-        Ok(self.lock().events.get(&id).cloned())
+        let state = self.lock();
+        Ok(state.events.get(&id).map(|event| state.read(event)))
     }
 
     fn events(&self) -> Result<Vec<ClassEvent>, ClassRepositoryError> {
-        Ok(self.lock().events.values().cloned().collect())
+        let state = self.lock();
+        Ok(state.events.values().map(|event| state.read(event)).collect())
     }
 
     fn apply(
@@ -63,7 +79,11 @@ impl ClassRepository for InMemoryClasses {
             state.events.insert(event.id, event.clone());
         }
         for id in deleted {
-            state.events.remove(id);
+            if !state.marked.contains_key(id) {
+                state.events.remove(id);
+            } else if let Some(event) = state.events.get_mut(id) {
+                event.removed = true;
+            }
         }
         if let Some(cursor) = cursor {
             for held in state.calendars.iter_mut().filter(|held| held.id == cursor.id) {

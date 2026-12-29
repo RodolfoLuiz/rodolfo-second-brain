@@ -549,6 +549,7 @@ impl Ctl {
             mark,
             anchor,
             note: None,
+            class: None,
         };
         let outcome = self.services().library.reading().mark(space, book, new);
         let Some(annotation) = self.reading_failed("mark.create", outcome) else {
@@ -657,6 +658,7 @@ impl Ctl {
                 mark: Mark::Bookmark,
                 anchor: &anchor,
                 note: None,
+                class: None,
             };
             let outcome = self.services().library.reading().mark(space, book, new);
             if let Some(annotation) = self.reading_failed("mark.create", outcome) {

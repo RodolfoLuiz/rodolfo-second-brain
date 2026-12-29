@@ -63,6 +63,7 @@ impl Desk {
             mark,
             anchor: &anchor,
             note,
+            class: None,
         };
         self.world.library.reading().mark(space, book, new).expect("mark");
     }

@@ -7,6 +7,7 @@ use crate::values::{instant, millis, parsed};
 
 const EVENT: &str = "id, calendar_id, event_id, title, starts_at, ends_at, all_day, removed, chosen_space_id, \
                      note_id, note_space_id, reserved_note_id, reserved_space_id";
+const MARKED: &str = "(SELECT min(space_id) FROM annotation_class WHERE class_id = class_event.id)";
 
 #[derive(Debug, Clone)]
 pub struct SqliteClasses {
@@ -87,12 +88,16 @@ impl ClassRepository for SqliteClasses {
     }
 
     fn event(&self, id: ClassId) -> Result<Option<ClassEvent>, ClassRepositoryError> {
-        let sql = format!("SELECT {EVENT} FROM class_event WHERE id = ?1");
+        let sql = format!("SELECT {EVENT}, {MARKED} FROM class_event WHERE id = ?1");
         Ok(self.select(&sql, [id.to_string()], read_event)?.pop())
     }
 
     fn events(&self) -> Result<Vec<ClassEvent>, ClassRepositoryError> {
-        self.select(&format!("SELECT {EVENT} FROM class_event ORDER BY id"), [], read_event)
+        self.select(
+            &format!("SELECT {EVENT}, {MARKED} FROM class_event ORDER BY id"),
+            [],
+            read_event,
+        )
     }
 
     fn apply(
@@ -103,7 +108,13 @@ impl ClassRepository for SqliteClasses {
     ) -> Result<(), ClassRepositoryError> {
         self.atomically(|connection| {
             for id in deleted {
-                connection.execute("DELETE FROM class_event WHERE id = ?1", [id.to_string()])?;
+                let marked = "EXISTS (SELECT 1 FROM annotation_class WHERE class_id = ?1)";
+                for sql in [
+                    format!("UPDATE class_event SET removed = 1 WHERE id = ?1 AND {marked}"),
+                    format!("DELETE FROM class_event WHERE id = ?1 AND NOT {marked}"),
+                ] {
+                    connection.execute(&sql, [id.to_string()])?;
+                }
             }
             for event in saved {
                 save(connection, event)?;
@@ -182,6 +193,7 @@ fn read_event(row: &Row<'_>) -> rusqlite::Result<ClassEvent> {
         chosen: chosen.map(|_| parsed(row, 8)).transpose()?,
         note: class_note(row, 9)?,
         reserved: class_note(row, 11)?,
+        marked: row.get::<_, Option<String>>(13)?.map(|_| parsed(row, 13)).transpose()?,
     })
 }
 

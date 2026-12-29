@@ -1,4 +1,4 @@
-use kernel::{AnnotationId, Cfi, Sha256, SpaceId};
+use kernel::{AnnotationId, Cfi, ClassId, Sha256, SpaceId};
 
 use crate::{Annotation, Book, ShelfBook, StudyBook};
 
@@ -39,6 +39,7 @@ pub trait BookRepository: Send + Sync {
     // Oldest first, then by hash.
     fn shelf(&self, space: SpaceId) -> Result<Vec<ShelfBook>, BookRepositoryError>;
     fn set_position(&self, space: SpaceId, book: Sha256, position: &Cfi) -> Result<(), BookRepositoryError>;
+    // The annotation and its class are written together or not at all.
     fn insert_annotation(&self, annotation: &Annotation) -> Result<(), BookRepositoryError>;
     // Only the mark, the note, the update time and the revision may change.
     fn update_annotation(&self, annotation: &Annotation, expected: u64) -> Result<(), BookRepositoryError>;
@@ -51,6 +52,12 @@ pub trait BookRepository: Send + Sync {
         id: AnnotationId,
         with_note: bool,
     ) -> Result<Removal, BookRepositoryError>;
+    // Leaves the annotation itself untouched, revision included.
+    fn assign(&self, space: SpaceId, id: AnnotationId, class: Option<ClassId>) -> Result<(), BookRepositoryError>;
+    // Oldest first, then by identifier.
+    fn class_annotations(&self, space: SpaceId, class: ClassId) -> Result<Vec<Annotation>, BookRepositoryError>;
+    fn last_book(&self, space: SpaceId, class: ClassId) -> Result<Option<Sha256>, BookRepositoryError>;
+    fn set_last_book(&self, space: SpaceId, class: ClassId, book: Sha256) -> Result<(), BookRepositoryError>;
     // Counts and removes in one transaction; the shared book and its file stay.
     fn remove_book(&self, space: SpaceId, book: Sha256, expected: Marks) -> Result<BookRemoval, BookRepositoryError>;
 }

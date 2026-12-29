@@ -1,4 +1,4 @@
-use kernel::{AnnotationId, BlobError, BlobStore, Cfi, Clock, IdGenerator, Sha256, SourceRef, SpaceId};
+use kernel::{AnnotationId, BlobError, BlobStore, Cfi, ClassId, Clock, IdGenerator, Sha256, SourceRef, SpaceId};
 use time::OffsetDateTime;
 
 use crate::order::book_order;
@@ -6,7 +6,7 @@ use crate::text::line;
 use crate::{
     Anchor, Annotation, Book, BookRemoval, BookRepository, BookRepositoryError, Cover, CoverImage, EpubError,
     EpubInspector, MAX_BOOK_BYTES, MAX_QUOTE_CHARS, Mark, Marks, Removal, ShelfBook, SpaceState, StudyBook,
-    StudySpaces, StudySpacesError, Text, UNTITLED,
+    StudyClasses, StudyClassesError, StudySpaces, StudySpacesError, Text, UNTITLED,
 };
 
 const MAX_TITLE_CHARS: usize = 500;
@@ -28,6 +28,8 @@ pub enum ReadingError {
     AnnotationNotFound,
     #[error("a marcação tem uma nota; confirme para remover as duas")]
     NoteWouldBeLost,
+    #[error("a aula não pertence a este estudo")]
+    ClassNotFound,
     #[error("realces e sublinhados precisam de um trecho de texto")]
     EmptyQuote,
     #[error("o trecho marcado é longo demais")]
@@ -40,6 +42,8 @@ pub enum ReadingError {
     Repository(BookRepositoryError),
     #[error("{0}")]
     Studies(StudySpacesError),
+    #[error("{0}")]
+    Classes(#[from] StudyClassesError),
     #[error("{0}")]
     Blob(#[from] BlobError),
 }
@@ -67,6 +71,7 @@ pub struct NewMark<'a> {
     pub mark: Mark,
     pub anchor: &'a Anchor,
     pub note: Option<&'a str>,
+    pub class: Option<ClassId>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,10 +86,17 @@ pub struct MarkedBook {
     pub marks: Vec<Annotation>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClassMark {
+    pub book: ShelfBook,
+    pub mark: Annotation,
+}
+
 #[derive(Clone, Copy)]
 pub struct Ports<'a> {
     pub repository: &'a dyn BookRepository,
     pub studies: &'a dyn StudySpaces,
+    pub classes: &'a dyn StudyClasses,
     pub inspector: &'a dyn EpubInspector,
     pub blobs: &'a dyn BlobStore,
     pub clock: &'a dyn Clock,
@@ -208,6 +220,9 @@ impl<'a> Reading<'a> {
         self.writable(space)?;
         self.held(space, book)?;
         quotable(new.mark, new.anchor)?;
+        if let Some(class) = new.class {
+            self.taught(space, class)?;
+        }
         let now = self.now()?;
         let annotation = Annotation {
             id: AnnotationId::from(self.ports.ids.next_id()),
@@ -216,6 +231,7 @@ impl<'a> Reading<'a> {
             mark: new.mark,
             anchor: new.anchor.clone(),
             note: note(new.note),
+            class: new.class,
             created_at: now,
             updated_at: now,
             revision: 1,
@@ -272,6 +288,41 @@ impl<'a> Reading<'a> {
         }
     }
 
+    pub fn assign(&self, space: SpaceId, id: AnnotationId, class: Option<ClassId>) -> Result<Annotation, ReadingError> {
+        self.writable(space)?;
+        let annotation = self.annotation(space, id)?;
+        if let Some(class) = class {
+            self.taught(space, class)?;
+        }
+        self.ports.repository.assign(space, id, class)?;
+        Ok(Annotation { class, ..annotation })
+    }
+
+    // In the order they were made, whatever the book.
+    pub fn class_marks(&self, space: SpaceId, class: ClassId) -> Result<Vec<ClassMark>, ReadingError> {
+        let shelf = self.shelf(space)?;
+        let marks = self.ports.repository.class_annotations(space, class)?;
+        Ok(marks
+            .into_iter()
+            .filter_map(|mark| {
+                let book = shelf.iter().find(|held| held.book.sha256 == mark.book)?.clone();
+                Some(ClassMark { book, mark })
+            })
+            .collect())
+    }
+
+    pub fn last_book(&self, space: SpaceId, class: ClassId) -> Result<Option<Sha256>, ReadingError> {
+        self.readable(space)?;
+        Ok(self.ports.repository.last_book(space, class)?)
+    }
+
+    pub fn set_last_book(&self, space: SpaceId, class: ClassId, book: Sha256) -> Result<(), ReadingError> {
+        self.writable(space)?;
+        self.held(space, book)?;
+        self.taught(space, class)?;
+        Ok(self.ports.repository.set_last_book(space, class, book)?)
+    }
+
     // The same excerpt may carry several marks: the one with a note wins, then the oldest.
     pub fn resolve(&self, space: SpaceId, source: &SourceRef) -> Result<Option<Annotation>, ReadingError> {
         self.readable(space)?;
@@ -306,6 +357,14 @@ impl<'a> Reading<'a> {
         annotation.revision += 1;
         self.ports.repository.update_annotation(&annotation, expected)?;
         Ok(annotation)
+    }
+
+    fn taught(&self, space: SpaceId, class: ClassId) -> Result<(), ReadingError> {
+        if self.ports.classes.holds(space, class)? {
+            Ok(())
+        } else {
+            Err(ReadingError::ClassNotFound)
+        }
     }
 
     fn held(&self, space: SpaceId, book: Sha256) -> Result<ShelfBook, ReadingError> {

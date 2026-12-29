@@ -65,7 +65,7 @@ pub trait ClassRepository: Send + Sync {
     fn replace_calendars(&self, calendars: &[SelectedCalendar]) -> Result<(), ClassRepositoryError>;
     fn event(&self, id: ClassId) -> Result<Option<ClassEvent>, ClassRepositoryError>;
     fn events(&self) -> Result<Vec<ClassEvent>, ClassRepositoryError>;
-    // Saves by identifier and deletes in one transaction, with the cursor of the calendar when one is given.
+    // One transaction, with the cursor when given; a class that got marks meanwhile is kept as removed.
     fn apply(
         &self,
         saved: &[ClassEvent],

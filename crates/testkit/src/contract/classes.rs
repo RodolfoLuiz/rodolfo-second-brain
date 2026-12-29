@@ -31,6 +31,7 @@ pub fn run(repository: &dyn ClassRepository, study: SpaceId, note: NoteId, ids: 
         chosen: None,
         note: None,
         reserved: None,
+        marked: None,
     };
     let first = ClassEvent {
         chosen: Some(study),

@@ -553,13 +553,13 @@ fn the_brain_migration_copies_the_data_first_and_an_older_reader_waits_for_it() 
         Database::open_held(&path),
         Err(OpenError::OlderVersion {
             found: 5,
-            supported: 10
+            supported: 11
         })
     ));
 
     let upgraded = Database::open(&path).expect("upgrade");
 
-    assert_eq!(version(&upgraded.connection()), 10);
+    assert_eq!(version(&upgraded.connection()), 11);
     assert_eq!(count(&upgraded.connection(), "chunk"), 0);
     let copies = backups(&path);
     assert_eq!(copies.len(), 1);
@@ -593,4 +593,53 @@ fn a_migracao_010_preserva_os_estudos_e_cria_a_copia() {
     let copies = backups(&path);
     assert_eq!(copies.len(), 1);
     assert!(copies[0].to_string_lossy().contains(".v9."));
+}
+
+#[test]
+fn a_migracao_das_aulas_com_livro_nao_altera_as_linhas_existentes() {
+    let (_dir, path) = scratch();
+    let hash = "c".repeat(64);
+    let space = "0190b8a4-7c2e-7f31-9a4b-000000000001";
+    let tables = ["space", "book", "study_book", "annotation", "class_event"];
+    let rows = |connection: &Connection| -> Vec<Vec<String>> {
+        let dump = |table: &&str| {
+            let mut statement = connection.prepare(&format!("SELECT * FROM {table}")).expect("table");
+            let columns = statement.column_count();
+            let read = statement.query_map([], |row| {
+                (0..columns)
+                    .map(|column| row.get_ref(column).map(|value| format!("{value:?}")))
+                    .collect::<rusqlite::Result<Vec<_>>>()
+            });
+            let lines = read.expect("rows").map(|row| row.expect("row").join("|"));
+            lines.collect::<Vec<_>>()
+        };
+        tables.iter().map(dump).collect()
+    };
+    let before = {
+        let database = open(&path, &MIGRATIONS[..10]);
+        let connection = database.connection();
+        connection
+            .execute_batch(&format!(
+                "INSERT INTO space VALUES ('{space}', 'study', 'ml', 'ml', 0);
+                 INSERT INTO book VALUES ('{hash}', 10, 't', '', NULL, NULL, NULL);
+                 INSERT INTO study_book VALUES ('{space}', '{hash}', 'a', 'epubcfi(/6/4)', 1);
+                 INSERT INTO annotation VALUES ('0190b8a4-7c2e-7f31-9a4b-000000000041', '{space}', '{hash}',
+                     'highlight', 'blue', 'epubcfi(/6/4)', 'q', 'b', 'a', 'c', 'nota', 1, 2, 3);
+                 INSERT INTO class_event VALUES ('0190b8a4-7c2e-7f31-9a4b-000000000051', 'aulas', 'um', 'ML T1',
+                     1, 2, 0, 0, '{space}', NULL, NULL, NULL, NULL);"
+            ))
+            .expect("seed");
+        rows(&connection)
+    };
+
+    let database = open(&path, MIGRATIONS);
+
+    let connection = database.connection();
+    assert_eq!(version(&connection), 11);
+    assert_eq!(rows(&connection), before);
+    assert!(before.iter().all(|table| table.len() == 1));
+    assert_eq!(
+        (count(&connection, "annotation_class"), count(&connection, "class_book")),
+        (0, 0)
+    );
 }

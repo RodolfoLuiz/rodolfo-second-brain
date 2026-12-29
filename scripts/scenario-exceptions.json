@@ -4,20 +4,6 @@
     {"cenario": "brain-search/Idiomas diferentes", "motivo": "depende do modelo BGE-M3 real: verificado só pelo teste ignorado por padrão de crates/app/tests/search.rs"},
     "brain-search/Recurso sem ganho"
   ],
-  "book-and-class-side-by-side/2.2": [
-    "class-reading/Último livro removido do estudo",
-    "class-reading/Remover uma marcação vinculada",
-    "class-reading/Mudar de aula",
-    "class-reading/Aula de outro estudo"
-  ],
-  "book-and-class-side-by-side/2.3": [
-    "class-reading/Aula marcada e remarcada",
-    "class-reading/Aula marcada e excluída"
-  ],
-  "book-and-class-side-by-side/2.4": [
-    "class-reading/Sync depois de vincular",
-    "class-reading/Vínculo não cruza estudos"
-  ],
   "book-and-class-side-by-side/3.1": [
     "class-reading/Escrever com o livro aberto"
   ],

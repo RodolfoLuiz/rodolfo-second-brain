@@ -41,4 +41,4 @@ pub use provider::{Behavior, FakeProvider};
 pub use scheduler::FakeScheduler;
 pub use secrets::InMemorySecretStore;
 pub use spaces_repository::InMemorySpaces;
-pub use world::FakeSpaces;
+pub use world::{FakeClasses, FakeSpaces};

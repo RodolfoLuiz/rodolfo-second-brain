@@ -16,7 +16,7 @@ mod training;
 
 pub use backup::{BackupCenter, BackupParts, GoogleSetup, Waits};
 pub use calendar::CalendarCenter;
-pub use classes::{LiveClassNotes, SpacesClasses};
+pub use classes::{LiveClassNotes, ReadingClasses, SpacesClasses};
 pub use compose::{Layout, LogJournal, compose, home_folder, log_panics_without_their_message, webview_overrides};
 pub use data::{DataError, open_data};
 pub use mcp::{Mcp, compose_mcp};

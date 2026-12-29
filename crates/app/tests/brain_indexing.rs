@@ -7,19 +7,24 @@ use std::sync::{Arc, Mutex};
 
 use adapter_sqlite::{SqliteDatabaseCheck, SqliteSettings};
 use adapter_system::SystemClock;
-use app::CardStudies;
+use app::{CardStudies, ReadingClasses, ReadingStudies, SpacesClasses};
 use backup::DatabaseCheck;
 use brain::{ChunkIndex, EmbedError, Embedder, Model, ModelName, Search};
 use cards::{CardContent, DraftRepository, Drafting, DraftingPorts, Origins};
-use kernel::{Cfi, NoteId, Sha256, SourceRef, SpaceId};
+use classes::{ClassEvent, ClassNotes, ClassRepository, ClassRule, EventKey, Lookup, NoteState};
+use kernel::{Cfi, ClassId, NoteId, Sha256, SourceRef, SpaceId};
 use notes::{NoteEdit, NoteRepository};
-use reading::{Anchor, Annotation, Book, BookRepository, Color, Mark, Marks, StudyBook, Text};
+use reading::{
+    Anchor, Annotation, Book, BookRepository, Color, Mark, Marks, NewMark, Ports, Reading, ReadingError, StudyBook,
+    Text,
+};
 use spaces::{SpaceKind, Spaces};
 use support::World;
 use sync::{
     BrainIndex, CancelToken, CardGenerator, CardOutput, CardTask, Change, DEFAULT_PROVIDER, Library, LlmConfig,
     Preview, ProviderError, Providers, SyncError, SyncPorts, Synchronizer, embed_pending,
 };
+use testkit::{FakeInspector, InMemoryBlobs};
 
 struct Generator {
     calls: Arc<AtomicUsize>,
@@ -243,6 +248,7 @@ impl App {
                 "Capítulo 1",
             ),
             note: None,
+            class: None,
             created_at: now,
             updated_at: now,
             revision: 1,
@@ -640,4 +646,145 @@ fn o_vetor_de_um_trecho_que_mudou_durante_o_calculo_nao_e_gravado() {
         "the vector of the old text is thrown away and the new one computed"
     );
     assert_eq!(app.missing(ml, "a"), 0);
+}
+
+struct NoNotes;
+
+impl ClassNotes for NoNotes {
+    fn create(&self, _: NoteId, _: SpaceId, _: &str) -> Result<(), Lookup> {
+        Err(Lookup::Notes)
+    }
+
+    fn state(&self, _: NoteId) -> Result<NoteState, Lookup> {
+        Ok(NoteState::Gone)
+    }
+}
+
+impl App {
+    fn read<T>(&self, work: impl FnOnce(Reading<'_>) -> T) -> T {
+        let database = &self.world.database;
+        let studies = Arc::new(database.spaces());
+        let classes = ReadingClasses {
+            repository: Arc::new(database.classes()),
+            studies: Arc::new(SpacesClasses(studies.clone())),
+            notes: Arc::new(NoNotes),
+            clock: Arc::new(SystemClock),
+            ids: self.world.ids.clone(),
+        };
+        work(Reading::new(Ports {
+            repository: &database.books(),
+            studies: &ReadingStudies(studies),
+            classes: &classes,
+            inspector: &FakeInspector::default(),
+            blobs: &InMemoryBlobs::default(),
+            clock: &SystemClock,
+            ids: self.world.ids.as_ref(),
+        }))
+    }
+
+    fn class(&self, study: SpaceId, title: &str) -> ClassId {
+        let classes = self.world.database.classes();
+        let mut rules = classes.rules().expect("rules");
+        let rule = ClassRule {
+            study,
+            prefix: title.to_owned(),
+        };
+        rules.push(rule);
+        classes.replace_rules(&rules).expect("rules");
+        let class = ClassEvent {
+            id: ClassId::from(self.world.ids.next_id()),
+            key: EventKey {
+                calendar: "aulas".to_owned(),
+                event: title.to_owned(),
+            },
+            title: title.to_owned(),
+            start: time::OffsetDateTime::UNIX_EPOCH,
+            end: time::OffsetDateTime::UNIX_EPOCH + time::Duration::HOUR,
+            all_day: false,
+            removed: false,
+            chosen: None,
+            note: None,
+            reserved: None,
+            marked: None,
+        };
+        classes.apply(std::slice::from_ref(&class), &[], None).expect("class");
+        class.id
+    }
+}
+
+#[test]
+fn vinculo_nao_cruza_estudos() {
+    let app = App::new();
+    let (ml, rl) = (app.world.study("ML"), app.world.study("RL"));
+    app.highlight(rl, "a política escolhe a ação");
+    let book = app.highlight(ml, "o gradiente aponta a subida");
+    let (ours, theirs) = (app.class(ml, "ML T1"), app.class(rl, "RL P1"));
+    let anchor = Anchor::new(
+        "epubcfi(/6/4!/4/4,/1:0,/1:9)".parse::<Cfi>().expect("cfi"),
+        "a convexidade garante um mínimo",
+        "",
+        "",
+        "Capítulo 1",
+    );
+    let new = NewMark {
+        mark: Mark::Underline,
+        anchor: &anchor,
+        note: None,
+        class: Some(ours),
+    };
+    let made = app.read(|reading| reading.mark(ml, book, new)).expect("mark");
+    app.sync(ml);
+    app.sync(rl);
+
+    let foreign = app.read(|reading| reading.annotations(rl, book)).expect("book");
+    assert_eq!(foreign.len(), 1);
+    assert!(foreign.iter().all(|one| one.id != made.id && one.class.is_none()));
+    for class in [ours, theirs] {
+        assert_eq!(app.read(|reading| reading.class_marks(rl, class)), Ok(vec![]));
+    }
+    assert_eq!(app.found(rl, "convexidade"), Vec::<String>::new());
+    assert_eq!(app.found(ml, "convexidade").len(), 1);
+    assert_eq!(
+        app.read(|reading| reading.mark(rl, book, new)),
+        Err(ReadingError::ClassNotFound)
+    );
+    assert_eq!(
+        app.read(|reading| reading.assign(ml, made.id, Some(theirs))),
+        Err(ReadingError::ClassNotFound)
+    );
+}
+
+#[test]
+fn sync_depois_de_vincular() {
+    let app = App::new();
+    let ml = app.world.study("ML");
+    let book = app.highlight(ml, "o gradiente aponta a subida");
+    let class = app.class(ml, "ML T1");
+    app.sync(ml);
+    let drafts = app.world.database.drafts().drafts(ml).expect("drafts");
+    assert_eq!((app.calls.load(Ordering::SeqCst), drafts.len()), (1, 1));
+    let before = app
+        .read(|reading| reading.annotations(ml, book))
+        .expect("marks")
+        .remove(0);
+
+    let linked = app
+        .read(|reading| reading.assign(ml, before.id, Some(class)))
+        .expect("assign");
+    assert_eq!(
+        linked,
+        Annotation {
+            class: Some(class),
+            ..before
+        }
+    );
+    let preview = app.preview(ml);
+    assert!(
+        preview.items.iter().all(|item| item.change == Change::Unchanged),
+        "{preview:?}"
+    );
+    app.sync(ml);
+
+    assert_eq!(app.calls.load(Ordering::SeqCst), 1);
+    assert_eq!(app.world.database.drafts().drafts(ml).expect("drafts"), drafts);
 }

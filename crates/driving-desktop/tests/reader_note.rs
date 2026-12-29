@@ -16,6 +16,7 @@ fn the_note_of_a_mark_saves_only_what_changed_and_never_drops_the_other_text() {
         mark: Mark::Highlight(Color::Yellow),
         anchor: &anchor("trecho"),
         note: None,
+        class: None,
     };
     let mark = reading.mark(ml, book, new).expect("mark");
     let mut draft = MarkNote::open(&mark);
@@ -58,6 +59,7 @@ fn a_blank_note_is_not_a_pending_change() {
         mark: Mark::Underline,
         anchor: &anchor("trecho"),
         note: None,
+        class: None,
     };
     let mark = reading.mark(ml, book, new).expect("mark");
     let mut draft = MarkNote::open(&mark);

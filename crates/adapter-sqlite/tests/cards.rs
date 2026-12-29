@@ -13,7 +13,7 @@ use reading::{Anchor, EpubInfo, Mark, NewMark, Reading, SpaceState, StudySpaces,
 use rusqlite::{Connection, ErrorCode};
 use spaces::{SpaceKind, SpaceRepository, Spaces};
 use tempfile::TempDir;
-use testkit::{FakeClock, FakeInspector, FakeScheduler, InMemoryBlobs, SequentialIds};
+use testkit::{FakeClasses, FakeClock, FakeInspector, FakeScheduler, InMemoryBlobs, SequentialIds};
 use time::macros::{date, datetime, offset};
 
 struct SqliteStudies(SqliteSpaces);
@@ -444,9 +444,11 @@ fn cards_de_livro_removido() {
     let inspector = FakeInspector::default();
     inspector.knows(b"livro sintetico", Ok(EpubInfo::default()));
     let blobs = InMemoryBlobs::default();
+    let classes = FakeClasses::default();
     let reading = Reading::new(reading::Ports {
         repository: &books,
         studies: &studies,
+        classes: &classes,
         inspector: &inspector,
         blobs: &blobs,
         clock: &world.clock,
@@ -458,6 +460,7 @@ fn cards_de_livro_removido() {
         mark: Mark::Underline,
         anchor: &anchor,
         note: None,
+        class: None,
     };
     reading.mark(ml, book, new).expect("mark");
     let source = SourceRef::EpubExcerpt {

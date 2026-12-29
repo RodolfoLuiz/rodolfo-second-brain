@@ -40,15 +40,15 @@ Cada resultado MUST mostrar o trecho, o espaço e a origem, e SHALL permitir abr
 - **THEN** o leitor abre naquele trecho
 
 ### Requirement: Grafo de conhecimento
-O app SHALL relacionar notas, trechos, livros, aulas, repositórios, tags e conceitos e SHALL mostrar as relações de um item com sua origem.
+O app SHALL relacionar notas, trechos, livros, aulas, repositórios e tags e SHALL mostrar as relações de um item com sua origem.
 
 #### Scenario: Relações de uma nota
 - **WHEN** o usuário abre as relações de uma nota
-- **THEN** vê os itens ligados a ela e se cada relação foi feita por ele ou extraída por LLM
+- **THEN** vê os itens ligados a ela, quem fez cada relação e onde ela foi escrita
 
-#### Scenario: Conceito com o mesmo nome em outro espaço
-- **WHEN** o conceito "atenção" existe em "ML" e em "Francês", sem ligação entre os espaços
-- **THEN** são dois itens distintos, sem relação entre si
+#### Scenario: Tag com o mesmo nome em outro espaço
+- **WHEN** a tag "atenção" existe em "ML" e em "Francês", sem ligação entre os espaços
+- **THEN** são duas tags distintas, e cada uma mostra só as notas do seu espaço
 
 ### Requirement: Recursos avançados só com ganho medido
 A expansão pelo grafo e a reordenação por modelo MUST ficar desligadas por padrão até melhorarem a qualidade medida no conjunto de avaliação.

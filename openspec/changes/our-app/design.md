@@ -168,7 +168,7 @@ Os modelos são carregados na primeira busca ou indexação. Cada modelo tem sua
 **Claude Code:** `claude -p` com a entrada por stdin, em diretório neutro, `--output-format json`, `--tools ""`, `--strict-mcp-config`, `--no-session-persistence`, `--system-prompt`, `--model` e `--effort`.
 
 - **Geração de cards:** `--mcp-config` aponta para `rodolfo-second-brain-mcp` preso ao estudo e à execução, e só as ferramentas de cards são permitidas.
-- **Extração de conceitos:** sem MCP, com `--json-schema`.
+- **Extração de conceitos:** fora desta versão, por decisão do usuário em 27/12/2026: a busca por significado já aproxima notas parecidas, e extrair enviaria mais texto ao Claude. O adaptador existe e tem testes (sem MCP, com `--json-schema`), mas nenhuma tela o chama.
 - **Login:** `--bare` é proibido, porque [não usa a assinatura](https://code.claude.com/docs/en/headless). A documentação avisa que ele será o padrão do `-p` no futuro; a verificação do provedor deve detectar essa mudança e deixar tarefas pendentes.
 - **Cobrança:** `ANTHROPIC_API_KEY` e variáveis equivalentes são removidas do ambiente do processo filho no modo assinatura.
 - **Processo:** executado em um Job Object do Windows, para encerrar também os filhos no tempo limite.

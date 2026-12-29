@@ -1,7 +1,8 @@
 # 0005 — Revisão de francês sem computador
 
-Decisão do usuário, 27/12/2026: a revisão de francês prevista para o celular fica **fora do escopo** deste app.
+Decisão do usuário, 27/12/2026: a revisão de francês feita no celular fica **fora do escopo** deste app, e o Anki deixa
+de ser usado, também no francês.
 
-- A trilha de francês continua como está no plano de estudos, com o aplicativo de cards do celular.
-- O app não ganha versão para celular, exportação para o celular nem estudo de francês por causa dessa revisão.
-- Na 10.6, antes de desinstalar o Anki do computador, conferir se os cards de francês dependem dele para chegar ao celular.
+- O app não ganha versão para celular nem exportação para o celular.
+- Os cards de francês podem ficar em um estudo do app, revisado no computador.
+- O que fazer às terças e quartas, dias sem computador, é decidido no plano de estudos, não aqui.

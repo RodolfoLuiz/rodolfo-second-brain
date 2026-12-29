@@ -56,7 +56,6 @@ pub fn LlmSection() -> Element {
             h2 { "Provedor de LLM" }
             ProviderLine {}
             TaskForm { task: TaskKind::CardGeneration, id: "cards", title: "Geração de cards" }
-            TaskForm { task: TaskKind::ConceptExtraction, id: "concepts", title: "Extração de conceitos" }
         }
     }
 }

@@ -40,7 +40,7 @@ fn project(home: &Home, name: &str, remote: &str) -> SpaceId {
     space.id
 }
 
-// What an extraction would have left: no screen of the app writes concepts yet.
+// What an extraction would have left: this version does not extract concepts.
 fn concept(home: &Home, space: SpaceId, name: &str, note: NoteId) {
     let database = Database::open(&home.database()).expect("database");
     let (graph, ids) = (database.brain(), ids());
@@ -154,7 +154,38 @@ fn relacoes_de_uma_nota() {
 }
 
 #[test]
-fn conceito_com_o_mesmo_nome_em_outro_espaco() {
+fn tag_com_o_mesmo_nome_em_outro_espaco() {
+    let _serial = serial();
+    let home = Home::new();
+    let mut app = App::ready(&home);
+    for (space, note) in [("ML", "Transformer"), ("Francês", "Faire attention")] {
+        app.control('1');
+        app.create_space(space);
+        app.open_space(space);
+        app.create_note(note);
+        app.page.eval("document.getElementById('note-tags').focus()");
+        app.type_text("atenção");
+        app.wait_saved();
+        app.back_to_space();
+    }
+
+    for (space, note) in [("ML", "Transformer"), ("Francês", "Faire attention")] {
+        app.control('1');
+        app.open_space(space);
+        open_relations_of(&mut app, note);
+        app.tab_to("#atenção");
+        app.enter();
+        wait_heading(&mut app, "Relações da tag: #atenção");
+        assert_eq!(
+            related(&mut app),
+            [format!("Nota | {note} | {space} | feita por você | tem esta tag")]
+        );
+    }
+    app.close();
+}
+
+#[test]
+fn conceitos_homonimos_de_espacos_distintos_continuam_separados() {
     let _serial = serial();
     let home = Home::new();
     {

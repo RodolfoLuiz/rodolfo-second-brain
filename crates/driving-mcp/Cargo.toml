@@ -8,13 +8,16 @@ publish.workspace = true
 [dependencies]
 brain.workspace = true
 cards.workspace = true
+classes.workspace = true
 kernel.workspace = true
 notes.workspace = true
+reading.workspace = true
 rmcp = { workspace = true, features = ["server", "transport-async-rw"] }
 serde.workspace = true
 serde_json.workspace = true
 spaces.workspace = true
 sync.workspace = true
+time = { workspace = true, features = ["formatting"] }
 tokio = { workspace = true, features = ["io-std", "rt", "time"] }
 
 [lints]

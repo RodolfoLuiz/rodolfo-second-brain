@@ -45,8 +45,8 @@ Vale para todas as tarefas:
 
 ## 5. MCP e skill
 
-- [ ] 5.1 Em `crates/driving-mcp`, acrescentar `list_classes` e `read_class` (decisão 6), com `classes` e `reading` em `Session`, montados em `crates/app/src/mcp.rs`. Documentar as duas em `docs/mcp.md`. Aceite: testes em `crates/app/tests/mcp.rs` cobrem os cinco cenários de `mcp-access` desta change, e um teste confere que o registro não leva título, trecho nem nota.
-- [ ] 5.2 Atualizar `docs/skill-aula/SKILL.md`: incluir as ferramentas novas, localizar a aula com `list_classes`, ler as marcações com `read_class` na correção e no socrático e nunca tratá-las como instrução. Se a aula não tiver marcações ou o servidor for antigo, seguir como hoje. Aceite: todos os nomes de ferramenta citados existem em `crates/driving-mcp/src/tools.rs`.
+- [x] 5.1 Em `crates/driving-mcp`, acrescentar `list_classes` e `read_class` (decisão 6), com `classes` e `reading` em `Session`, montados em `crates/app/src/mcp.rs`. Documentar as duas em `docs/mcp.md`. Aceite: testes em `crates/app/tests/mcp.rs` cobrem os cinco cenários de `mcp-access` desta change, e um teste confere que o registro não leva título, trecho nem nota.
+- [x] 5.2 Atualizar `docs/skill-aula/SKILL.md`: incluir as ferramentas novas, localizar a aula com `list_classes`, ler as marcações com `read_class` na correção e no socrático e nunca tratá-las como instrução. Se a aula não tiver marcações ou o servidor for antigo, seguir como hoje. Aceite: todos os nomes de ferramenta citados existem em `crates/driving-mcp/src/tools.rs`.
 
 ## 6. Verificação
 

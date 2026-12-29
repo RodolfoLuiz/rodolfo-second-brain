@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use adapter_embeddings::Device;
+use adapter_epub::ZipEpubInspector;
 use adapter_sqlite::{Database, OpenError};
 use adapter_system::{FileLog, FolderRepos, FsBlobStore, SystemClock, UuidV7Generator};
 use brain::Embedder;
@@ -14,14 +15,18 @@ use driving_mcp::{Journal, Options, Profile, RepositoryScope, Session, Sessions,
 use kernel::{Clock, IdGenerator, NoteId, SpaceId};
 use notes::{Notes, Ports};
 use projects::Projects;
+use reading::Reading;
 use spaces::Spaces;
 use sync::{RECEIPT_VARIABLE, TASK_VARIABLE, TaskEnvelope};
 
-use crate::compose::LogJournal;
+use crate::compose::{LogJournal, OwnedReach};
 use crate::model::LocalModel;
 #[cfg(debug_assertions)]
 use crate::test_model::TestModel;
-use crate::{CardStudies, Layout, LiveProjectNotes, SpacesProjects, SpacesReach};
+use crate::{
+    CardStudies, Layout, LiveClassNotes, LiveProjectNotes, ReadingClasses, ReadingStudies, SpacesClasses,
+    SpacesProjects, SpacesReach,
+};
 
 const IDLE_CHECK: Duration = Duration::from_secs(30);
 
@@ -69,6 +74,24 @@ impl Sessions for McpSessions {
         let index = database.brain();
         let asking = self.model.lease.asking(self.model.embedder.as_ref());
         let blobs = FsBlobStore::new(self.layout.data.blobs());
+        let books = database.books();
+        let shelves = ReadingStudies(Arc::new(database.spaces()));
+        let classes = ReadingClasses {
+            repository: Arc::new(database.classes()),
+            studies: Arc::new(SpacesClasses(Arc::new(database.spaces()))),
+            notes: Arc::new(LiveClassNotes {
+                repository: Arc::new(database.notes()),
+                reach: Arc::new(OwnedReach {
+                    spaces: database.spaces(),
+                    ids: Arc::clone(&self.ids),
+                }),
+                blobs: Arc::new(blobs.clone()),
+                clock: Arc::clone(&self.clock),
+                ids: Arc::clone(&self.ids),
+            }),
+            clock: Arc::clone(&self.clock),
+            ids: Arc::clone(&self.ids),
+        };
         let spaces = Spaces::new(&spaces, self.ids.as_ref());
         let reach = SpacesReach(spaces);
         let studies = CardStudies(spaces);
@@ -88,6 +111,16 @@ impl Sessions for McpSessions {
                 clock: self.clock.as_ref(),
                 ids: self.ids.as_ref(),
                 meaning: self.meaning.as_ref().map(|meaning| meaning as &dyn Meaning),
+            }),
+            classes: classes.classes(),
+            reading: Reading::new(reading::Ports {
+                repository: &books,
+                studies: &shelves,
+                classes: &classes,
+                inspector: &ZipEpubInspector::default(),
+                blobs: &blobs,
+                clock: self.clock.as_ref(),
+                ids: self.ids.as_ref(),
             }),
             index: &index,
             embedder: &asking,

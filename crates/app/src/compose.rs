@@ -84,9 +84,9 @@ pub fn webview_overrides(names: impl IntoIterator<Item = OsString>) -> Vec<OsStr
     names.into_iter().filter(overrides).collect()
 }
 
-struct OwnedReach {
-    spaces: SqliteSpaces,
-    ids: Arc<dyn IdGenerator>,
+pub(crate) struct OwnedReach {
+    pub spaces: SqliteSpaces,
+    pub ids: Arc<dyn IdGenerator>,
 }
 
 impl SpaceReach for OwnedReach {

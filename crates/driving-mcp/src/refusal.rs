@@ -1,5 +1,7 @@
 use cards::{CardError, DraftRepositoryError};
+use classes::ClassError;
 use notes::NoteError;
+use reading::ReadingError;
 use spaces::SpaceError;
 
 use crate::Unavailable;
@@ -79,6 +81,21 @@ impl From<CardError> for Refusal {
             _ => "invalid",
         };
         Self::new(code, capitalized(&error.to_string()))
+    }
+}
+
+impl From<ClassError> for Refusal {
+    fn from(error: ClassError) -> Self {
+        match error {
+            ClassError::NotFound => Self::new("not_found", capitalized(&error.to_string())),
+            _ => Self::internal(),
+        }
+    }
+}
+
+impl From<ReadingError> for Refusal {
+    fn from(_: ReadingError) -> Self {
+        Self::internal()
     }
 }
 

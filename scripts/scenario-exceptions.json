@@ -43,12 +43,5 @@
     "class-reading/Vincular uma marcação antiga",
     "class-reading/Desvincular",
     "class-reading/Estudo arquivado"
-  ],
-  "book-and-class-side-by-side/5.1": [
-    "mcp-access/Ler as marcações de uma aula",
-    "mcp-access/Aula sem marcações",
-    "mcp-access/Aula fora do escopo",
-    "mcp-access/Muitas marcações",
-    "mcp-access/Aulas na geração de cards"
   ]
 }

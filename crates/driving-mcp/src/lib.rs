@@ -8,8 +8,10 @@ use std::path::PathBuf;
 
 use brain::{ChunkIndex, Embedder};
 use cards::Proposals;
+use classes::Classes;
 use kernel::{NoteId, SpaceId};
 use notes::Notes;
+use reading::Reading;
 use spaces::Spaces;
 use sync::TaskEnvelope;
 
@@ -22,6 +24,8 @@ pub struct Session<'a> {
     pub spaces: Spaces<'a>,
     pub notes: Notes<'a>,
     pub proposals: Proposals<'a>,
+    pub classes: Classes<'a>,
+    pub reading: Reading<'a>,
     pub index: &'a dyn ChunkIndex,
     // Loads the model on the first use, and only then.
     pub embedder: &'a dyn Embedder,

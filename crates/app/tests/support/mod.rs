@@ -8,7 +8,8 @@ use std::sync::Arc;
 use adapter_sqlite::Database;
 use adapter_system::{FsBlobStore, SystemClock, UuidV7Generator};
 use app::{Layout, SpacesReach};
-use kernel::{Clock, IdGenerator, NoteId, SpaceId};
+use classes::{ClassEvent, ClassRepository, ClassRule, EventKey};
+use kernel::{ClassId, Clock, IdGenerator, NoteId, SpaceId};
 use notes::{Note, NoteDraft, Notes, Ports};
 use rmcp::model::CallToolRequestParams;
 use rmcp::service::RunningService;
@@ -17,6 +18,7 @@ use rmcp::{RoleClient, ServiceExt};
 use serde_json::{Value, json};
 use spaces::{SpaceKind, Spaces};
 use tempfile::TempDir;
+use time::{Duration, OffsetDateTime};
 use tokio::runtime::Runtime;
 
 pub const SERVER: &str = env!("CARGO_BIN_EXE_rodolfo-second-brain-mcp");
@@ -81,6 +83,36 @@ impl World {
 
     pub fn read(&self, note: NoteId) -> Note {
         self.notes(|notes| notes.open(note)).expect("open")
+    }
+
+    // Caught by a rule of its own.
+    pub fn class(&self, study: SpaceId, title: &str) -> ClassId {
+        let classes = self.database.classes();
+        let mut rules = classes.rules().expect("rules");
+        rules.push(ClassRule {
+            study,
+            prefix: title.to_owned(),
+        });
+        classes.replace_rules(&rules).expect("rules");
+        let class = ClassEvent {
+            id: ClassId::from(self.ids.next_id()),
+            key: EventKey {
+                calendar: "aulas".to_owned(),
+                event: title.to_owned(),
+            },
+            title: title.to_owned(),
+            start: OffsetDateTime::UNIX_EPOCH,
+            end: OffsetDateTime::UNIX_EPOCH + Duration::HOUR,
+            all_day: false,
+            removed: false,
+            chosen: None,
+            note: None,
+            reserved: None,
+            marked: None,
+        };
+        let applied = classes.apply(std::slice::from_ref(&class), &[], None);
+        applied.expect("class");
+        class.id
     }
 
     pub fn arguments(&self, rest: &[&str]) -> Vec<OsString> {

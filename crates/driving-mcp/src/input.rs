@@ -19,7 +19,7 @@ pub(crate) struct Nothing {}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct ListNotes {
+pub(crate) struct ListPage {
     pub space: Option<String>,
     #[serde(default)]
     pub offset: usize,
@@ -28,7 +28,7 @@ pub(crate) struct ListNotes {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct ReadNote {
+pub(crate) struct ReadPage {
     pub space: Option<String>,
     pub id: String,
     #[serde(default)]

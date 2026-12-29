@@ -65,11 +65,15 @@ Ligações entre espaços ampliam só a busca: não autorizam listar, ler nem gr
 |---|---|
 | `list_spaces` | Lista os espaços autorizados. |
 | `list_notes`, `read_note` | Lista e lê notas. |
+| `list_classes`, `read_class` | Lista as aulas de um estudo e lê uma aula: a nota e as marcações de livro ligadas a ela. |
 | `create_note`, `update_tool_note` | Cria notas e altera só as criadas por ferramenta e nunca editadas por você. |
 | `get_card_rules`, `find_similar_cards`, `propose_cards` | Orientações, cards parecidos e propostas. |
 | `search_brain` | Busca por palavras e significado no que foi gravado, no espaço e nos ligados a ele, na ordem do app. |
 
 Uma nota criada por aqui só entra na busca quando você a grava no app (projeto) ou faz o Sync (estudo).
+
+Cada marcação de `read_class` traz livro, capítulo, trecho, nota e `source`, que serve de origem em `propose_cards`.
+Datas vêm em UTC; aula de dia inteiro traz só a data. As ferramentas não criam, alteram nem desvinculam marcações.
 
 A primeira busca por significado carrega o modelo no processador: levou cerca de 12 segundos e 2,5 GB de memória por
 cliente na máquina de desenvolvimento. A memória é liberada depois de 5 minutos sem busca. Sem o modelo instalado, a

@@ -68,16 +68,21 @@ pub struct ReadingClasses {
     pub ids: Arc<dyn IdGenerator>,
 }
 
-impl StudyClasses for ReadingClasses {
-    fn holds(&self, study: SpaceId, class: ClassId) -> Result<bool, StudyClassesError> {
-        let classes = Classes::new(ClassPorts {
+impl ReadingClasses {
+    pub fn classes(&self) -> Classes<'_> {
+        Classes::new(ClassPorts {
             repository: self.repository.as_ref(),
             studies: self.studies.as_ref(),
             notes: self.notes.as_ref(),
             clock: self.clock.as_ref(),
             ids: self.ids.as_ref(),
-        });
-        let owner = classes.study_of(class);
+        })
+    }
+}
+
+impl StudyClasses for ReadingClasses {
+    fn holds(&self, study: SpaceId, class: ClassId) -> Result<bool, StudyClassesError> {
+        let owner = self.classes().study_of(class);
         Ok(owner.map_err(|error| StudyClassesError(error.to_string()))? == Some(study))
     }
 }

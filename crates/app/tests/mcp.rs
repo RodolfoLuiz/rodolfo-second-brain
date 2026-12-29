@@ -14,18 +14,22 @@ use adapter_system::FileLog;
 use app::compose;
 use brain::{Chunk, ChunkIndex, EmbedError, Embedder, Model, ModelName};
 use cards::{DraftRepository, DraftState};
-use kernel::{ChunkId, NoteId, Sha256, SourceRef, SpaceId};
+use classes::{ClassNote, ClassRepository};
+use kernel::{AnnotationId, Cfi, ChunkId, ClassId, NoteId, Sha256, SourceRef, SpaceId};
 use notes::{Author, NoteEdit};
+use reading::{Anchor, Annotation, Book, BookRepository, Color, Mark, StudyBook, Text};
 use serde_json::{Value, json};
 use support::{Client, SERVER, World, basic, connect};
 
-const ALL_TOOLS: [&str; 9] = [
+const ALL_TOOLS: [&str; 11] = [
     "create_note",
     "find_similar_cards",
     "get_card_rules",
+    "list_classes",
     "list_notes",
     "list_spaces",
     "propose_cards",
+    "read_class",
     "read_note",
     "search_brain",
     "update_tool_note",
@@ -841,4 +845,213 @@ fn similar_cards_are_also_found_by_meaning() {
     let similar = found["similar"].as_array().expect("similar");
     assert_eq!(similar.len(), 1, "{similar:?}");
     assert_eq!(similar[0]["content"]["front"], front);
+}
+
+fn book(world: &World, space: SpaceId, seed: u8, title: &str) -> Sha256 {
+    let sha256 = Sha256::from_bytes([seed; 32]);
+    let book = Book {
+        sha256,
+        size: 10,
+        title: Some(Text::new(title)),
+        authors: Vec::new(),
+        language: None,
+        cover: None,
+    };
+    let held = StudyBook {
+        space,
+        book: sha256,
+        fallback_title: Text::new("arquivo"),
+        position: None,
+        added_at: time::OffsetDateTime::UNIX_EPOCH,
+    };
+    world.database.books().add(&book, &held).expect("book");
+    sha256
+}
+
+fn mark(world: &World, space: SpaceId, book: Sha256, class: ClassId, place: usize, quote: &str, note: Option<&str>) {
+    let cfi: Cfi = format!("epubcfi(/6/4!/4/{},/1:0,/1:9)", place * 2 + 2)
+        .parse()
+        .expect("cfi");
+    let at = time::OffsetDateTime::UNIX_EPOCH + time::Duration::seconds(i64::try_from(place).expect("place"));
+    let annotation = Annotation {
+        id: AnnotationId::from(world.ids.next_id()),
+        space,
+        book,
+        mark: Mark::Highlight(Color::Yellow),
+        anchor: Anchor::new(cfi, quote, "", "", "Capítulo 2"),
+        note: note.map(Text::new),
+        class: Some(class),
+        created_at: at,
+        updated_at: at,
+        revision: 1,
+    };
+    world.database.books().insert_annotation(&annotation).expect("mark");
+}
+
+fn attach(world: &World, class: ClassId, note: NoteId, study: SpaceId) {
+    let classes = world.database.classes();
+    let mut event = classes.event(class).expect("event").expect("class");
+    event.note = Some(ClassNote { note, study });
+    classes.apply(&[event], &[], None).expect("save");
+}
+
+#[test]
+fn ler_as_marcacoes_de_uma_aula() {
+    let world = World::new();
+    let ml = world.study("ML");
+    let class = world.class(ml, "ML T1");
+    let note = world.note(ml, "ML T1", "minhas palavras");
+    attach(&world, class, note, ml);
+    let (one, other) = (book(&world, ml, 1, "Livro Um"), book(&world, ml, 2, "Livro Dois"));
+    mark(
+        &world,
+        ml,
+        one,
+        class,
+        0,
+        "o gradiente aponta a subida",
+        Some("por isso o menos"),
+    );
+    mark(&world, ml, other, class, 1, "a convexidade garante o mínimo", None);
+    let client = world.connect(&["--space", "ML"]);
+
+    let listed = client.ok("list_classes", json!({}));
+    assert_eq!(listed["total"], 1);
+    assert_eq!(listed["next_offset"], Value::Null);
+    let summary = &listed["classes"][0];
+    assert_eq!(
+        (&summary["id"], &summary["title"]),
+        (&json!(class.to_string()), &json!("ML T1"))
+    );
+    assert_eq!((&summary["marks"], &summary["status"]), (&json!(2), &json!("active")));
+    assert_eq!(summary["start"], "1970-01-01T00:00:00Z");
+
+    let read = client.ok("read_class", json!({"id": summary["id"]}));
+    assert_eq!(read["note"]["id"], note.to_string());
+    assert_eq!(read["note"]["source"], source(note));
+    assert_eq!((&read["total"], &read["next_offset"]), (&json!(2), &Value::Null));
+    assert_eq!(
+        read["marks"],
+        json!([
+            {
+                "book": "Livro Um",
+                "chapter": "Capítulo 2",
+                "quote": "o gradiente aponta a subida",
+                "note": "por isso o menos",
+                "source": SourceRef::epub_excerpt(one, "epubcfi(/6/4!/4/2,/1:0,/1:9)".parse().expect("cfi")).to_string(),
+            },
+            {
+                "book": "Livro Dois",
+                "chapter": "Capítulo 2",
+                "quote": "a convexidade garante o mínimo",
+                "note": null,
+                "source": SourceRef::epub_excerpt(other, "epubcfi(/6/4!/4/4,/1:0,/1:9)".parse().expect("cfi")).to_string(),
+            },
+        ])
+    );
+    let origin = &read["marks"][0]["source"];
+    let card = basic(
+        "Por que o sinal de menos?",
+        "Porque o gradiente sobe",
+        origin.as_str().expect("source"),
+    );
+    let answer = client.ok("propose_cards", json!({"cards": [card]}));
+    assert_eq!(answer["accepted"].as_array().map(Vec::len), Some(1), "{answer}");
+    let log = world.log();
+    for text in ["gradiente", "menos", "ML T1", "Livro", "Capítulo"] {
+        assert!(!log.contains(text), "{log}");
+    }
+    assert!(
+        log.contains(&format!("mcp.read_class space={ml} note={note} ok")),
+        "{log}"
+    );
+    assert!(log.contains("mcp.list_classes"), "{log}");
+}
+
+#[test]
+fn aula_sem_marcacoes() {
+    let world = World::new();
+    let ml = world.study("ML");
+    let class = world.class(ml, "ML T1");
+    let note = world.note(ml, "ML T1", "");
+    attach(&world, class, note, ml);
+    world.notes(|notes| notes.trash(note)).expect("trash");
+    let client = world.connect(&["--space", "ML"]);
+
+    let read = client.ok("read_class", json!({"id": class.to_string()}));
+
+    assert_eq!((&read["title"], &read["marks"]), (&json!("ML T1"), &json!([])));
+    assert_eq!((&read["total"], &read["next_offset"]), (&json!(0), &Value::Null));
+    assert_eq!(read["note"], Value::Null, "a nota está na lixeira");
+}
+
+#[test]
+fn aula_fora_do_escopo() {
+    let world = World::new();
+    let ml = world.study("ML");
+    let french = world.study("Francês");
+    let theirs = world.class(french, "Verbos");
+    let client = world.connect(&["--space", "ML"]);
+
+    let foreign = client.refused("read_class", json!({"id": theirs.to_string()}));
+
+    assert_eq!(foreign, client.refused("read_class", json!({"id": ml.to_string()})));
+    assert_eq!(foreign, client.refused("read_class", json!({"id": "Verbos"})));
+    assert!(!foreign.contains("Verbos"), "{foreign}");
+    assert_eq!(client.ok("list_classes", json!({}))["classes"], json!([]));
+    client.refused("list_classes", json!({"space": "Francês"}));
+}
+
+#[test]
+fn muitas_marcacoes() {
+    let world = World::new();
+    let ml = world.study("ML");
+    let class = world.class(ml, "ML T1");
+    let held = book(&world, ml, 1, "Livro Um");
+    for place in 0..60 {
+        mark(&world, ml, held, class, place, &format!("trecho {place}"), None);
+    }
+    let client = world.connect(&["--space", "ML"]);
+    let ask = |offset: usize| client.ok("read_class", json!({"id": class.to_string(), "offset": offset}));
+    let count = |page: &Value| page["marks"].as_array().map(Vec::len);
+
+    let first = ask(0);
+    assert_eq!(
+        (count(&first), &first["total"], &first["next_offset"]),
+        (Some(50), &json!(60), &json!(50))
+    );
+    let last = ask(50);
+    assert_eq!((count(&last), &last["next_offset"]), (Some(10), &Value::Null));
+    assert_eq!(last["marks"][0]["quote"], "trecho 50");
+    client.refused("read_class", json!({"id": class.to_string(), "limit": 101}));
+
+    let long = world.class(ml, "ML T2");
+    for place in 60..64 {
+        mark(&world, ml, held, long, place, &"ç".repeat(20_000), None);
+    }
+    let page = client.ok("read_class", json!({"id": long.to_string()}));
+    assert_eq!((count(&page), &page["next_offset"]), (Some(2), &json!(2)));
+}
+
+#[test]
+fn aulas_na_geracao_de_cards() {
+    let world = World::new();
+    let ml = world.study("ML");
+    let class = world.class(ml, "ML T1");
+    let client = world.connect(&["--space", "ML", "--profile", "cards"]);
+
+    for (tool, arguments) in [
+        ("list_classes", json!({})),
+        ("read_class", json!({"id": class.to_string()})),
+    ] {
+        assert!(!client.tools().contains(&tool.to_owned()));
+        let Value::Object(arguments) = arguments else {
+            panic!("arguments");
+        };
+        let request = rmcp::model::CallToolRequestParams::new(tool).with_arguments(arguments);
+        assert!(
+            client.runtime.block_on(client.service.call_tool(request)).is_err(),
+            "{tool}"
+        );
+    }
 }

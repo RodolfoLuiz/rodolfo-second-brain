@@ -11,8 +11,8 @@ use app::{CardStudies, ReadingClasses, ReadingStudies, SpacesClasses};
 use backup::DatabaseCheck;
 use brain::{ChunkIndex, EmbedError, Embedder, Model, ModelName, Search};
 use cards::{CardContent, DraftRepository, Drafting, DraftingPorts, Origins};
-use classes::{ClassEvent, ClassNotes, ClassRepository, ClassRule, EventKey, Lookup, NoteState};
-use kernel::{Cfi, ClassId, NoteId, Sha256, SourceRef, SpaceId};
+use classes::{ClassNotes, Lookup, NoteState};
+use kernel::{Cfi, NoteId, Sha256, SourceRef, SpaceId};
 use notes::{NoteEdit, NoteRepository};
 use reading::{
     Anchor, Annotation, Book, BookRepository, Color, Mark, Marks, NewMark, Ports, Reading, ReadingError, StudyBook,
@@ -681,35 +681,6 @@ impl App {
             ids: self.world.ids.as_ref(),
         }))
     }
-
-    fn class(&self, study: SpaceId, title: &str) -> ClassId {
-        let classes = self.world.database.classes();
-        let mut rules = classes.rules().expect("rules");
-        let rule = ClassRule {
-            study,
-            prefix: title.to_owned(),
-        };
-        rules.push(rule);
-        classes.replace_rules(&rules).expect("rules");
-        let class = ClassEvent {
-            id: ClassId::from(self.world.ids.next_id()),
-            key: EventKey {
-                calendar: "aulas".to_owned(),
-                event: title.to_owned(),
-            },
-            title: title.to_owned(),
-            start: time::OffsetDateTime::UNIX_EPOCH,
-            end: time::OffsetDateTime::UNIX_EPOCH + time::Duration::HOUR,
-            all_day: false,
-            removed: false,
-            chosen: None,
-            note: None,
-            reserved: None,
-            marked: None,
-        };
-        classes.apply(std::slice::from_ref(&class), &[], None).expect("class");
-        class.id
-    }
 }
 
 #[test]
@@ -718,7 +689,7 @@ fn vinculo_nao_cruza_estudos() {
     let (ml, rl) = (app.world.study("ML"), app.world.study("RL"));
     app.highlight(rl, "a política escolhe a ação");
     let book = app.highlight(ml, "o gradiente aponta a subida");
-    let (ours, theirs) = (app.class(ml, "ML T1"), app.class(rl, "RL P1"));
+    let (ours, theirs) = (app.world.class(ml, "ML T1"), app.world.class(rl, "RL P1"));
     let anchor = Anchor::new(
         "epubcfi(/6/4!/4/4,/1:0,/1:9)".parse::<Cfi>().expect("cfi"),
         "a convexidade garante um mínimo",
@@ -759,7 +730,7 @@ fn sync_depois_de_vincular() {
     let app = App::new();
     let ml = app.world.study("ML");
     let book = app.highlight(ml, "o gradiente aponta a subida");
-    let class = app.class(ml, "ML T1");
+    let class = app.world.class(ml, "ML T1");
     app.sync(ml);
     let drafts = app.world.database.drafts().drafts(ml).expect("drafts");
     assert_eq!((app.calls.load(Ordering::SeqCst), drafts.len()), (1, 1));

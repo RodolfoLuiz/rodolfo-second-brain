@@ -1,7 +1,8 @@
 use classes::{Assignment, ClassError, ClassView};
 use dioxus::prelude::*;
-use kernel::SpaceId;
+use kernel::{ClassId, SpaceId};
 
+use super::beside::Pick;
 use super::calendar::{Progress, use_calendar};
 use super::controller::focus;
 use super::{Action, Ctl, Screen};
@@ -45,6 +46,8 @@ pub fn Classes(id: ReadSignal<SpaceId>) -> Element {
             .record("class.list", Subject::Space(id), class_code(&error));
         Vec::new()
     });
+    let counts = ctl.services().library.reading().class_counts(id).unwrap_or_default();
+    let marks = move |class: ClassId| counts.get(&class).copied().unwrap_or_default();
     // What still happens comes first; the past follows, latest first.
     let now = ctl.services().clock.now_utc();
     let (coming, mut past): (Vec<ClassView>, Vec<ClassView>) = views.into_iter().partition(|view| view.event.end > now);
@@ -93,14 +96,14 @@ pub fn Classes(id: ReadSignal<SpaceId>) -> Element {
             div { id: "class-list",
                 ul { class: "list",
                     for view in coming {
-                        Class { key: "{view.event.id}", study: id, view }
+                        Class { key: "{view.event.id}", study: id, marks: marks(view.event.id), view }
                     }
                 }
                 if !past.is_empty() {
                     h3 { "Anteriores" }
                     ul { class: "list",
                         for view in past {
-                            Class { key: "{view.event.id}", study: id, view }
+                            Class { key: "{view.event.id}", study: id, marks: marks(view.event.id), view }
                         }
                     }
                 }
@@ -174,7 +177,7 @@ fn Rules(id: SpaceId) -> Element {
 }
 
 #[component]
-fn Class(study: SpaceId, view: ReadSignal<ClassView>) -> Element {
+fn Class(study: SpaceId, view: ReadSignal<ClassView>, marks: usize) -> Element {
     let ctl = use_context::<Ctl>();
     let ClassView { event, assignment } = view();
     let class = event.id;
@@ -195,7 +198,16 @@ fn Class(study: SpaceId, view: ReadSignal<ClassView>) -> Element {
             if event.removed {
                 span { class: "badge broken", "removida da agenda" }
             }
+            if marks > 0 {
+                span { class: "badge", if marks == 1 { "1 marcação" } else { "{marks} marcações" } }
+            }
             if conflict.is_empty() {
+                button {
+                    id: "with-book-{class}",
+                    aria_label: "Abrir {title} com livro",
+                    onclick: move |_| ctl.pick(study, Pick::Book(class), format!("with-book-{class}")),
+                    "Abrir com livro"
+                }
                 button {
                     aria_label: "{label}",
                     onclick: move |_| {

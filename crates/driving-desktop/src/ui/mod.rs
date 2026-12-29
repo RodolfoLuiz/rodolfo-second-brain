@@ -1,5 +1,6 @@
 mod background;
 mod backup;
+mod beside;
 mod book;
 mod calendar;
 mod cards;
@@ -135,13 +136,17 @@ fn Shell(services: controller::Handle) -> Element {
         }
     });
     let screen = ctl.screen();
+    let beside = matches!(screen, Screen::Beside { .. });
+    let editing = matches!(screen, Screen::Note(_)) || (beside && ctl.note_beside());
+    let split = ctl.split();
+    let opened = *ctl.opened.read();
     rsx! {
         div { class: "app",
-            if !ctl.focus_mode() {
-                Nav {}
+            if !ctl.focus_mode() && (!beside || ctl.menu_open()) {
+                Nav { over: beside }
             }
-            main {
-                Alerts {}
+            main { class: if beside { "beside" }, style: if beside { "grid-template-columns: minmax(320px, {split}fr) 9px minmax(320px, {100.0 - split}fr)" },
+                div { class: "alerts", Alerts {} }
                 match screen {
                     Screen::Studies => rsx! { lists::SpaceList { key: "{SpaceKind::Study:?}", kind: SpaceKind::Study } },
                     Screen::Projects => rsx! { lists::SpaceList { key: "{SpaceKind::Project:?}", kind: SpaceKind::Project } },
@@ -156,7 +161,11 @@ fn Shell(services: controller::Handle) -> Element {
                     Screen::Space(id) => rsx! { space::SpaceView { key: "{id}", id } },
                     Screen::Note(_) => rsx! { note::NoteHead {} },
                     Screen::Library(space) => rsx! { shelf::Shelf { key: "{space}", space } },
-                    Screen::Book(..) => rsx! { book::BookView {} },
+                    Screen::Book(..) | Screen::Beside { .. } => rsx! {
+                        for one in [opened] {
+                            book::BookView { key: "{one}" }
+                        }
+                    },
                     Screen::Cards(id) => rsx! { cards::CardList { key: "{id}", id } },
                     Screen::Stats(id) => rsx! { cards::Statistics { key: "{id}", id } },
                     Screen::Memory(id) => rsx! { memory::MemoryModel { key: "{id}", id } },
@@ -164,16 +173,25 @@ fn Shell(services: controller::Handle) -> Element {
                     Screen::Sync(id) => rsx! { sync::SyncView { key: "{id}", id } },
                     Screen::Drafts(id) => rsx! { drafts::DraftList { key: "{id}", id } },
                 }
+                if let Screen::Beside { space, book, class } = screen {
+                    beside::Divider {}
+                    beside::ClassHead { space, book, class }
+                    if editing {
+                        note::NoteHead {}
+                    } else {
+                        beside::ClassMarks { space, class }
+                    }
+                }
                 iframe {
                     id: "editor-frame",
                     title: "Editor da nota",
                     "sandbox": "allow-scripts allow-same-origin",
-                    hidden: !matches!(screen, Screen::Note(_))
+                    hidden: !editing
                         && !(matches!(screen, Screen::Session(_)) && ctl.card_is_shown())
                         && !(matches!(screen, Screen::Drafts(_)) && ctl.has_preview()),
                     onmounted: move |_| ctl.connect(),
                 }
-                if matches!(screen, Screen::Note(_)) {
+                if editing {
                     note::NoteFoot {}
                 }
                 if matches!(screen, Screen::Session(_)) {
@@ -181,12 +199,13 @@ fn Shell(services: controller::Handle) -> Element {
                 }
             }
             space::QuickOpen {}
+            beside::Picker {}
         }
     }
 }
 
 #[component]
-fn Nav() -> Element {
+fn Nav(over: bool) -> Element {
     let ctl = use_context::<Ctl>();
     let current = ctl.module();
     let items = [
@@ -197,7 +216,7 @@ fn Nav() -> Element {
         ("Configurações", Screen::Settings),
     ];
     rsx! {
-        nav { aria_label: "Módulos",
+        nav { aria_label: "Módulos", class: if over { "over" },
             for (index, (label, screen)) in items.into_iter().enumerate() {
                 button {
                     key: "{label}",

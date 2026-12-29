@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use kernel::{AnnotationId, BlobError, BlobStore, Cfi, ClassId, Clock, IdGenerator, Sha256, SourceRef, SpaceId};
 use time::OffsetDateTime;
 
@@ -309,6 +311,17 @@ impl<'a> Reading<'a> {
                 Some(ClassMark { book, mark })
             })
             .collect())
+    }
+
+    pub fn class_counts(&self, space: SpaceId) -> Result<BTreeMap<ClassId, usize>, ReadingError> {
+        let mut counts = BTreeMap::new();
+        for held in self.shelf(space)? {
+            let marks = self.ports.repository.annotations(space, held.book.sha256)?;
+            for class in marks.into_iter().filter_map(|mark| mark.class) {
+                *counts.entry(class).or_default() += 1;
+            }
+        }
+        Ok(counts)
     }
 
     pub fn last_book(&self, space: SpaceId, class: ClassId) -> Result<Option<Sha256>, ReadingError> {

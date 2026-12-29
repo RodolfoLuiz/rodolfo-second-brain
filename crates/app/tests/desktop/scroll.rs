@@ -17,14 +17,14 @@ const LAST: &str = "Convergência";
 // Longer than any pause inside a gesture.
 const REST: Duration = Duration::from_millis(500);
 
-struct Frame {
-    x: f64,
-    y: f64,
-    width: f64,
-    height: f64,
+pub struct Frame {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
 }
 
-fn frame(app: &mut App) -> Frame {
+pub fn frame(app: &mut App) -> Frame {
     let found = app
         .page
         .eval("(r => [r.x, r.y, r.width, r.height])(document.getElementById('reader-frame').getBoundingClientRect())");
@@ -294,7 +294,7 @@ fn momentum(app: &mut App, direction: f64) {
 }
 
 // The first paragraph that starts on the screen; the rest of its text repeats along the chapter.
-fn top_words(app: &App) -> String {
+pub fn top_words(app: &App) -> String {
     let found = in_book(
         app,
         "(() => { const s = f.parentElement.parentElement.getBoundingClientRect(), o = f.getBoundingClientRect(); \

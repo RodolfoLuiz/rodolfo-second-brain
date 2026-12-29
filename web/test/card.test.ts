@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { JSDOM } from "jsdom";
 import type { FrameCommand, FrameMessage } from "../src/messages.ts";
 import { dom } from "./dom.ts";
 
@@ -83,5 +84,18 @@ describe("card na moldura", () => {
     sent.length = 0;
     press("3");
     assert.deepEqual(sent, []);
+  });
+
+  it("repassa F1, F6 e F11 ao app", async () => {
+    const { startFrame } = await import("../src/frame.ts");
+    const view = new JSDOM('<body data-host-origin="http://app.test"></body>').window;
+    const sent: FrameMessage[] = [];
+    Object.defineProperty(view, "parent", { value: { postMessage: (one: FrameMessage) => sent.push(one) } });
+    startFrame(view as unknown as Window, () => ({ receive: () => {}, destroy: () => {} }));
+    for (const key of ["F1", "F6", "F11", "F7"]) {
+      view.dispatchEvent(new view.KeyboardEvent("keydown", { key, cancelable: true }));
+    }
+    const keys = sent.filter((one) => one.type === "key").map((one) => one.key);
+    assert.deepEqual(keys, ["f1", "f6", "f11"]);
   });
 });

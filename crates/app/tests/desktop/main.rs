@@ -3,6 +3,7 @@
 #[path = "../../../adapter-epub/tests/support/mod.rs"]
 mod archive;
 mod backup;
+mod beside;
 mod books;
 mod calendar;
 mod cards;

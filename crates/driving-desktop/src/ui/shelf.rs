@@ -169,7 +169,7 @@ impl Ctl {
     }
 }
 
-fn focus_by_id(id: &str) {
+pub(super) fn focus_by_id(id: &str) {
     document::eval(&format!("document.getElementById('{id}')?.focus()"));
 }
 

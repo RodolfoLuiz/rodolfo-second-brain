@@ -3,45 +3,5 @@
     {"cenario": "brain-search/Outra formulação", "motivo": "depende do modelo BGE-M3 real: verificado só pelo teste ignorado por padrão de crates/app/tests/search.rs"},
     {"cenario": "brain-search/Idiomas diferentes", "motivo": "depende do modelo BGE-M3 real: verificado só pelo teste ignorado por padrão de crates/app/tests/search.rs"},
     "brain-search/Recurso sem ganho"
-  ],
-  "book-and-class-side-by-side/3.1": [
-    "class-reading/Escrever com o livro aberto"
-  ],
-  "book-and-class-side-by-side/3.2": [
-    "class-reading/Abrir um livro pela aula",
-    "class-reading/Aula sem livro",
-    "class-reading/Voltar a uma aula"
-  ],
-  "book-and-class-side-by-side/3.3": [
-    "class-reading/Abrir uma aula pelo livro",
-    "class-reading/Escolha limitada ao estudo",
-    "class-reading/Trocar de livro na mesma aula",
-    "class-reading/Agenda indisponível"
-  ],
-  "book-and-class-side-by-side/3.4": [
-    "class-reading/Troca com texto que não salva"
-  ],
-  "book-and-class-side-by-side/3.5": [
-    "class-reading/Menor largura da janela",
-    "class-reading/Menu recolhido",
-    "class-reading/Ajustar a divisória"
-  ],
-  "book-and-class-side-by-side/3.6": [
-    "class-reading/Alternar pelo teclado"
-  ],
-  "book-and-class-side-by-side/4.1": [
-    "class-reading/Marcar com a aula aberta",
-    "class-reading/Marcar sem aula aberta",
-    "class-reading/Anotar um trecho antigo na aula",
-    "class-reading/Trecho de outra aula"
-  ],
-  "book-and-class-side-by-side/4.2": [
-    "class-reading/Marcações de dois livros",
-    "class-reading/Ir ao trecho pela aula"
-  ],
-  "book-and-class-side-by-side/4.3": [
-    "class-reading/Vincular uma marcação antiga",
-    "class-reading/Desvincular",
-    "class-reading/Estudo arquivado"
   ]
 }

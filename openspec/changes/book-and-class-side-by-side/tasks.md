@@ -19,7 +19,7 @@ Vale para todas as tarefas:
 - [x] 1.5 Oferecer o modo de páginas na barra do leitor, guardado em `setting`, com uma página por gesto. Aceite: testes de janela "Uma página por gesto", "Mudança de direção" e "Trocar de modo durante a leitura".
 - [x] 1.6 Acrescentar largura do texto e espaço entre linhas em `styles.ts`, no comando `setLayout` e na barra do leitor, guardados em `setting`. Aceite: testes de janela "Ajustar durante a leitura" e "Ajustes mantidos", e o teste de tabelas, código e fórmulas passa nos extremos de largura e a 350 px.
 - [x] 1.7 Criar o modo foco com F11 e botão, repassando a tecla pelo leitor e incluindo-a na lista de atalhos. Aceite: teste de janela "Entrar e sair do foco", mais um que confere que Esc sai do foco sem fechar o livro.
-- [ ] 1.8 Entregar uma versão para o usuário experimentar o scroll com o mouse e o touchpad dele, em pasta separada e sem tocar nos dados reais. Aceite: ele confirma que o scroll responde sempre; o que incomodar é corrigido antes do grupo 3.
+- [x] 1.8 Entregar uma versão para o usuário experimentar o scroll com o mouse e o touchpad dele, em pasta separada e sem tocar nos dados reais. Aceite: ele confirma que o scroll responde sempre; o que incomodar é corrigido antes do grupo 3.
 
 ## 2. Domínio e dados
 
@@ -30,18 +30,18 @@ Vale para todas as tarefas:
 
 ## 3. Livro e aula lado a lado
 
-- [ ] 3.1 Em `crates/driving-desktop/src/ui`, criar `Screen::Beside { space, book, class }` e os métodos `book()` e `shows_note()`, e trocar as comparações diretas em `controller.rs`, `mod.rs` e `reading.rs`. `go` e `load` descarregam só o que o destino não usa. Dispor `main` em grade em `assets/app.css`, sem mover os iframes no DOM. Aceite: teste de janela "Escrever com o livro aberto", e os testes atuais de nota, leitor e atalhos passam sem alteração.
-- [ ] 3.2 Na tela de aulas (`ui/classes.rs`), oferecer em cada aula **Abrir com livro**, com os livros do estudo e o último usado primeiro. O botão atual da nota não muda. Aceite: testes de janela "Abrir um livro pela aula", "Voltar a uma aula" e "Aula sem livro", mais um teste de estudo sem livros que indica onde adicionar.
-- [ ] 3.3 No leitor (`ui/book.rs`), oferecer **Estudar com uma aula**, com as aulas do estudo, a mais próxima de agora primeiro e filtro por texto; no painel, permitir trocar e fechar livro e aula. O nome da aula fica sempre visível. Aceite: testes de janela "Abrir uma aula pelo livro", "Escolha limitada ao estudo", "Trocar de livro na mesma aula" e "Agenda indisponível".
-- [ ] 3.4 Garantir que toda troca de livro ou aula passe por `request`. Aceite: teste de janela "Troca com texto que não salva", para a nota da aula e para a nota de um trecho, com a gravação falhando, e um teste de nota da aula na lixeira que mostra o aviso e mantém as marcações.
-- [ ] 3.5 Recolher o menu do app em `Screen::Beside`, com um botão para mostrá-lo, e criar a divisória ajustável com mouse e setas, guardada em `setting` (decisão 4). Os painéis do leitor abrem sobre o livro. Aceite: testes de janela "Menor largura da janela" (720 px), "Menu recolhido" e "Ajustar a divisória"; contraste e nomes acessíveis conferidos nos controles novos.
-- [ ] 3.6 Fazer F6 alternar o foco entre livro e aula, repassando a tecla em `web/src/reader/app.ts` e no editor, e incluí-la na lista de atalhos. Aceite: teste de janela "Alternar pelo teclado" e testes de `web/` para a tecla.
+- [x] 3.1 Em `crates/driving-desktop/src/ui`, criar `Screen::Beside { space, book, class }` e os métodos `book()` e `shows_note()`, e trocar as comparações diretas em `controller.rs`, `mod.rs` e `reading.rs`. `go` e `load` descarregam só o que o destino não usa. Dispor `main` em grade em `assets/app.css`, sem mover os iframes no DOM. Aceite: teste de janela "Escrever com o livro aberto", e os testes atuais de nota, leitor e atalhos passam sem alteração.
+- [x] 3.2 Na tela de aulas (`ui/classes.rs`), oferecer em cada aula **Abrir com livro**, com os livros do estudo e o último usado primeiro. O botão atual da nota não muda. Aceite: testes de janela "Abrir um livro pela aula", "Voltar a uma aula" e "Aula sem livro", mais um teste de estudo sem livros que indica onde adicionar.
+- [x] 3.3 No leitor (`ui/book.rs`), oferecer **Estudar com uma aula**, com as aulas do estudo, a mais próxima de agora primeiro e filtro por texto; no painel, permitir trocar e fechar livro e aula. O nome da aula fica sempre visível. Aceite: testes de janela "Abrir uma aula pelo livro", "Escolha limitada ao estudo", "Trocar de livro na mesma aula" e "Agenda indisponível".
+- [x] 3.4 Garantir que toda troca de livro ou aula passe por `request`. Aceite: teste de janela "Troca com texto que não salva", para a nota da aula e para a nota de um trecho, com a gravação falhando, e um teste de nota da aula na lixeira que mostra o aviso e mantém as marcações.
+- [x] 3.5 Recolher o menu do app em `Screen::Beside`, com um botão para mostrá-lo, e criar a divisória ajustável com mouse e setas, guardada em `setting` (decisão 4). Os painéis do leitor abrem sobre o livro. Aceite: testes de janela "Menor largura da janela" (720 px), "Menu recolhido" e "Ajustar a divisória"; contraste e nomes acessíveis conferidos nos controles novos.
+- [x] 3.6 Fazer F6 alternar o foco entre livro e aula, repassando a tecla em `web/src/reader/app.ts` e no editor, e incluí-la na lista de atalhos. Aceite: teste de janela "Alternar pelo teclado" e testes de `web/` para a tecla.
 
 ## 4. Marcações na aula
 
-- [ ] 4.1 Vincular à aula aberta as marcações feitas no leitor, conforme a tabela da decisão 5, em `mark_passage`, `toggle_bookmark` e ao salvar a nota do trecho. Aceite: testes de janela "Marcar com a aula aberta", "Marcar sem aula aberta", "Anotar um trecho antigo na aula" e "Trecho de outra aula", mais um que troca só a cor e confere que não vinculou.
-- [ ] 4.2 Criar a aba **Marcações** do painel da aula, com livro, capítulo, trecho, nota e **Ir ao trecho**, que abre o livro certo mantendo a aula. A lista se atualiza ao marcar, anotar ou remover. Aceite: testes de janela "Marcações de dois livros" e "Ir ao trecho pela aula", mais um com trecho não localizado, que continua listado.
-- [ ] 4.3 Na lista de marcações do leitor e na da aula, acrescentar o controle **Aula** para vincular, mudar e desvincular, desabilitado em estudo arquivado. Mostrar na tela de aulas quantas marcações cada uma tem. Aceite: testes de janela "Vincular uma marcação antiga", "Desvincular" e "Estudo arquivado", mais um que muda o vínculo com a nota do trecho em edição sem gerar conflito.
+- [x] 4.1 Vincular à aula aberta as marcações feitas no leitor, conforme a tabela da decisão 5, em `mark_passage`, `toggle_bookmark` e ao salvar a nota do trecho. Aceite: testes de janela "Marcar com a aula aberta", "Marcar sem aula aberta", "Anotar um trecho antigo na aula" e "Trecho de outra aula", mais um que troca só a cor e confere que não vinculou.
+- [x] 4.2 Criar a aba **Marcações** do painel da aula, com livro, capítulo, trecho, nota e **Ir ao trecho**, que abre o livro certo mantendo a aula. A lista se atualiza ao marcar, anotar ou remover. Aceite: testes de janela "Marcações de dois livros" e "Ir ao trecho pela aula", mais um com trecho não localizado, que continua listado.
+- [x] 4.3 Na lista de marcações do leitor e na da aula, acrescentar o controle **Aula** para vincular, mudar e desvincular, desabilitado em estudo arquivado. Mostrar na tela de aulas quantas marcações cada uma tem. Aceite: testes de janela "Vincular uma marcação antiga", "Desvincular" e "Estudo arquivado", mais um que muda o vínculo com a nota do trecho em edição sem gerar conflito.
 
 ## 5. MCP e skill
 
@@ -50,7 +50,7 @@ Vale para todas as tarefas:
 
 ## 6. Verificação
 
-- [ ] 6.1 Rodar o portão completo e conferir backup e restauração em uma pasta temporária com vínculos gravados. Aceite: portão passando, `scripts/scenario-exceptions.json` sem entradas desta change, e aula, marcações e último livro iguais depois de restaurar.
+- [x] 6.1 Rodar o portão completo e conferir backup e restauração em uma pasta temporária com vínculos gravados. Aceite: portão passando, `scripts/scenario-exceptions.json` sem entradas desta change, e aula, marcações e último livro iguais depois de restaurar.
 - [ ] 6.2 Com o ok do usuário e o app fechado, instalar os dois executáveis novos e trocar a skill em uso, guardando uma cópia da anterior. Aceite: o app abre com os dados existentes, a cópia de segurança anterior à migração existe e `list_classes` responde pelo servidor instalado.
 - [ ] 6.3 O usuário estuda uma aula real com livro e uma sem livro. Aceite: ele confirma que as marcações aparecem na aula certa e que a skill `aula` as considera; o que incomodar vira ajuste ou item em `docs/pendencias.md`.
 

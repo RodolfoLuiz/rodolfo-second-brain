@@ -8,12 +8,13 @@ use cards::Scope;
 use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
 use dioxus_desktop::{WindowCloseBehaviour, window};
-use kernel::{NoteId, Sha256, SpaceId};
-use notes::{NoteError, Title};
+use kernel::{ClassId, NoteId, Sha256, SpaceId};
+use notes::{Note, NoteError, Title};
 use spaces::{SpaceError, SpaceKind};
 use sync::ProviderStatus;
 
 use super::backup::Reverting;
+use super::beside::{Picking, Side};
 use super::cards::CardForm;
 use super::drafts::{DraftForm, Preview};
 use super::evaluation::EvaluationState;
@@ -67,6 +68,24 @@ pub enum Screen {
     Drafts(SpaceId),
     Calendar,
     Classes(SpaceId),
+    Beside {
+        space: SpaceId,
+        book: Sha256,
+        class: ClassId,
+    },
+}
+
+impl Screen {
+    pub fn book(self) -> Option<(SpaceId, Sha256)> {
+        match self {
+            Self::Book(space, book) | Self::Beside { space, book, .. } => Some((space, book)),
+            _ => None,
+        }
+    }
+
+    pub fn shows_note(self) -> bool {
+        matches!(self, Self::Note(_) | Self::Beside { .. })
+    }
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -120,14 +139,21 @@ pub struct Ctl {
     pub(super) preview: Signal<Option<Preview>>,
     pub(super) jump: Signal<Option<String>>,
     pub(super) retention_choice: Signal<Option<f64>>,
-    screen: Signal<Screen>,
-    module: Signal<Screen>,
-    editor: Signal<Option<Editor>>,
+    pub(super) side: Signal<Side>,
+    pub(super) menu: Signal<bool>,
+    pub(super) split: Signal<Option<f64>>,
+    pub(super) dragging: Signal<bool>,
+    pub(super) picking: Signal<Option<Picking>>,
+    // Grows with each book loaded, so that every one gets a frame of its own.
+    pub(super) opened: Signal<u64>,
+    pub(super) screen: Signal<Screen>,
+    pub(super) module: Signal<Screen>,
+    pub(super) editor: Signal<Option<Editor>>,
     leaving: Signal<Option<(u64, Action)>>,
     blocked: Signal<Option<(Action, String)>>,
     notice: Signal<Option<Notice>>,
     data: Signal<u64>,
-    quick: Signal<Option<SpaceId>>,
+    pub(super) quick: Signal<Option<SpaceId>>,
     bridge: Signal<Option<document::Eval>>,
     ready: Signal<bool>,
     sequence: Signal<u64>,
@@ -170,6 +196,12 @@ impl Ctl {
             preview: Signal::new(None),
             jump: Signal::new(None),
             retention_choice: Signal::new(None),
+            side: Signal::new(Side::default()),
+            menu: Signal::new(false),
+            split: Signal::new(None),
+            dragging: Signal::new(false),
+            picking: Signal::new(None),
+            opened: Signal::new(0),
             screen: Signal::new(Screen::Studies),
             module: Signal::new(Screen::Studies),
             editor: Signal::new(None),
@@ -252,7 +284,7 @@ impl Ctl {
 
     fn close_quick(mut self) {
         self.quick.set(None);
-        if matches!(*self.screen.peek(), Screen::Note(_)) {
+        if self.screen.peek().shows_note() {
             self.send(HostMessage::Focus);
         } else {
             self.focus_new_note();
@@ -270,7 +302,10 @@ impl Ctl {
 
     pub fn open_quick(mut self) {
         match self.current_space() {
-            Some(space) => self.quick.set(Some(space)),
+            Some(space) => {
+                self.picking.set(None);
+                self.quick.set(Some(space));
+            }
             None => self.warn("A localização rápida funciona dentro de um estudo ou projeto."),
         }
     }
@@ -284,7 +319,7 @@ impl Ctl {
             Screen::Space(id) => Some(id),
             Screen::Note(_) => self.editor.peek().as_ref().map(|editor| editor.draft.space),
             Screen::Library(id) | Screen::Book(id, _) | Screen::Cards(id) | Screen::Stats(id) => Some(id),
-            Screen::Memory(id) => Some(id),
+            Screen::Memory(id) | Screen::Beside { space: id, .. } => Some(id),
             Screen::Sync(id) | Screen::Drafts(id) | Screen::Classes(id) => Some(id),
             Screen::Session(Scope::Study(id)) => Some(id),
             _ => None,
@@ -436,14 +471,26 @@ impl Ctl {
             },
             "f" => self.open_search(),
             "f11" => self.toggle_focus_mode(),
+            "f6" => self.switch_side(),
             "escape" => {
-                if self.leave_focus_mode() || self.close_reader_layer() || self.keep_book() {
+                if self.close_picker()
+                    || self.close_menu()
+                    || self.leave_focus_mode()
+                    || self.close_reader_layer()
+                    || self.keep_book()
+                {
                 } else if self.screen() == Screen::Backup {
                     if !self.close_backup_layer() {
                         self.request(Action::Go(Screen::Settings));
                     }
                 } else if let Screen::Book(space, _) = self.screen() {
                     self.request(Action::Go(Screen::Library(space)));
+                } else if let Screen::Beside { space, .. } = self.screen() {
+                    if self.quick.peek().is_some() {
+                        self.close_quick();
+                    } else {
+                        self.request(Action::Go(Screen::Classes(space)));
+                    }
                 } else if self.screen() == Screen::Evaluation {
                     self.request(Action::Go(Screen::Search));
                 } else if self.screen() == Screen::Relations {
@@ -516,7 +563,7 @@ impl Ctl {
             };
             editor.mode
         };
-        if matches!(*self.screen.peek(), Screen::Note(_)) {
+        if self.screen.peek().shows_note() {
             self.send(HostMessage::SetMode { mode });
             self.send(HostMessage::Focus);
         }
@@ -645,7 +692,9 @@ impl Ctl {
 
     pub fn request(mut self, action: Action) {
         self.quick.set(None);
-        if !matches!(*self.screen.peek(), Screen::Note(_)) || !*self.ready.peek() {
+        self.picking.set(None);
+        let editing = self.screen.peek().shows_note() && self.editor.peek().is_some();
+        if !editing || !*self.ready.peek() {
             if self.save() || matches!(action, Action::Resolve { .. }) {
                 self.perform(action);
             } else {
@@ -724,6 +773,7 @@ impl Ctl {
 
     pub fn stay(mut self) {
         self.blocked.set(None);
+        self.jump.set(None);
         self.send(HostMessage::Focus);
     }
 
@@ -738,12 +788,16 @@ impl Ctl {
         }
     }
 
-    fn unload(&mut self) {
+    pub(super) fn unload(self) {
+        self.unload_note();
+        self.unload_reader();
+    }
+
+    pub(super) fn unload_note(mut self) {
         self.end_session();
         self.hide_preview();
         self.editor.set(None);
         self.shown.read().set(None);
-        self.unload_reader();
     }
 
     fn perform(mut self, action: Action) {
@@ -768,15 +822,27 @@ impl Ctl {
             self.load(id);
             return;
         }
+        if let Screen::Beside { space, book, class } = screen {
+            self.open_beside(space, book, class);
+            return;
+        }
         let previous = *self.screen.peek();
-        self.unload();
+        let kept = screen.book().is_some() && screen.book() == self.open_book();
+        self.unload_note();
+        if !kept {
+            self.unload_reader();
+        }
         self.grant(screen);
         match screen {
             Screen::Book(space, book) => {
-                if !self.load_book(space, book) {
+                if !kept && !self.load_book(space, book) {
                     self.grant(Screen::Library(space));
                     self.screen.set(Screen::Library(space));
                     return;
+                }
+                if kept {
+                    self.focus_book();
+                    self.follow_jump();
                 }
                 self.module.set(Screen::Studies);
             }
@@ -827,24 +893,32 @@ impl Ctl {
     }
 
     fn load(mut self, id: NoteId) {
-        let outcome = self.services().notes().open(id);
-        let Some(note) = self.note_failed("note.open", Subject::Note(id), outcome) else {
+        let Some(note) = self.fetch(id) else {
             return;
         };
         self.unload_reader();
         self.end_session();
         self.hide_preview();
         self.grant(Screen::Note(id));
-        self.shown.read().set(Some(Shown::Note(id)));
+        self.screen.set(Screen::Note(id));
+        self.edit(&note);
+    }
+
+    pub(super) fn fetch(self, id: NoteId) -> Option<Note> {
+        let outcome = self.services().notes().open(id);
+        self.note_failed("note.open", Subject::Note(id), outcome)
+    }
+
+    pub(super) fn edit(mut self, note: &Note) {
+        self.shown.read().set(Some(Shown::Note(note.id)));
         self.editor.set(Some(Editor {
-            draft: Draft::open(&note),
+            draft: Draft::open(note),
             mode: ViewMode::Edit,
             error: None,
             edited_at: Instant::now(),
             failed_at: None,
             held: false,
         }));
-        self.screen.set(Screen::Note(id));
         self.show_document();
     }
 
@@ -902,7 +976,9 @@ impl Ctl {
         };
         let outcome = self.services().notes().trash(id);
         if self.note_failed("note.trash", Subject::Note(id), outcome).is_some() {
-            self.go(Screen::Space(space));
+            let screen = *self.screen.peek();
+            let beside = matches!(screen, Screen::Beside { .. });
+            self.go(if beside { screen } else { Screen::Space(space) });
         }
     }
 

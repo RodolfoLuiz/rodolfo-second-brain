@@ -10,7 +10,7 @@ import { createToolbar, SHORTCUTS } from "./toolbar.ts";
 import { createGestures, type Edges, EVERY_EDGE } from "./wheel.ts";
 
 const COLORS = { yellow: "#ffd400", green: "#3ccf5e", blue: "#48b9f5", pink: "#ff6fae" };
-const HOST_KEYS = new Set(["escape", "t", "m", "b", "+", "=", "-", "f1", "f11", "/"]);
+const HOST_KEYS = new Set(["escape", "t", "m", "b", "+", "=", "-", "f1", "f6", "f11", "/"]);
 const HOST_CONTROL_KEYS = new Set(["1", "2", "3", "4", "5", "f", "p", "n", "s", "e"]);
 const MAX_HITS = 500;
 const MAX_TOC = 2000;
@@ -25,7 +25,8 @@ interface Place {
   range: Range;
   atStart: boolean;
 }
-type Target = { kind: "selection"; anchor: Anchor; clear: () => void } | { kind: "mark"; id: string; cfi: string };
+type Target =
+  { kind: "selection"; anchor: Anchor; clear: () => void } | { kind: "mark"; id: string; cfi: string; anchor?: Anchor };
 
 export function startReader(view: Window): void {
   const page = view.document;
@@ -87,13 +88,13 @@ export function startReader(view: Window): void {
   const act = (action: MarkAction) => {
     const chosen = target;
     if (!chosen || readOnly) return;
-    if (chosen.kind === "mark") {
+    if (chosen.kind === "mark" && (!chosen.anchor || action === "remove" || action === "note")) {
       send({ type: "markCommand", bookId, id: chosen.id, action });
     } else {
-      if (action === "remove") return;
+      if (action === "remove" || !chosen.anchor) return;
       const style = action === "note" ? "yellow" : action;
       send({ type: "mark", bookId, anchor: chosen.anchor, style, note: action === "note" });
-      chosen.clear();
+      if (chosen.kind === "selection") chosen.clear();
     }
     hide();
     reader?.renderer.getContents()[0]?.doc.getSelection()?.removeAllRanges();
@@ -386,11 +387,11 @@ export function startReader(view: Window): void {
     }
     const cfi = book.getCFI(index, range);
     const existing = [...marks.values()].find((mark) => mark.cfi === cfi && mark.style !== "bookmark");
+    const chapter = book.getProgressOf(index, range).tocItem?.label?.trim() ?? "";
+    const anchor = { cfi, quote: range.toString(), ...context(range), chapter };
     if (existing) {
-      target = { kind: "mark", id: existing.id, cfi };
+      target = { kind: "mark", id: existing.id, cfi, anchor };
     } else {
-      const chapter = book.getProgressOf(index, range).tocItem?.label?.trim() ?? "";
-      const anchor = { cfi, quote: range.toString(), ...context(range), chapter };
       target = { kind: "selection", anchor, clear: () => selection?.removeAllRanges() };
     }
     if (scroller() && !isShown(range)) return;
@@ -493,7 +494,10 @@ export function startReader(view: Window): void {
       const mark = [...marks.values()].find((m) => m.cfi === event.detail.annotation.value && m.style !== "bookmark");
       if (mark) event.detail.draw(draw, { mark });
     }) as EventListener);
-    book.addEventListener("show-annotation", ((event: CustomEvent<{ value: string; range: Range }>) => {
+    book.addEventListener("show-annotation", ((event: CustomEvent<{ value: string; index: number; range: Range }>) => {
+      const { index } = event.detail;
+      const doc = book.renderer.getContents().find((one) => one.index === index)?.doc;
+      if (doc?.getSelection()?.isCollapsed === false) return onSelection(doc, index);
       const mark = [...marks.values()].find((m) => m.cfi === event.detail.value && m.style !== "bookmark");
       if (!mark || readOnly) return;
       target = { kind: "mark", id: mark.id, cfi: mark.cfi };

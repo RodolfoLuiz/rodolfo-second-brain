@@ -3,6 +3,7 @@ import type { FrameCommand, FrameMessage } from "./messages.ts";
 import { createPreviewRenderer } from "./preview.ts";
 
 const SHORTCUT_KEYS = "12345enps";
+const HOST_KEYS = new Set(["f1", "f6", "f11"]);
 const CARD_KEYS = new Set([" ", "Enter", "1", "2", "3", "4", "u"]);
 
 export function startFrame(view: Window, mount: typeof mountEditor = mountEditor): void {
@@ -66,7 +67,7 @@ export function startFrame(view: Window, mount: typeof mountEditor = mountEditor
       send({ type: "cardKey", key: event.key });
       return;
     }
-    if (!shortcut && !leaving && event.key !== "F1") return;
+    if (!shortcut && !leaving && !HOST_KEYS.has(key)) return;
     event.preventDefault();
     send({ type: "key", key, shift: event.shiftKey });
   });

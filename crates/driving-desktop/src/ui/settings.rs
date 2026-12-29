@@ -3,7 +3,7 @@ use dioxus::prelude::*;
 use super::controller::focus;
 use super::{Action, Boot, Ctl, Screen};
 
-const SHORTCUTS: [(&str, &str); 23] = [
+const SHORTCUTS: [(&str, &str); 24] = [
     ("Ctrl+1 a Ctrl+5", "Estudos, Projetos, Revisão, Busca e Configurações"),
     ("Tab e Shift+Tab", "Ir para o próximo controle ou o anterior"),
     ("Enter ou Espaço", "Acionar o controle em foco"),
@@ -17,6 +17,7 @@ const SHORTCUTS: [(&str, &str); 23] = [
     ("T, M, Ctrl+F", "No livro: sumário, marcações e busca"),
     ("+ e -", "No livro: tamanho da letra"),
     ("F11", "No livro: modo foco; Esc sai"),
+    ("F6", "Com livro e aula abertos: alternar entre os dois"),
     ("B", "No livro: marcar ou desmarcar a página"),
     (
         "1 a 4",

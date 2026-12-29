@@ -10,7 +10,7 @@ window.addEventListener("message", (event) => {
 window.addEventListener("keydown", (event) => {
   const key = event.key.toLowerCase();
   const shortcut = event.ctrlKey && !event.altKey && !event.shiftKey && shortcuts.includes(key);
-  if (!shortcut && !["escape", "f1", "f11"].includes(key)) {
+  if (!shortcut && !["escape", "f1", "f6", "f11"].includes(key)) {
     sendCardKey(event);
     return;
   }
@@ -43,6 +43,15 @@ function focusEditor(attempts) {
   target.focus();
   target.contentWindow.postMessage({ type: "focus" }, origin);
 }
+
+// After a focused book closes, the browser may take back the focus just given to the editor.
+window.addEventListener("focus", () => {
+  setTimeout(() => {
+    if (document.activeElement !== frame()) return;
+    frame().blur();
+    focusEditor(0);
+  }, 50);
+});
 
 frame().src = `${origin}/frame.html`;
 while (true) {

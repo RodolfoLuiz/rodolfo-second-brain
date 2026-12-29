@@ -11,7 +11,8 @@ const press = (event) => {
   if (!frame() || event.ctrlKey || event.altKey || event.metaKey || !keys.includes(key)) return;
   const tag = event.target.tagName;
   if (["INPUT", "TEXTAREA", "SELECT"].includes(tag) || (tag === "BUTTON" && key === " ")) return;
-  if (event.target.closest?.("aside") && ["pageup", "pagedown", " "].includes(key)) return;
+  if (event.target.closest?.("[role=separator]") && key.startsWith("arrow")) return;
+  if (event.target.closest?.("aside, .class-marks") && ["pageup", "pagedown", " "].includes(key)) return;
   event.preventDefault();
   dioxus.send({ type: "key", key, ctrl: false, shift: event.shiftKey });
 };

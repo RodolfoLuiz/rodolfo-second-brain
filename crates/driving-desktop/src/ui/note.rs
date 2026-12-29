@@ -29,10 +29,19 @@ pub fn NoteHead() -> Element {
         "Salvo"
     };
     let preview = editor.mode == ViewMode::Preview;
+    let beside = matches!(ctl.screen(), Screen::Beside { .. });
+    let more = rsx! {
+        button { onclick: move |_| choose_image(ctl), "Anexar imagem…" }
+        button { onclick: move |_| ctl.request(Action::SaveTemplate), "Salvar como modelo" }
+        button { id: "note-relations", onclick: move |_| ctl.show_relations(Item::Note(id)), "Relações" }
+        button { class: "danger", onclick: move |_| ctl.request(Action::Trash), "Mover para a lixeira" }
+    };
     rsx! {
         header { class: "note-head",
             div { class: "row",
-                button { class: "link", onclick: move |_| ctl.request(Action::Go(Screen::Space(space))), "← {name}" }
+                if !beside {
+                    button { class: "link", onclick: move |_| ctl.request(Action::Go(Screen::Space(space))), "← {name}" }
+                }
                 span { class: "grow" }
                 if draft.author == Author::Tool {
                     span { class: "badge", id: "author", "criada por ferramenta" }
@@ -60,11 +69,16 @@ pub fn NoteHead() -> Element {
                 button { id: "toggle-mode", title: "Ctrl+E", onclick: move |_| ctl.toggle_mode(),
                     if preview { "Editar" } else { "Visualizar" }
                 }
-                button { onclick: move |_| choose_image(ctl), "Anexar imagem…" }
-                button { onclick: move |_| ctl.request(Action::SaveTemplate), "Salvar como modelo" }
-                button { id: "note-relations", onclick: move |_| ctl.show_relations(Item::Note(id)), "Relações" }
-                button { class: "danger", onclick: move |_| ctl.request(Action::Trash), "Mover para a lixeira" }
+                if beside {
+                    details { class: "more",
+                        summary { "Mais" }
+                        div { class: "row", {more} }
+                    }
+                } else {
+                    {more}
+                }
             }
+            if !beside {
             p { class: "muted",
                 kbd { "Ctrl+E" }
                 " visualizar · "
@@ -76,6 +90,7 @@ pub fn NoteHead() -> Element {
                 " localizar · "
                 kbd { "Esc" }
                 " voltar"
+            }
             }
             if draft.conflict {
                 div { class: "alert", role: "alert", id: "conflict",
@@ -128,6 +143,10 @@ pub fn NoteFoot() -> Element {
         .filter_map(|link| link.target)
         .flat_map(|target| target.homonyms)
         .collect();
+    let beside = matches!(ctl.screen(), Screen::Beside { .. });
+    if beside && backlinks.is_empty() && homonyms.is_empty() {
+        return rsx! {};
+    }
     rsx! {
         footer { class: "note-foot",
             div { class: "row", id: "backlinks",

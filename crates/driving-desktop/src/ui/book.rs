@@ -1,16 +1,20 @@
+use std::collections::BTreeMap;
+
 use dioxus::prelude::*;
+use kernel::ClassId;
 use reading::{Annotation, Color, Confirmation, Mark};
 
-use super::Ctl;
+use super::beside::{Pick, class_button};
 use super::controller::focus;
 use super::reading::{MAX_QUERY_CHARS, Panel, Reader, SPACINGS, Status, WIDTHS};
+use super::{Ctl, Screen};
 use crate::reader::anchors::Lost;
 use crate::reader::messages::Layout;
 use crate::wording::kind_name;
 
 const SHOWN_QUOTE: usize = 220;
 
-fn clipped(text: &str) -> String {
+pub fn clipped(text: &str) -> String {
     let mut short: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
     if short.chars().count() > SHOWN_QUOTE {
         short = short.chars().take(SHOWN_QUOTE).chain("…".chars()).collect();
@@ -18,7 +22,7 @@ fn clipped(text: &str) -> String {
     short
 }
 
-fn kind_code(mark: Mark) -> &'static str {
+pub fn kind_code(mark: Mark) -> &'static str {
     match mark {
         Mark::Highlight(Color::Yellow) => "yellow",
         Mark::Highlight(Color::Green) => "green",
@@ -32,9 +36,14 @@ fn kind_code(mark: Mark) -> &'static str {
 #[component]
 pub fn BookView() -> Element {
     let ctl = use_context::<Ctl>();
+    let classes = use_memo(move || {
+        ctl.watch_data();
+        ctl.class_names()
+    });
     let Some(reader) = ctl.reader() else {
         return rsx! {};
     };
+    let beside = matches!(ctl.screen(), Screen::Beside { .. });
     let space = reader.space;
     let title = reader.title.clone();
     let chapter = reader.chapter.clone();
@@ -46,12 +55,23 @@ pub fn BookView() -> Element {
         div { class: "reader",
             if !reader.focus {
             header { class: "reader-bar",
+                if beside {
+                    button {
+                        id: "show-menu",
+                        aria_expanded: if ctl.menu_open() { "true" } else { "false" },
+                        onclick: move |_| ctl.toggle_menu(),
+                        "Menu"
+                    }
+                }
                 button { class: "link", id: "back-to-books", onclick: move |_| ctl.leave_book(space), "← Livros" }
                 div { class: "reader-title",
                     h1 { "{title}" }
                     p { class: "muted", id: "chapter", "{chapter}" }
                 }
                 span { class: "muted", id: "progress", aria_label: "Progresso", "{percent}%" }
+                if !beside {
+                    button { id: "with-class", onclick: move |_| ctl.pick(space, Pick::Class, "with-class"), "Estudar com uma aula" }
+                }
                 button {
                     aria_expanded: pressed(Panel::Contents),
                     title: "Sumário (T)",
@@ -107,7 +127,7 @@ pub fn BookView() -> Element {
                         match panel {
                             Panel::Contents => contents(ctl, &reader),
                             Panel::Search => rsx! { SearchPanel {} },
-                            Panel::Marks => marks(ctl, &reader),
+                            Panel::Marks => marks(ctl, &reader, &classes.read()),
                             Panel::Text => text(ctl),
                             Panel::Closed => rsx! {},
                         }
@@ -271,7 +291,7 @@ fn SearchPanel() -> Element {
     }
 }
 
-fn marks(ctl: Ctl, reader: &Reader) -> Element {
+fn marks(ctl: Ctl, reader: &Reader, classes: &BTreeMap<ClassId, String>) -> Element {
     let listed = reader.listed();
     rsx! {
         h2 { "Marcações" }
@@ -283,19 +303,23 @@ fn marks(ctl: Ctl, reader: &Reader) -> Element {
         }
         ul { class: "marks", id: "marks",
             for annotation in listed {
-                {item(ctl, reader, annotation)}
+                {item(ctl, reader, annotation, classes)}
             }
         }
     }
 }
 
-fn item(ctl: Ctl, reader: &Reader, annotation: Annotation) -> Element {
+fn item(ctl: Ctl, reader: &Reader, annotation: Annotation, classes: &BTreeMap<ClassId, String>) -> Element {
     let id = annotation.id;
     let mark = annotation.mark;
     let lost = reader.lost.get(&id).copied();
     let placed = reader.places.contains_key(&id);
     let editing = reader.note.as_ref().filter(|note| note.id == id).cloned();
     let read_only = reader.read_only;
+    let class = annotation
+        .class
+        .map(|class| classes.get(&class).map_or("outra aula", String::as_str));
+    let class = class_button(ctl, reader.space, id, "book", class, read_only);
     let quote = clipped(annotation.anchor.quote());
     let chapter = annotation.anchor.chapter().to_owned();
     let note = annotation.note.as_ref().map(|note| note.as_str().to_owned());
@@ -344,6 +368,7 @@ fn item(ctl: Ctl, reader: &Reader, annotation: Annotation) -> Element {
                 }
                 div { class: "row",
                     span { class: "muted grow", role: "status", id: "note-status", {status.unwrap_or_default()} }
+                    {class.clone()}
                     button { onclick: move |_| ctl.close_mark_note(), "Concluir" }
                 }
                 if draft.conflict {
@@ -365,6 +390,7 @@ fn item(ctl: Ctl, reader: &Reader, annotation: Annotation) -> Element {
                     if placed {
                         button { onclick: move |_| ctl.go_to_mark(id), "Ir ao trecho" }
                     }
+                    {class}
                     if !read_only {
                         button { onclick: move |_| ctl.open_mark_note(id),
                             if note.is_some() { "Editar nota" } else { "Anotar" }

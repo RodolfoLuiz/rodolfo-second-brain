@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
-use kernel::{AnnotationId, Cfi, Sha256, SpaceId};
+use kernel::{AnnotationId, Cfi, ClassId, Sha256, SpaceId};
 use reading::{Anchor, Annotation, Color, Confirmation, Mark, NewMark, ReadingError, SpaceState};
 
 use super::{Action, Ctl, Screen};
@@ -184,7 +184,7 @@ impl Ctl {
                 library: Some(space),
                 book: None,
             },
-            Screen::Book(space, book) => Access {
+            Screen::Book(space, book) | Screen::Beside { space, book, .. } => Access {
                 library: Some(space),
                 book: Some(book),
             },
@@ -224,6 +224,7 @@ impl Ctl {
                 return false;
             }
         };
+        *self.opened.write() += 1;
         self.reader.set(Some(Reader {
             space,
             book,
@@ -255,6 +256,36 @@ impl Ctl {
             start: held.study.position,
         }));
         true
+    }
+
+    pub(super) fn open_book(self) -> Option<(SpaceId, Sha256)> {
+        self.peek_reader(|reader| (reader.space, reader.book))
+    }
+
+    pub(super) fn follow_jump(self) {
+        let mut jump = self.jump;
+        if let Some(target) = jump.take() {
+            self.go_to_excerpt(target);
+        }
+    }
+
+    pub(super) fn assign(self, space: SpaceId, id: AnnotationId, class: Option<ClassId>) {
+        let outcome = self.services().library.reading().assign(space, id, class);
+        if let Some(annotation) = self.reading_failed("mark.assign", outcome) {
+            self.replace(annotation);
+            self.changed();
+        }
+    }
+
+    // Only a mark without a class joins the one that is open.
+    fn join_class(self, id: AnnotationId) {
+        let free = self.peek_reader(|reader| {
+            let found = reader.annotation(id).filter(|one| one.class.is_none());
+            found.map(|_| reader.space)
+        });
+        if let (Some(class), Some(Some(space))) = (self.open_class(), free) {
+            self.assign(space, id, Some(class));
+        }
     }
 
     pub(crate) fn unload_reader(mut self) {
@@ -316,11 +347,10 @@ impl Ctl {
                     reader.toc = toc;
                 });
                 self.check_marks();
-                self.focus_book();
-                let mut jump = self.jump;
-                if let Some(target) = jump.take() {
-                    self.go_to_excerpt(target);
+                if self.editor.peek().is_none() || !self.note_beside() {
+                    self.focus_book();
                 }
+                self.follow_jump();
             }
             ReaderMessage::OpenFailed { .. } => {
                 self.with_reader(|reader| reader.status = Status::Failed);
@@ -441,7 +471,7 @@ impl Ctl {
                 self.with_reader(|reader| reader.external = Some(url));
             }
             ReaderMessage::Key { key, ctrl, .. } => {
-                if ctrl || ["f1", "f11"].contains(&key.as_str()) || key == "escape" {
+                if ctrl || ["f1", "f6", "f11"].contains(&key.as_str()) || key == "escape" {
                     self.shortcut(&key);
                 } else {
                     self.reader_key(&key);
@@ -542,6 +572,7 @@ impl Ctl {
                 self.open_mark_note(id);
             } else {
                 self.restyle(id, mark);
+                self.join_class(id);
             }
             return;
         }
@@ -549,7 +580,7 @@ impl Ctl {
             mark,
             anchor,
             note: None,
-            class: None,
+            class: self.open_class(),
         };
         let outcome = self.services().library.reading().mark(space, book, new);
         let Some(annotation) = self.reading_failed("mark.create", outcome) else {
@@ -561,6 +592,7 @@ impl Ctl {
             reader.annotations.push(annotation);
         });
         self.show_marks();
+        self.changed();
         if note {
             self.open_mark_note(id);
         }
@@ -600,6 +632,7 @@ impl Ctl {
         if let Some(annotation) = self.reading_failed("mark.restyle", outcome) {
             self.replace(annotation);
             self.show_marks();
+            self.changed();
         }
     }
 
@@ -635,6 +668,7 @@ impl Ctl {
             }
         });
         self.show_marks();
+        self.changed();
     }
 
     pub fn keep_mark(self) {
@@ -658,7 +692,7 @@ impl Ctl {
                 mark: Mark::Bookmark,
                 anchor: &anchor,
                 note: None,
-                class: None,
+                class: self.open_class(),
             };
             let outcome = self.services().library.reading().mark(space, book, new);
             if let Some(annotation) = self.reading_failed("mark.create", outcome) {
@@ -667,6 +701,7 @@ impl Ctl {
                     reader.annotations.push(annotation);
                 });
                 self.show_marks();
+                self.changed();
             }
         }
     }
@@ -725,8 +760,10 @@ impl Ctl {
             reader.note = Some(note);
         });
         if let Some(annotation) = stored.filter(|_| succeeded) {
-            let has_note = annotation.note.is_some();
+            let (id, has_note) = (annotation.id, annotation.note.is_some());
             self.replace(annotation);
+            self.join_class(id);
+            self.changed();
             if has_note != had_note {
                 self.show_marks();
             }
